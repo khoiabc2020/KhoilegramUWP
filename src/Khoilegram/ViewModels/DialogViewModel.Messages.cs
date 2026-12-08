@@ -106,6 +106,15 @@ namespace Khoilegram.ViewModels
             TextField?.Focus(FocusState.Keyboard);
         }
 
+#if MODERN_TDLIB
+        public void ReplyWithQuote(MessageViewModel message, FormattedText quote, int position)
+        {
+            DisposeSearch();
+            ComposerHeader = new MessageComposerHeader { ReplyToMessage = message, ReplyQuote = quote, QuotePosition = position };
+            TextField?.Focus(FocusState.Keyboard);
+        }
+#endif
+
         #endregion
 
         #region Delete

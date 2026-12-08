@@ -825,4 +825,10 @@
   <data name="YourEmailSkip" xml:space="preserve">
     <value>Bỏ qua</value>
   </data>
+  <data name="Copy" xml:space="preserve">
+    <value>Sao chép</value>
+  </data>
+  <data name="TextCopied" xml:space="preserve">
+    <value>Đã sao chép văn bản</value>
+  </data>
 </root>

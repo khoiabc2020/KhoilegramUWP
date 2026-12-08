@@ -212,7 +212,7 @@ namespace Khoilegram.ViewModels.Gallery
                     }
                     else if (text.WebPage?.Animation != null)
                     {
-                        return text.WebPage.Video.MimeType;
+                        return text.WebPage.Animation.MimeType;
                     }
                 }
 

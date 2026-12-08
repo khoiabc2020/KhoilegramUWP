@@ -301,4 +301,13 @@
     <value>Sesli mesajları otomatik indir</value>
     <comment>SettingsDataAutoView</comment>
   </data>
+  <data name="SelectTextToQuote" xml:space="preserve"><value>Alıntılanacak metni seç</value></data>
+  <data name="QuoteSelection" xml:space="preserve"><value>Seçili metni alıntıla</value></data>
+  <data name="ReactionDetailsTitle" xml:space="preserve"><value>Tepkiler</value></data>
+  <data name="ReactionDetailsUnavailable" xml:space="preserve"><value>Tepki ayrıntıları gösterilemiyor.</value></data>
+  <data name="ReactionDetailsMore" xml:space="preserve"><value>Daha fazla göster</value></data>
+  <data name="ReactionDetailsUnknownSender" xml:space="preserve"><value>Bilinmeyen gönderen</value></data>
+  <data name="MessageTranslate" xml:space="preserve"><value>Çevir</value></data>
+  <data name="CallRequestVideo" xml:space="preserve"><value>Görüntülü arama iste</value></data>
+  <data name="CallRequestVideoByRedial" xml:space="preserve"><value>Sesli aramayı bitirip yeni bir görüntülü arama isteği gönderilsin mi?</value></data>
 </root>

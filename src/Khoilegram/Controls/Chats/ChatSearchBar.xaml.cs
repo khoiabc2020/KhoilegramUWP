@@ -172,7 +172,7 @@ namespace Khoilegram.Controls.Chats
 
         private void OnTextChanged(object sender, TextChangedEventArgs e)
         {
-            if (string.Equals(Field.Text, Strings.Resources.SearchFrom) && ViewModel.IsFromEnabled && Field.State == ChatSearchState.Text)
+            if (string.Equals(Field.Text, Strings.Resources.SearchFrom) && ViewModel?.IsFromEnabled == true && Field.State == ChatSearchState.Text)
             {
                 SetState(ChatSearchState.Members);
             }
@@ -180,9 +180,9 @@ namespace Khoilegram.Controls.Chats
 
         private void OnSelectionChanged(object sender, RoutedEventArgs e)
         {
-            if (Field.State == ChatSearchState.Members)
+            if (Field.State == ChatSearchState.Members && ViewModel?.Dialog.Chat is Chat chat)
             {
-                ViewModel.Autocomplete = new UsernameCollection(ViewModel.ProtoService, ViewModel.Dialog.Chat.Id, 0, Field.Text, false, true);
+                ViewModel.Autocomplete = new UsernameCollection(ViewModel.ProtoService, chat.Id, 0, Field.Text, false, true);
             }
 
             DeleteButton.Visibility = string.IsNullOrEmpty(Field.Text) && Field.State == ChatSearchState.Text ? Visibility.Collapsed : Visibility.Visible;
@@ -217,6 +217,10 @@ namespace Khoilegram.Controls.Chats
         private void Delete_Click(object sender, RoutedEventArgs e)
         {
             Delete(true);
+            if (ViewModel != null)
+            {
+                Field.Focus(FocusState.Programmatic);
+            }
         }
 
         private void Close_Click(object sender, RoutedEventArgs e)

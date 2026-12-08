@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Numerics;
+using System.Threading.Tasks;
 using Telegram.Td.Api;
 using Khoilegram.Common;
 using Khoilegram.Controls;
@@ -33,7 +34,7 @@ namespace Khoilegram.Views
     public sealed partial class VoIPPage : Page, IDisposable
     {
         private const double LocalPreviewSideMargin = 12;
-        private const double LocalPreviewBottomClearance = 84;
+        private const double LocalPreviewBottomClearance = 112;
         private const double LocalPreviewTopClearance = 148;
 
         private Compositor _compositor;
@@ -44,6 +45,7 @@ namespace Khoilegram.Views
 
         private VoIPControllerWrapper _controller;
         private Call _call;
+        private int? _acceptingCallId;
 
         private libtgvoip.CallState _state;
 
@@ -73,6 +75,8 @@ namespace Khoilegram.Views
 
         private bool _disposed;
         private bool _isLoaded;
+        private bool _remoteCameraActive;
+        private string _avatarPath;
         private uint? _localVideoPointerId;
         private Point _localVideoPointerPosition;
 #if MODERN_TGCALLS
@@ -153,6 +157,7 @@ namespace Khoilegram.Views
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
             _isLoaded = true;
+            UpdateCallLayout(ActualWidth, ActualHeight);
 
             if (Routing == null)
             {
@@ -167,7 +172,14 @@ namespace Khoilegram.Views
                 return;
             }
 
-            _audioRoutingManager = AudioRoutingManager.GetDefault();
+            try
+            {
+                _audioRoutingManager = AudioRoutingManager.GetDefault();
+            }
+            catch (Exception error)
+            {
+                Logs.PushDiagnostics.Write("voip.ui", $"result=routing_unavailable;hresult=0x{error.HResult:X8}");
+            }
             if (_audioRoutingManager == null)
             {
                 Routing.Visibility = Visibility.Collapsed;
@@ -175,7 +187,7 @@ namespace Khoilegram.Views
                 return;
             }
 
-            Routing.Visibility = Visibility.Visible;
+            UpdateRoutingVisibility();
             _audioRoutingManager.AudioEndpointChanged += AudioEndpointChanged;
             Logs.PushDiagnostics.Write(
                 "voip.ui",
@@ -234,7 +246,44 @@ namespace Khoilegram.Views
 
         private void OnSizeChanged(object sender, SizeChangedEventArgs e)
         {
+            UpdateCallLayout(e.NewSize.Width, e.NewSize.Height);
             ClampLocalVideoPreview();
+        }
+
+        private void UpdateCallLayout(double width, double height)
+        {
+            if (_disposed || CallPortrait == null)
+            {
+                return;
+            }
+
+            var compact = height < 400;
+            CallPortrait.Width = CallPortrait.Height = compact ? Math.Max(52, Math.Min(88, height - 166))
+                : Math.Max(96, Math.Min(148, width * 0.42));
+            CallPortrait.Margin = new Thickness(0, 0, 0, compact ? 5 : 14);
+            CallPortrait.Visibility = _remoteCameraActive ? Visibility.Collapsed : Visibility.Visible;
+            CallDetailsPanel.VerticalAlignment = _remoteCameraActive ? VerticalAlignment.Top : VerticalAlignment.Center;
+            CallDetailsPanel.Margin = _remoteCameraActive ? new Thickness(54, 12, 54, 0) : new Thickness(12, 10, 12, 6);
+            FromLabel.FontSize = compact || _remoteCameraActive ? 23 : 30;
+            FromLabel.MaxWidth = Math.Max(80, Math.Min(310, width - (_remoteCameraActive ? 112 : 48)));
+
+            if (width > 0 && height > 0 && LocalVideoPanel != null)
+            {
+                var landscape = width > height;
+                var aspectRatio = landscape ? 0.75 : 1.3;
+                var preferredWidth = Math.Max(104, Math.Min(146, width * (landscape ? 0.25 : 0.38)));
+                var availableHeight = Math.Max(52, height - LocalPreviewBottomClearance - (compact ? 54 : 125));
+                LocalVideoPanel.Width = Math.Min(preferredWidth, availableHeight / aspectRatio);
+                LocalVideoPanel.Height = LocalVideoPanel.Width * aspectRatio;
+            }
+        }
+
+        private void ShowRemoteCamera(bool active)
+        {
+            _remoteCameraActive = active;
+            RemoteVideo.Opacity = active ? 1 : 0;
+            VideoTopShade.Visibility = VideoBottomShade.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+            UpdateCallLayout(ActualWidth, ActualHeight);
         }
 
         private void LocalVideoPanel_PointerPressed(object sender, PointerRoutedEventArgs e)
@@ -360,7 +409,7 @@ namespace Khoilegram.Views
                 return null;
             }
 
-            if (_call?.IsVideo != true)
+            if (_call == null || (local && !_call.IsVideo))
             {
                 Logs.PushDiagnostics.Write("voip.video", "result=preview_skipped;reason=audio_call");
                 return null;
@@ -420,11 +469,14 @@ namespace Khoilegram.Views
                 if (RemoteVideo != null)
                 {
                     RemoteVideo.Visibility = Visibility.Collapsed;
+                    ShowRemoteCamera(false);
                 }
             }
         }
 
         public Func<bool, bool> ModernLocalPreviewRequested { get; set; }
+        public bool CanAutoShowLocalPreview => !_disposed && _isLoaded && _videoSending && !_localPreviewManuallyToggled
+            && LocalVideoPanel.Visibility != Visibility.Visible;
 
         public void EnableLocalPreviewButton()
         {
@@ -439,6 +491,7 @@ namespace Khoilegram.Views
         {
             if (!_disposed)
             {
+                _localPreviewManuallyToggled = true;
                 ModernLocalPreviewRequested?.Invoke(LocalVideoPanel.Visibility != Visibility.Visible);
                 SelfPreview.IsChecked = LocalVideoPanel.Visibility == Visibility.Visible;
             }
@@ -446,8 +499,78 @@ namespace Khoilegram.Views
 
         public void EnableModernVideoControls()
         {
-            Camera.Visibility = Visibility.Visible;
-            Camera.IsEnabled = !_modernCameraSwitchPending;
+            if (_disposed || _call?.IsVideo != true || _call.State is CallStateHangingUp || _call.State is CallStateDiscarded)
+            {
+                return;
+            }
+
+            VideoToggle.Visibility = Visibility.Visible;
+            VideoToggle.IsEnabled = true;
+            UpdateCameraControls();
+        }
+
+        private void UpdateVideoRequestControl()
+        {
+            if (_call?.IsVideo != false)
+            {
+                return;
+            }
+
+            VideoToggle.Visibility = _modernEstablished && ModernVideoRedialRequested != null
+                ? Visibility.Visible : Visibility.Collapsed;
+            VideoToggleLabel.Text = LocaleService.Current.GetString("Additional.CallRequestVideo");
+            Windows.UI.Xaml.Automation.AutomationProperties.SetName(VideoToggle, VideoToggleLabel.Text);
+            ToolTipService.SetToolTip(VideoToggle, VideoToggleLabel.Text);
+            SetCameraActionStyle(false);
+        }
+
+        public void OnModernVideoCaptureFailed()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _videoSending = false;
+            UpdateCameraControls();
+            HideLocalPreviewWhenVideoIsOff();
+            ToolTipService.SetToolTip(VideoToggle, Strings.Resources.VoipVideoUnavailable);
+        }
+
+        public void SetRemoteCameraActive(bool active)
+        {
+            if (!_disposed)
+            {
+                ShowRemoteCamera(active);
+            }
+        }
+
+        private void UpdateCameraControls()
+        {
+            var label = _videoSending ? Strings.Resources.VoipStopVideo : Strings.Resources.VoipStartVideo;
+            VideoToggleLabel.Text = label;
+            Windows.UI.Xaml.Automation.AutomationProperties.SetName(VideoToggle, label);
+            ToolTipService.SetToolTip(VideoToggle, label);
+            SetCameraActionStyle(_videoSending);
+            Camera.Visibility = _videoSending ? Visibility.Visible : Visibility.Collapsed;
+            Camera.IsEnabled = _videoSending && !_modernCameraSwitchPending;
+            SelfPreview.IsEnabled = _videoSending;
+        }
+
+        private void SetCameraActionStyle(bool active)
+        {
+            CameraOffSlash.Visibility = active ? Visibility.Collapsed : Visibility.Visible;
+            VideoToggle.Background = (Brush)Resources[active ? "CallControlBrush" : "CameraOffBackgroundBrush"];
+            VideoToggle.Foreground = (Brush)Resources[active ? "CallControlForegroundBrush" : "CameraOffForegroundBrush"];
+        }
+
+        private void HideLocalPreviewWhenVideoIsOff()
+        {
+            if (!_videoSending && LocalVideoPanel.Visibility == Visibility.Visible)
+            {
+                ModernLocalPreviewRequested?.Invoke(false);
+                SelfPreview.IsChecked = LocalVideoPanel.Visibility == Visibility.Visible;
+            }
         }
 
         public void SetModernVideoCaptureDevice(string deviceId)
@@ -458,7 +581,7 @@ namespace Khoilegram.Views
         public void CompleteModernVideoCaptureDeviceSwitch(string deviceId, bool succeeded)
         {
             _modernCameraSwitchPending = false;
-            Camera.IsEnabled = !_disposed;
+            Camera.IsEnabled = !_disposed && _videoSending;
             if (succeeded)
             {
                 _modernCameraDeviceId = deviceId;
@@ -467,7 +590,7 @@ namespace Khoilegram.Views
 
         private async void Camera_Click(object sender, RoutedEventArgs e)
         {
-            if (_disposed || _modernCameraSwitchPending || !Camera.IsEnabled)
+            if (_disposed || !_videoSending || _modernCameraSwitchPending || !Camera.IsEnabled)
             {
                 Logs.PushDiagnostics.Write("voip.video", "result=camera_switch;state=pending");
                 return;
@@ -520,11 +643,61 @@ namespace Khoilegram.Views
                 if (!queued)
                 {
                     _modernCameraSwitchPending = false;
-                    Camera.IsEnabled = !_disposed;
+                    Camera.IsEnabled = !_disposed && _videoSending;
                 }
             }
         }
 #endif
+
+        private async void VideoToggle_Click(object sender, RoutedEventArgs e)
+        {
+#if MODERN_TGCALLS
+            var call = _call;
+            if (!_disposed && _modernEstablished && call?.IsVideo == false && ModernVideoRedialRequested != null)
+            {
+                VideoToggle.IsEnabled = false;
+                var queued = false;
+                try
+                {
+                    var locale = LocaleService.Current;
+                    var choice = await MessagePopup.ShowAsync(locale.GetString("Additional.CallRequestVideoByRedial"),
+                        VideoToggleLabel.Text, locale.GetString("Additional.CallRequestVideo"), Strings.Resources.Cancel);
+                    if (choice != ContentDialogResult.Primary || _disposed || !_modernEstablished || _call?.Id != call.Id)
+                    {
+                        return;
+                    }
+
+                    var duration = Math.Max(0, (int)(DateTime.Now - _started).TotalSeconds);
+                    queued = await ModernVideoRedialRequested(duration);
+                    if (!_disposed && !queued)
+                    {
+                        await MessagePopup.ShowAsync(Strings.Resources.VoipVideoUnavailable, VideoToggleLabel.Text, Strings.Resources.OK);
+                    }
+                }
+                catch (Exception error)
+                {
+                    ModernTdlibCompatibility.LogAudioCallRequestException("video_redial_ui", error);
+                }
+                finally
+                {
+                    if (!_disposed && !queued)
+                    {
+                        VideoToggle.IsEnabled = true;
+                    }
+                }
+                return;
+            }
+
+            if (!_disposed && !_modernCameraSwitchPending && ModernVideoSendingRequested?.Invoke(!_videoSending) == true)
+            {
+                _videoSending = !_videoSending;
+                UpdateCameraControls();
+                HideLocalPreviewWhenVideoIsOff();
+            }
+#else
+            await Task.CompletedTask;
+#endif
+        }
 
 #if !MODERN_TGCALLS
         private void Camera_Click(object sender, RoutedEventArgs e)
@@ -571,19 +744,41 @@ namespace Khoilegram.Views
             {
                 _started = started;
             }
+            if (_call?.Id != call.Id)
+            {
+                ShowRemoteCamera(false);
+#if MODERN_TGCALLS
+                _localPreviewManuallyToggled = false;
+#endif
+            }
             _call = call;
-            VideoCallLabel.Visibility = call.IsVideo ? Visibility.Visible : Visibility.Collapsed;
+            if (!(call.State is CallStatePending) || _acceptingCallId != call.Id)
+            {
+                _acceptingCallId = null;
+            }
+            AnswerButton.IsEnabled = !_acceptingCallId.HasValue;
+            UpdateRoutingVisibility();
+            CallModeLabel.Text = call.IsVideo ? Strings.Resources.VideoCall : Strings.Resources.ContactShortcutVoiceCall;
+            CallModeIcon.UriSource = new Uri(call.IsVideo
+                ? "ms-appx:///Assets/TelegramIos/ProfileVideo.png" : "ms-appx:///Assets/TelegramIos/ProfileCall.png");
+            var connecting = call.State is CallStateExchangingKeys || _acceptingCallId.HasValue;
+            CallProgress.IsActive = connecting;
+            CallProgress.Visibility = connecting ? Visibility.Visible : Visibility.Collapsed;
 
 #if MODERN_TGCALLS
-            // The page is created from the initial pending Call update, several seconds
-            // before the modern native session exists. Visibility therefore belongs to the
-            // call model, not to the later session-start callback.
-            Camera.Visibility = call.IsVideo ? Visibility.Visible : Visibility.Collapsed;
-            if (!call.IsVideo)
+            if (call.State is CallStateDiscarded || call.State is CallStateHangingUp)
             {
+                _videoSending = true;
+                VideoToggle.Visibility = Visibility.Collapsed;
+                Camera.Visibility = Visibility.Collapsed;
                 SelfPreview.Visibility = Visibility.Collapsed;
-                ClearModernVideoOutputVisualCore(true);
-                ClearModernVideoOutputVisualCore(false);
+                // CallsService releases the native sinks before detaching their visuals.
+                LocalVideoPanel.Visibility = Visibility.Collapsed;
+                ShowRemoteCamera(false);
+            }
+            else if (!call.IsVideo)
+            {
+                UpdateVideoRequestControl();
             }
 #endif
 
@@ -619,48 +814,50 @@ namespace Khoilegram.Views
             var user = _cacheService.GetUser(call.UserId);
             if (user != null)
             {
-                if (user.ProfilePhoto != null)
+                var file = user.ProfilePhoto?.Big;
+                var localPhoto = file?.Local;
+                var photoPath = localPhoto?.IsDownloadingCompleted == true ? localPhoto.Path : null;
+                if (photoPath != _avatarPath)
                 {
-                    var file = user.ProfilePhoto.Big;
-                    if (file?.Local?.IsDownloadingCompleted == true)
+                    _avatarPath = photoPath;
+                    CallAvatarBrush.ImageSource = string.IsNullOrEmpty(photoPath) ? null :
+                        new BitmapImage(new Uri("file:///" + photoPath)) { DecodePixelWidth = 288 };
+                }
+                if (string.IsNullOrEmpty(photoPath))
+                {
+                    AvatarFallback.Fill = PlaceholderHelper.GetBrush(user.Id);
+                    if (localPhoto?.CanBeDownloaded == true && !localPhoto.IsDownloadingActive)
                     {
-                        CallAvatarBrush.ImageSource = new BitmapImage(new Uri("file:///" + file.Local.Path));
-                    }
-                    else if (file?.Local != null && file.Local.CanBeDownloaded && !file.Local.IsDownloadingActive)
-                    {
-                        CallAvatarBrush.ImageSource = null;
-                        AvatarFallback.Fill = PlaceholderHelper.GetBrush(user.Id);
-
                         _protoService?.DownloadFile(file.Id, 1, 0);
                     }
-                    else
-                    {
-                        CallAvatarBrush.ImageSource = null;
-                        AvatarFallback.Fill = PlaceholderHelper.GetBrush(user.Id);
-                    }
-                }
-                else
-                {
-                    CallAvatarBrush.ImageSource = null;
-                    AvatarFallback.Fill = PlaceholderHelper.GetBrush(user.Id);
                 }
 
                 FromLabel.Text = user.GetFullName();
                 DescriptionLabel.Text = string.Format(Strings.Resources.CallEmojiKeyTooltip, user.FirstName);
             }
 
-            if (call.State is CallStateReady ready)
+            if (call.State is CallStateReady ready && !ReferenceEquals(_emojis, ready.Emojis))
             {
                 _emojis = ready.Emojis;
-
-                for (int i = 0; i < ready.Emojis.Count; i++)
+                var count = Math.Min(4, _emojis?.Count ?? 0);
+                SmallEmojiLabel.Visibility = count == 4 ? Visibility.Visible : Visibility.Collapsed;
+                for (int i = 0; i < count; i++)
                 {
+                    if (string.IsNullOrEmpty(_emojis[i]))
+                    {
+                        SmallEmojiLabel.Visibility = Visibility.Collapsed;
+                        break;
+                    }
+
                     var imageLarge = FindName($"LargeEmoji{i}") as Image;
                     var source = Emoji.BuildUri(_emojis[i]);
-
-                    imageLarge.Source = new BitmapImage(new Uri(source));
                     var imageSmall = FindName($"SmallEmoji{i}") as Image;
-                    imageSmall.Source = new BitmapImage(new Uri(source));
+                    if (Uri.TryCreate(source, UriKind.Absolute, out var uri))
+                    {
+                        var image = new BitmapImage(uri);
+                        imageLarge.Source = image;
+                        imageSmall.Source = image;
+                    }
                 }
             }
 
@@ -674,6 +871,9 @@ namespace Khoilegram.Views
                     else
                     {
                         Mute.Visibility = Visibility.Collapsed;
+                        Camera.Visibility = Visibility.Collapsed;
+                        AnswerLabel.Text = Strings.Resources.VoipAnswerCall;
+                        EndLabel.Text = Strings.Resources.VoipDeclineCall;
 
                         Close.Visibility = Visibility.Collapsed;
                         Close.Margin = new Thickness();
@@ -689,6 +889,8 @@ namespace Khoilegram.Views
                     if (call.IsOutgoing && discarded.Reason is CallDiscardReasonDeclined)
                     {
                         Mute.Visibility = Visibility.Collapsed;
+                        Camera.Visibility = Visibility.Collapsed;
+                        AnswerLabel.Text = Strings.Resources.CallAgain;
 
                         Close.Margin = new Thickness(0, 0, 6, 0);
                         Close.Visibility = Visibility.Visible;
@@ -714,7 +916,7 @@ namespace Khoilegram.Views
                         : pending.IsCreated
                         ? Strings.Resources.VoipWaiting
                         : Strings.Resources.VoipRequesting
-                        : Strings.Resources.VoipIncoming;
+                        : _acceptingCallId == call.Id ? Strings.Resources.VoipConnecting : Strings.Resources.VoipIncoming;
                     break;
                 case CallStateExchangingKeys exchangingKeys:
                     StateLabel.Text = Strings.Resources.VoipExchangingKeys;
@@ -746,6 +948,7 @@ namespace Khoilegram.Views
         private void ResetUI()
         {
             Mute.Visibility = Visibility.Visible;
+            EndLabel.Text = Strings.Resources.VoipEndCall;
 
             Close.Visibility = Visibility.Collapsed;
             Close.Margin = new Thickness();
@@ -755,6 +958,15 @@ namespace Khoilegram.Views
 
             Discard.Margin = new Thickness();
             Discard.Visibility = Visibility.Visible;
+        }
+
+        private void UpdateRoutingVisibility()
+        {
+            Routing.Visibility = _audioRoutingManager != null
+                && _call != null
+                && (_call.IsOutgoing || !(_call.State is CallStatePending))
+                && !(_call.State is CallStateDiscarded)
+                ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void OnCallStateChanged(VoIPControllerWrapper sender, libtgvoip.CallState newState)
@@ -835,14 +1047,18 @@ namespace Khoilegram.Views
                         if (!_modernEstablished)
                         {
                             StateLabel.Text = Strings.Resources.VoipConnecting;
+                            CallProgress.Visibility = Visibility.Visible;
                         }
                         break;
                     case ModernCalls.CallState.Reconnecting:
                         _modernEstablished = false;
                         _durationTimer.Stop();
                         StateLabel.Text = Strings.Resources.VoipReconnecting;
+                        CallProgress.Visibility = Visibility.Visible;
+                        UpdateVideoRequestControl();
                         break;
                     case ModernCalls.CallState.Established:
+                        CallProgress.Visibility = Visibility.Collapsed;
                         if (!_modernEstablished)
                         {
                             _modernEstablished = true;
@@ -858,11 +1074,14 @@ namespace Khoilegram.Views
                             DurationTimer_Tick(null, null);
                             StartUpdatingCallDuration();
                         }
+                        UpdateVideoRequestControl();
                         break;
                     case ModernCalls.CallState.Failed:
                         _modernEstablished = false;
                         _durationTimer.Stop();
                         StateLabel.Text = Strings.Resources.VoipFailed;
+                        CallProgress.Visibility = Visibility.Collapsed;
+                        UpdateVideoRequestControl();
                         break;
                 }
             });
@@ -907,26 +1126,53 @@ namespace Khoilegram.Views
 
         private async void Accept_Click(object sender, RoutedEventArgs e)
         {
+            var call = _call;
+            if (call == null || _acceptingCallId.HasValue)
+            {
+                return;
+            }
+
+            var retry = call.IsOutgoing && call.State is CallStateDiscarded discarded && discarded.Reason is CallDiscardReasonDeclined;
+            if (!retry && (call.IsOutgoing || !(call.State is CallStatePending)))
+            {
+                return;
+            }
+
+            _acceptingCallId = call.Id;
+            AnswerButton.IsEnabled = false;
+            StateLabel.Text = retry ? Strings.Resources.VoipRequesting : Strings.Resources.VoipConnecting;
+            CallProgress.Visibility = Visibility.Visible;
+            var accepted = false;
             try
             {
-                Function request;
-                BaseObject response;
-                if (_call.IsOutgoing && _call.State is CallStateDiscarded discarded && discarded.Reason is CallDiscardReasonDeclined)
+                var protocol = ModernTdlibCompatibility.CreateAudioCallProtocol();
+                Function request = retry
+                    ? ModernTdlibCompatibility.CreateCall(call.UserId, protocol, call.IsVideo)
+                    : ModernTdlibCompatibility.CreateAcceptCall(call.Id, protocol);
+                var response = await _protoService.SendAsync(request);
+                ModernTdlibCompatibility.LogAudioCallRequestResult(retry ? "retry" : "accept", response);
+                accepted = response != null && !(response is Telegram.Td.Api.Error);
+                if (!accepted && !_disposed && _call?.Id == call.Id)
                 {
-                    request = ModernTdlibCompatibility.CreateCall(_call.UserId, ModernTdlibCompatibility.CreateAudioCallProtocol(), _call.IsVideo);
-                    response = await _protoService.SendAsync(request);
-                    ModernTdlibCompatibility.LogAudioCallRequestResult("retry", response);
-                    return;
+                    StateLabel.Text = Strings.Resources.VoipFailed;
                 }
-
-                request = ModernTdlibCompatibility.CreateAcceptCall(_call.Id, ModernTdlibCompatibility.CreateAudioCallProtocol());
-                response = await _protoService.SendAsync(request);
-                ModernTdlibCompatibility.LogAudioCallRequestResult("accept", response);
             }
             catch (Exception ex)
             {
                 ModernTdlibCompatibility.LogAudioCallRequestException("accept_exception", ex);
-                await MessagePopup.ShowAsync(Strings.Resources.VoipFailed, Strings.Resources.AppName, Strings.Resources.OK);
+                if (!_disposed && _call?.Id == call.Id)
+                {
+                    StateLabel.Text = Strings.Resources.VoipFailed;
+                }
+            }
+            finally
+            {
+                if (!accepted && !_disposed && _acceptingCallId == call.Id)
+                {
+                    _acceptingCallId = null;
+                    AnswerButton.IsEnabled = true;
+                    CallProgress.Visibility = Visibility.Collapsed;
+                }
             }
         }
 
@@ -1046,6 +1292,12 @@ namespace Khoilegram.Views
             set
             {
                 _isMuted = value;
+                if (MuteActionLabel != null && Mute != null)
+                {
+                    var label = value ? Strings.Resources.VoipUnmute : Strings.Resources.VoipMute;
+                    MuteActionLabel.Text = label;
+                    Windows.UI.Xaml.Automation.AutomationProperties.SetName(Mute, label);
+                }
 
                 if (_controller != null)
                 {
@@ -1064,6 +1316,10 @@ namespace Khoilegram.Views
 
 #if MODERN_TGCALLS
         private bool _modernCameraSwitchPending;
+        private bool _localPreviewManuallyToggled;
+        private bool _videoSending = true;
+        public Func<bool, bool> ModernVideoSendingRequested { get; set; }
+        public Func<int, Task<bool>> ModernVideoRedialRequested { get; set; }
         /// <summary>
         /// Supplied by CallsService so the mute toggle can reach the modern tgcalls session.
         /// </summary>

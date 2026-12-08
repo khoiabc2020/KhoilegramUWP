@@ -122,13 +122,13 @@
                             <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/Search.png" Width="16" Height="16"/>
                         </Button>
                         <local:ChatSearchTextBox x:Name="Field" Grid.Column="1"
-                                                 Text="{x:Bind ViewModel.Query, Mode=OneWay}"
                                                  PlaceholderText="{CustomResource Search}"
                                                  AutomationProperties.Name="{CustomResource Search}"
                                                  TextChanged="OnTextChanged" SelectionChanged="OnSelectionChanged"
                                                  Style="{StaticResource ChatFilterSearchStyle}"/>
                         <Button x:Name="DeleteButton" Click="Delete_Click" Grid.Column="2" Width="34" Visibility="Collapsed"
                                 Style="{StaticResource KhoilegramSearchActionStyle}"
+                                AllowFocusOnInteraction="False"
                                 AutomationProperties.Name="{CustomResource ClearSearch}">
                             <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/NavClose.png" Width="13" Height="13"/>
                         </Button>

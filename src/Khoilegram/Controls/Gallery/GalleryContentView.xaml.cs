@@ -99,7 +99,12 @@ namespace Khoilegram.Controls.Gallery
             }
             else
             {
-                if (item.IsVideo)
+                if (file.IsGif(item.MimeType))
+                {
+                    Button.Opacity = 0;
+                    Texture.Source = new BitmapImage(UriEx.GetLocal(file.Local.Path));
+                }
+                else if (item.IsVideo)
                 {
                     Button.SetGlyph(file.Id, MessageContentState.Play);
                     Button.Progress = 1;

@@ -2702,7 +2702,13 @@ namespace Khoilegram.ViewModels
                     var response = await ProtoService.SendAsync(new GetMessage(chat.Id, replyToMessageId));
                     if (response is Message message)
                     {
-                        ComposerHeader = new MessageComposerHeader { ReplyToMessage = _messageFactory.Create(this, message) };
+                        var header = new MessageComposerHeader { ReplyToMessage = _messageFactory.Create(this, message) };
+#if MODERN_TDLIB
+                        var savedQuote = (draft.ReplyTo as InputMessageReplyToMessage)?.Quote;
+                        header.ReplyQuote = savedQuote?.Text;
+                        header.QuotePosition = savedQuote?.Position ?? 0;
+#endif
+                        ComposerHeader = header;
                     }
                     else
                     {
@@ -2806,6 +2812,12 @@ namespace Khoilegram.ViewModels
                 }
 
                 draft = ModernTdlibCompatibility.CreateDraftMessage(reply, 0, formattedText);
+#if MODERN_TDLIB
+                if (draft.ReplyTo is InputMessageReplyToMessage replyTo && embedded?.ReplyQuote != null)
+                {
+                    replyTo.Quote = new InputTextQuote { Text = embedded.ReplyQuote, Position = embedded.QuotePosition };
+                }
+#endif
             }
 
             ProtoService.Send(ModernTdlibCompatibility.CreateSetChatDraftMessage(_chat.Id, _threadId, draft));
@@ -2869,7 +2881,7 @@ namespace Khoilegram.ViewModels
                 }
                 else
                 {
-                    ComposerHeader = new MessageComposerHeader { EditingMessage = container.EditingMessage, ReplyToMessage = container.ReplyToMessage, WebPagePreview = null };
+                    ComposerHeader = new MessageComposerHeader { EditingMessage = container.EditingMessage, ReplyToMessage = container.ReplyToMessage, ReplyQuote = container.ReplyQuote, QuotePosition = container.QuotePosition, WebPagePreview = null };
                 }
 
                 DisableWebPagePreview = true;
@@ -3026,13 +3038,14 @@ namespace Khoilegram.ViewModels
             }
             else
             {
+                var replyHeader = _composerHeader;
                 var reply = GetReply(true);
 
                 //if (string.Equals(text.Trim(), "\uD83C\uDFB2"))
                 if (CacheService.IsDiceEmoji(text, out string dice))
                 {
                     var input = new InputMessageDice(dice, true);
-                    await SendMessageAsync(chat, reply, input, options);
+                    await SendMessageAsync(chat, reply, input, options, replyHeader);
                 }
                 else
                 {
@@ -3041,13 +3054,13 @@ namespace Khoilegram.ViewModels
                         foreach (var split in formattedText.Split(CacheService.Options.MessageTextLengthMax))
                         {
                             var input = ModernTdlibCompatibility.CreateInputMessageText(split, disablePreview, true);
-                            await SendMessageAsync(chat, reply, input, options);
+                            await SendMessageAsync(chat, reply, input, options, replyHeader);
                         }
                     }
                     else if (text.Length > 0)
                     {
                         var input = ModernTdlibCompatibility.CreateInputMessageText(formattedText, disablePreview, true);
-                        await SendMessageAsync(chat, reply, input, options);
+                        await SendMessageAsync(chat, reply, input, options, replyHeader);
                     }
                     else
                     {
@@ -4399,6 +4412,8 @@ namespace Khoilegram.ViewModels
     public class MessageComposerHeader
     {
         public MessageViewModel ReplyToMessage { get; set; }
+        public FormattedText ReplyQuote { get; set; }
+        public int QuotePosition { get; set; }
         public MessageViewModel EditingMessage { get; set; }
 
         public int? EditingMessageFileId { get; set; }

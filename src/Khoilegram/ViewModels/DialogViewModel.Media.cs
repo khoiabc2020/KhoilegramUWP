@@ -765,14 +765,26 @@ namespace Khoilegram.ViewModels
             }
         }
 
-        private async Task<BaseObject> SendMessageAsync(Chat chat, long replyToMessageId, InputMessageContent inputMessageContent, MessageSendOptions options)
+        private async Task<BaseObject> SendMessageAsync(Chat chat, long replyToMessageId, InputMessageContent inputMessageContent, MessageSendOptions options, MessageComposerHeader replyHeader = null)
         {
             if (options == null)
             {
                 options = ModernTdlibCompatibility.CreateMessageSendOptions(false, false, null);
             }
 
-            var response = await ProtoService.SendAsync(ModernTdlibCompatibility.CreateSendMessage(chat.Id, _threadId, replyToMessageId, options, inputMessageContent));
+            var request = ModernTdlibCompatibility.CreateSendMessage(chat.Id, _threadId, replyToMessageId, options, inputMessageContent);
+#if MODERN_TDLIB
+            if (replyToMessageId != 0 && replyHeader?.ReplyQuote != null && request is SendMessage send)
+            {
+                send.ReplyTo = new InputMessageReplyToMessage
+                {
+                    MessageId = replyToMessageId,
+                    Quote = new InputTextQuote { Text = replyHeader.ReplyQuote, Position = replyHeader.QuotePosition },
+                    PollOptionId = string.Empty
+                };
+            }
+#endif
+            var response = await ProtoService.SendAsync(request);
             if (response is Error error)
             {
                 if (error.TypeEquals(ErrorType.PEER_FLOOD))

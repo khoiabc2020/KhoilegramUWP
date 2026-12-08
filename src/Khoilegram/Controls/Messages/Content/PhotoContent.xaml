@@ -7,13 +7,13 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d"
-    Background="Black"
     MinWidth="{ThemeResource TelegramMediaMinWidth}"
     MinHeight="{ThemeResource TelegramMediaMinHeight}"
     MaxWidth="{ThemeResource TelegramMediaMaxWidth}"
     MaxHeight="{ThemeResource TelegramMediaMaxHeight}">
 
-    <Image x:Name="Texture" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center" />
+    <Border x:Name="PreviewSurface" CornerRadius="14"/>
+    <Border x:Name="PhotoSurface" CornerRadius="14"/>
 
     <Border x:Name="Overlay" Background="{ThemeResource MessageOverlayBackgroundBrush}" CornerRadius="{ThemeResource MessageOverlayCornerRadius}" HorizontalAlignment="Left" VerticalAlignment="Top" Padding="8,4,8,4" Margin="4">
         <TextBlock x:Name="Subtitle" Style="{StaticResource CaptionTextBlockStyle}" Foreground="White" TextAlignment="Right" TextWrapping="NoWrap"/>

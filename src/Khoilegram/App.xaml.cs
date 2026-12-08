@@ -63,6 +63,9 @@ namespace Khoilegram
         {
             var packageVersion = Package.Current.Id.Version;
             Logs.PushDiagnostics.Write("startup.app", $"stage=configure;package_version={packageVersion.Major}.{packageVersion.Minor}.{packageVersion.Build}.{packageVersion.Revision}");
+#if MODERN_TGCALLS
+            Logs.PushDiagnostics.DrainFaultFile();
+#endif
 #if MODERN_TDLIB
             Common.ApiInfo.WriteCapabilities();
 #endif

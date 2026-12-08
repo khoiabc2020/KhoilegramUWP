@@ -539,6 +539,11 @@ namespace Khoilegram.Controls.Gallery
 
         private void Play(Grid parent, GalleryContent item, File file)
         {
+            if (file.IsGif(item.MimeType))
+            {
+                return;
+            }
+
             try
             {
                 if (!file.Local.IsDownloadingCompleted && !SettingsService.Current.IsStreamingEnabled)

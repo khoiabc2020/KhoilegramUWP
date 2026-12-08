@@ -16,8 +16,10 @@ using Khoilegram.ViewModels;
 using Khoilegram.ViewModels.Chats;
 using Khoilegram.ViewModels.Delegates;
 using Khoilegram.ViewModels.Users;
+using Khoilegram.Views.Chats;
 using Khoilegram.Views.Supergroups;
 using Khoilegram.Views.Users;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.Foundation;
 using Windows.Foundation.Metadata;
 using Windows.UI.Text;
@@ -38,6 +40,11 @@ namespace Khoilegram.Views
         public ProfileViewModel ViewModel => DataContext as ProfileViewModel;
 
         private long _memberTabChatId;
+        private long _profileChatId;
+        private int _commonChatCount;
+        private bool _updatingNotifications;
+        private ChatSharedMediaView _sharedMedia;
+        private NavigationEventArgs _profileNavigation;
 #if MODERN_TDLIB
         private BusinessInfo _businessInfo;
 #endif
@@ -46,8 +53,6 @@ namespace Khoilegram.Views
         {
             InitializeComponent();
             DataContext = TLContainer.Current.Resolve<ProfileViewModel, IProfileDelegate>(this);
-            SharedMedia.DataContext = ViewModel.ChatSharedMedia;
-            SharedMedia.ViewModel.Delegate = SharedMedia;
 
             if (ApiInfo.CanAddContextRequestedEvent)
             {
@@ -58,13 +63,14 @@ namespace Khoilegram.Views
 
         protected override void OnNavigatedTo(NavigationEventArgs e)
         {
-            SharedMedia.OnNavigatedTo(e);
-            SharedMedia.EnsureSelectedMedia(ViewModel.Chat);
+            _profileNavigation = e;
+            _sharedMedia?.OnNavigatedTo(e);
         }
 
         protected override void OnNavigatedFrom(NavigationEventArgs e)
         {
-            SharedMedia.OnNavigatedFrom(e);
+            _sharedMedia?.OnNavigatedFrom(e);
+            _profileNavigation = null;
         }
 
         private async void Photo_Click(object sender, RoutedEventArgs e)
@@ -118,10 +124,19 @@ namespace Khoilegram.Views
 
         private void Notifications_Toggled(object sender, RoutedEventArgs e)
         {
-            var toggle = sender as ToggleSwitch;
-            if (toggle.FocusState != FocusState.Unfocused)
+            if (!_updatingNotifications && sender is ToggleSwitch toggle && toggle.FocusState != FocusState.Unfocused)
             {
-                ViewModel.ToggleMuteCommand.Execute(toggle.IsOn);
+                ViewModel?.ToggleMuteCommand.Execute(toggle.IsOn);
+            }
+        }
+
+        private void CopyLocation_Click(object sender, RoutedEventArgs e)
+        {
+            if (Location.Badge is string address && !string.IsNullOrWhiteSpace(address))
+            {
+                var data = new DataPackage();
+                data.SetText(address);
+                ClipboardEx.TrySetContent(data);
             }
         }
 
@@ -129,6 +144,14 @@ namespace Khoilegram.Views
 
         public void UpdateChat(Chat chat)
         {
+            if (_profileChatId != chat.Id)
+            {
+                _profileChatId = chat.Id;
+                _memberTabChatId = 0;
+                _commonChatCount = 0;
+                UpdateSharedMediaTab();
+            }
+
             PremiumBadge.Visibility = Visibility.Collapsed;
             StoriesShortcut.Visibility = Visibility.Collapsed;
             GiftsShortcut.Visibility = Visibility.Collapsed;
@@ -142,11 +165,10 @@ namespace Khoilegram.Views
             GroupMembersShortcut.Visibility = Visibility.Collapsed;
             GroupTopicsShortcut.Visibility = Visibility.Collapsed;
 
-            var unmuted = ViewModel.CacheService.GetNotificationSettingsMuteFor(chat) == 0;
-            Notifications.IsOn = unmuted;
-            NotificationIcon.UriSource = MenuFlyoutHelper.NotificationIconUri(!unmuted);
+            UpdateChatNotificationSettings(chat);
 
             Call.Visibility = Visibility.Collapsed;
+            ProfileVideoCall.Visibility = Visibility.Collapsed;
         }
 
         public void UpdateChatTitle(Chat chat)
@@ -163,12 +185,29 @@ namespace Khoilegram.Views
 
         public void UpdateChatNotificationSettings(Chat chat)
         {
+            if (chat?.Id != _profileChatId)
+            {
+                return;
+            }
             var unmuted = ViewModel.CacheService.GetNotificationSettingsMuteFor(chat) == 0;
-            NotificationIcon.UriSource = MenuFlyoutHelper.NotificationIconUri(!unmuted);
+            _updatingNotifications = true;
+            try
+            {
+                Notifications.IsOn = unmuted;
+                NotificationIcon.UriSource = MenuFlyoutHelper.NotificationIconUri(!unmuted);
+            }
+            finally
+            {
+                _updatingNotifications = false;
+            }
         }
 
         public void UpdateUser(Chat chat, User user, bool secret)
         {
+            if (chat.Id != _profileChatId || user == null)
+            {
+                return;
+            }
 #if MODERN_TDLIB
             StoriesShortcut.Visibility = !secret && user.ActiveStoryState != null ? Visibility.Visible : Visibility.Collapsed;
 #endif
@@ -236,6 +275,10 @@ namespace Khoilegram.Views
 
         public void UpdateUserFullInfo(Chat chat, User user, UserFullInfo fullInfo, bool secret, bool accessToken)
         {
+            if (chat.Id != _profileChatId || user == null || fullInfo == null)
+            {
+                return;
+            }
 #if MODERN_TDLIB
             GiftsShortcut.Visibility = !secret && fullInfo.GiftCount > 0 ? Visibility.Visible : Visibility.Collapsed;
             _businessInfo = secret ? null : fullInfo.BusinessInfo;
@@ -258,9 +301,10 @@ namespace Khoilegram.Views
             //UserCommonChats.Badge = fullInfo.GroupInCommonCount;
             //UserCommonChats.Visibility = fullInfo.GroupInCommonCount > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-            if (fullInfo.GroupInCommonCount > 0)
+            if (_commonChatCount != fullInfo.GroupInCommonCount)
             {
-                SharedMedia.Tab = new UserCommonChatsView { DataContext = ViewModel.UserCommonChats, IsEmbedded = true, GroupInCommonCount = fullInfo.GroupInCommonCount };
+                _commonChatCount = fullInfo.GroupInCommonCount;
+                UpdateSharedMediaTab();
             }
             //else
             //{
@@ -268,12 +312,20 @@ namespace Khoilegram.Views
             //}
 
             Call.Visibility = fullInfo.CanBeCalled ? Visibility.Visible : Visibility.Collapsed;
+#if MODERN_TGCALLS
+            ProfileVideoCall.Visibility = fullInfo.CanBeCalled && fullInfo.SupportsVideoCalls
+                ? Visibility.Visible : Visibility.Collapsed;
+#endif
             Edit.Visibility = Visibility.Collapsed;
         }
 
         public void UpdateUserStatus(Chat chat, User user)
         {
-            Subtitle.Text = LastSeenConverter.GetLabel(user, true);
+            if (chat?.Id == _profileChatId && user != null)
+            {
+                Subtitle.Text = LastSeenConverter.GetLabel(user, true);
+                SubtitleInfo.Text = Subtitle.Text;
+            }
         }
 
 
@@ -407,10 +459,10 @@ namespace Khoilegram.Views
             if (group.IsChannel)
             {
                 GroupMembersShortcut.Visibility = ChannelMembersPanel.Visibility;
-                if (SharedMedia.Tab is SupergroupMembersView)
+                if (_memberTabChatId != 0)
                 {
-                    SharedMedia.Tab = null;
                     _memberTabChatId = 0;
+                    UpdateSharedMediaTab();
                 }
             }
             else
@@ -425,10 +477,57 @@ namespace Khoilegram.Views
         private void SetGroupMembersTab(long chatId)
         {
             GroupMembersShortcut.Visibility = Visibility.Visible;
-            if (_memberTabChatId != chatId || !(SharedMedia.Tab is SupergroupMembersView))
+            if (_memberTabChatId != chatId)
             {
                 _memberTabChatId = chatId;
-                SharedMedia.Tab = new SupergroupMembersView { DataContext = ViewModel.SupergroupMembers, IsEmbedded = true };
+                UpdateSharedMediaTab();
+            }
+        }
+
+        private ChatSharedMediaView GetSharedMedia()
+        {
+            if (_sharedMedia == null)
+            {
+                _sharedMedia = new ChatSharedMediaView
+                {
+                    DataContext = ViewModel.ChatSharedMedia,
+                    IsEmbedded = true,
+                    Height = Math.Max(0, ContentPanel.ActualHeight - 16)
+                };
+                _sharedMedia.ViewModel.Delegate = _sharedMedia;
+                UpdateSharedMediaTab();
+                SharedMediaHost.Content = _sharedMedia;
+                _sharedMedia.ViewChanged += SharedMedia_ViewChanged;
+                if (_profileNavigation != null)
+                {
+                    _sharedMedia.OnNavigatedTo(_profileNavigation);
+                }
+            }
+
+            return _sharedMedia;
+        }
+
+        private void UpdateSharedMediaTab()
+        {
+            if (_sharedMedia == null)
+            {
+                return;
+            }
+
+            if (_memberTabChatId != 0)
+            {
+                _sharedMedia.Tab = new SupergroupMembersView { DataContext = ViewModel.SupergroupMembers, IsEmbedded = true };
+            }
+            else if (_commonChatCount > 0)
+            {
+                _sharedMedia.Tab = new UserCommonChatsView
+                {
+                    DataContext = ViewModel.UserCommonChats, IsEmbedded = true, GroupInCommonCount = _commonChatCount
+                };
+            }
+            else
+            {
+                _sharedMedia.Tab = null;
             }
         }
 
@@ -983,15 +1082,15 @@ namespace Khoilegram.Views
 
         private void SharedMedia_Click(object sender, RoutedEventArgs e)
         {
-            SharedMedia.SelectMedia();
+            GetSharedMedia().SelectMedia();
             FocusSharedMedia();
         }
 
         private void GroupMembers_Click(object sender, RoutedEventArgs e)
         {
-            if (SharedMedia.Tab is SupergroupMembersView)
+            if (_memberTabChatId != 0)
             {
-                SharedMedia.SelectProfileTab();
+                GetSharedMedia().SelectProfileTab();
                 FocusSharedMedia();
             }
             else
@@ -1013,6 +1112,8 @@ namespace Khoilegram.Views
         {
             if (!_mediaFocused)
             {
+                GetSharedMedia();
+                ScrollingHost.UpdateLayout();
                 SetMediaFocus(true);
             }
         }
@@ -1047,11 +1148,11 @@ namespace Khoilegram.Views
                 ScrollingHost.ChangeView(null, ScrollingHost.ScrollableHeight, null, true);
                 ScrollingHost.VerticalScrollMode = ScrollMode.Disabled;
                 ScrollingHost.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
-                SharedMedia.SetScrollMode(true);
+                _sharedMedia.SetScrollMode(true);
             }
             else
             {
-                SharedMedia.SetScrollMode(false);
+                _sharedMedia.SetScrollMode(false);
                 ScrollingHost.VerticalScrollMode = ScrollMode.Auto;
                 ScrollingHost.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
                 ScrollingHost.ChangeView(null, profileOffset, null, true);
@@ -1064,18 +1165,19 @@ namespace Khoilegram.Views
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
             ScrollingHost.ViewChanged += ScrollingHost_ViewChanged;
-            SharedMedia.ViewChanged += SharedMedia_ViewChanged;
         }
 
         private void OnUnloaded(object sender, RoutedEventArgs e)
         {
             ScrollingHost.ViewChanged -= ScrollingHost_ViewChanged;
-            SharedMedia.ViewChanged -= SharedMedia_ViewChanged;
         }
 
         private void OnSizeChanged(object sender, SizeChangedEventArgs e)
         {
-            SharedMedia.Height = Math.Max(0, e.NewSize.Height - 16);
+            if (_sharedMedia != null)
+            {
+                _sharedMedia.Height = Math.Max(0, e.NewSize.Height - 16);
+            }
             if (_mediaFocused)
             {
                 // The media viewport stays anchored to the bottom as the profile reflows.

@@ -4,7 +4,6 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Khoilegram.Views"
     xmlns:controls="using:Khoilegram.Controls"
-    xmlns:chats="using:Khoilegram.Views.Chats"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d"
@@ -124,17 +123,25 @@
                             <TextBlock x:Name="Subtitle" TextAlignment="Center" MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
                                        Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource PageHeaderDisabledBrush}"/>
 
-                            <controls:WrapPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,10,0,0">
-                                <Button Width="52" Padding="0" Style="{StaticResource KhoilegramPillButtonStyle}"
+                            <controls:WrapPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,12,0,0">
+                                <Button MinHeight="42" Padding="12,0" Margin="2" Style="{StaticResource KhoilegramPillButtonStyle}"
                                         Background="{ThemeResource KhoilegramActionBrush}" Foreground="{ThemeResource KhoilegramActionTextBrush}"
                                         Command="{x:Bind ViewModel.SendMessageCommand}" AutomationProperties.Name="{CustomResource AccDescrOpenChat}"
                                         ToolTipService.ToolTip="{CustomResource AccDescrOpenChat}">
-                                    <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/ProfileMessage.png" Width="19" Height="19"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/ProfileMessage.png" Width="17" Height="17" Margin="0,0,6,0"/>
+                                        <TextBlock Text="{CustomResource Message}" VerticalAlignment="Center"/>
+                                    </StackPanel>
                                 </Button>
-                                <Button x:Name="Call" Width="44" Padding="0" Margin="6,0,0,0" Visibility="Collapsed"
+                                <Button x:Name="Call" Width="44" Padding="0" Margin="2" Visibility="Collapsed"
                                         Style="{StaticResource KhoilegramPillButtonStyle}" Command="{x:Bind ViewModel.CallCommand}"
                                         AutomationProperties.Name="{CustomResource Call}" ToolTipService.ToolTip="{CustomResource Call}">
                                     <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/ProfileCall.png" Width="18" Height="18"/>
+                                </Button>
+                                <Button x:Name="ProfileVideoCall" Width="44" Padding="0" Margin="2" Visibility="Collapsed"
+                                        Style="{StaticResource KhoilegramPillButtonStyle}" Command="{x:Bind ViewModel.VideoCallCommand}"
+                                        AutomationProperties.Name="{CustomResource VideoCall}" ToolTipService.ToolTip="{CustomResource VideoCall}">
+                                    <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/ProfileVideo.png" Width="18" Height="18"/>
                                 </Button>
                                 <Button x:Name="GroupInvite" Width="44" Padding="0" Margin="6,0,0,0" Visibility="Collapsed"
                                         Style="{StaticResource KhoilegramPillButtonStyle}" Command="{x:Bind ViewModel.InviteCommand}"
@@ -153,10 +160,13 @@
                                         ToolTipService.ToolTip="{CustomResource ForumTopics}">
                                     <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/SettingsFolders.png" Width="19" Height="19"/>
                                 </Button>
-                                <Button Width="44" Padding="0" Margin="6,0,0,0" Style="{StaticResource KhoilegramPillButtonStyle}"
+                                <Button MinHeight="42" Padding="10,0" Margin="2" Style="{StaticResource KhoilegramPillButtonStyle}"
                                         Click="SharedMedia_Click" AutomationProperties.Name="{CustomResource SharedMedia}"
                                         ToolTipService.ToolTip="{CustomResource SharedMedia}">
-                                    <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/ProfileMedia.png" Width="18" Height="18"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/ProfileMedia.png" Width="17" Height="17" Margin="0,0,6,0"/>
+                                        <TextBlock Text="{CustomResource SharedMediaTab2}" VerticalAlignment="Center"/>
+                                    </StackPanel>
                                 </Button>
                             </controls:WrapPanel>
                             <controls:WrapPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,0">
@@ -177,7 +187,7 @@
                             </controls:WrapPanel>
                         </StackPanel>
                     </Border>
-                    <controls:HeaderedControl>
+                    <controls:HeaderedControl Margin="12,10,12,0" MaxWidth="640" Radius="16">
                         <Grid x:Name="DescriptionPanel" Visibility="Collapsed">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="48"/>
@@ -229,6 +239,7 @@
                             Visibility="Collapsed"
                             Content="{CustomResource Phone}"
                             Style="{StaticResource GlyphSubtitleBadgeButtonStyle}"
+                            IconUri="ms-appx:///Assets/TelegramIos/ProfileCall.png"
                             Glyph="&#xE717;">
                             <Button.ContextFlyout>
                                 <MenuFlyout>
@@ -246,6 +257,7 @@
                             Visibility="Collapsed"
                             Content="{CustomResource Username}"
                             Style="{StaticResource GlyphSubtitleBadgeButtonStyle}"
+                            IconUri="ms-appx:///Assets/TelegramIos/ActionLink.png"
                             Glyph="&#xE168;">
                             <Button.ContextFlyout>
                                 <MenuFlyout>
@@ -271,7 +283,7 @@
                             Glyph="&#xE1C4;">
                             <Button.ContextFlyout>
                                 <MenuFlyout>
-                                    <MenuFlyoutItem Text="{CustomResource Copy}" Command="{x:Bind ViewModel.CopyUsernameCommand}">
+                                    <MenuFlyoutItem Text="{CustomResource Copy}" Click="CopyLocation_Click">
                                         <MenuFlyoutItem.Icon>
                                             <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/ChatCopy.png" Width="20" Height="20"/>
                                         </MenuFlyoutItem.Icon>
@@ -369,7 +381,7 @@
                         <TextBlock Text="{CustomResource ChannelMembers}" Margin="12,0,12,8" Style="{StaticResource SettingsGroupTextBlockStyle}"/>
                     </Border>
 
-                    <chats:ChatSharedMediaView x:Name="SharedMedia" Margin="0,16,0,0" IsEmbedded="True" Height="0"/>
+                    <ContentControl x:Name="SharedMediaHost" Margin="0,16,0,0" HorizontalContentAlignment="Stretch"/>
                 </StackPanel>
             </ScrollViewer>
         </Grid>

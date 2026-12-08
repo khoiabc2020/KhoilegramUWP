@@ -1158,6 +1158,12 @@ namespace Khoilegram.Common
             return null;
         }
 
+        public static bool IsGif(this File file, string mimeType = null)
+        {
+            return string.Equals(mimeType, "image/gif", StringComparison.OrdinalIgnoreCase)
+                || file?.Local?.Path?.EndsWith(".gif", StringComparison.OrdinalIgnoreCase) == true;
+        }
+
         public static File GetAnimation(this Message message)
         {
             switch (message.Content)

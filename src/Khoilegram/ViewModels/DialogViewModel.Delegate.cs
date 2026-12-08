@@ -602,6 +602,24 @@ namespace Khoilegram.ViewModels
 
         public async void OpenMedia(MessageViewModel message, FrameworkElement target)
         {
+            if (message.Content is MessageDocument animationFile && animationFile.Document.DocumentValue.IsGif(animationFile.Document.MimeType))
+            {
+                var document = animationFile.Document;
+                var animation = new Animation
+                {
+                    AnimationValue = document.DocumentValue,
+                    FileName = document.FileName,
+                    MimeType = "image/gif",
+                    Thumbnail = document.Thumbnail,
+                    Width = document.Thumbnail?.Width ?? 320,
+                    Height = document.Thumbnail?.Height ?? 240
+                };
+                var gallery = new SingleGalleryViewModel(ProtoService, Aggregator,
+                    new GalleryAnimation(ProtoService, animation, animationFile.Caption?.Text));
+                await GalleryView.GetForCurrentView().ShowAsync(gallery, () => target);
+                return;
+            }
+
             if (message.Content is MessagePoll poll)
             {
                 await new PollResultsPopup(ProtoService, CacheService, Settings, Aggregator, this, message.ChatId, message.Id, poll.Poll).ShowQueuedAsync();

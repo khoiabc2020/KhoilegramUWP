@@ -677,8 +677,9 @@ namespace Khoilegram.Views
         {
             public File File { get; set; }
             public Grid Container { get; set; }
-            public AnimationView Presenter { get; set; }
+            public UIElement Presenter { get; set; }
             public MediaPlayerView MediaPlayerPresenter { get; set; }
+            public bool IsGif { get; set; }
             public bool Watermark { get; set; }
             public bool Clip { get; set; }
         }
@@ -849,7 +850,7 @@ namespace Khoilegram.Views
                 }
                 else
                 {
-                    ViewVisibleMessages(false);
+                    Play(new[] { message }, true, false);
                 }
             }
             else
@@ -980,12 +981,17 @@ namespace Khoilegram.Views
 
                 if (panel is Grid final)
                 {
+                    var mimeType = (target as Animation)?.MimeType ?? (target as MessageAnimation)?.Animation?.MimeType
+                        ?? (target as MessageGame)?.Game.Animation?.MimeType;
                     final.Tag = message;
-                    next[message.AnimationHash()] = new MediaPlayerItem { File = animation, Container = final, Watermark = message.Content is MessageGame, Clip = target is VideoNote };
+                    next[message.AnimationHash()] = new MediaPlayerItem { File = animation, Container = final, IsGif = animation.IsGif(mimeType), Watermark = message.Content is MessageGame, Clip = target is VideoNote };
                 }
             }
 
-            foreach (var item in _old.Keys.Except(next.Keys).ToList())
+            var retiredPlayers = _old.Where(item => !next.TryGetValue(item.Key, out var replacement)
+                || !ReferenceEquals(item.Value.Container, replacement.Container)
+                || item.Value.File.Id != replacement.File.Id).Select(item => item.Key).ToList();
+            foreach (var item in retiredPlayers)
             {
                 var presenter = _old[item].Presenter;
                 if (_old[item].MediaPlayerPresenter?.MediaPlayer != null)
@@ -1021,7 +1027,18 @@ namespace Khoilegram.Views
 
                 if (next.TryGetValue(item, out MediaPlayerItem data) && data.Container != null && data.Container.Children.Count < 5)
                 {
-                    if (SettingsService.Current.Diagnostics.SoftwareDecoderEnabled)
+                    if (data.IsGif)
+                    {
+                        var bitmap = new BitmapImage(UriEx.GetLocal(data.File.Local.Path))
+                        {
+                            DecodePixelWidth = Math.Max(192, Math.Min(480, (int)(data.Container.ActualWidth * 1.5))),
+                            DecodePixelType = DecodePixelType.Physical
+                        };
+                        var image = new Image { Source = bitmap, Stretch = Stretch.UniformToFill, IsHitTestVisible = false };
+                        data.Presenter = image;
+                        data.Container.Children.Insert(Math.Min(1, data.Container.Children.Count), image);
+                    }
+                    else if (SettingsService.Current.Diagnostics.SoftwareDecoderEnabled)
                     {
                     var presenter = new AnimationView();
                     presenter.AutoPlay = true;
@@ -1077,7 +1094,10 @@ namespace Khoilegram.Views
                     }
                 }
 
-                _old[item] = next[item];
+                if (next[item].Presenter != null || next[item].MediaPlayerPresenter != null)
+                {
+                    _old[item] = next[item];
+                }
             }
         }
 

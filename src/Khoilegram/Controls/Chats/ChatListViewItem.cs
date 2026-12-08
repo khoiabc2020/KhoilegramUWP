@@ -36,7 +36,6 @@ namespace Khoilegram.Controls.Chats
         private InteractionTracker _tracker;
         private VisualInteractionSource _interactionSource;
 
-        private bool _forward;
         private bool _reply;
 
         private ListViewItemPresenter _presenter;
@@ -109,7 +108,6 @@ namespace Khoilegram.Controls.Chats
         {
             _interactionSource = VisualInteractionSource.Create(_hitTest);
 
-            //Configure for y-direction panning
             _interactionSource.ManipulationRedirectionMode = VisualInteractionSourceRedirectionMode.CapableTouchpadOnly;
             _interactionSource.PositionXSourceMode = InteractionSourceMode.EnabledWithInertia;
             _interactionSource.PositionXChainingMode = InteractionChainingMode.Never;
@@ -120,12 +118,11 @@ namespace Khoilegram.Controls.Chats
             _tracker.InteractionSources.Add(_interactionSource);
 
             _tracker.MaxPosition = new Vector3(_reply ? 72 : 0);
-            _tracker.MinPosition = new Vector3(_forward ? -72 : 0);
+            _tracker.MinPosition = Vector3.Zero;
 
             _tracker.Properties.InsertBoolean("CanReply", _reply);
-            _tracker.Properties.InsertBoolean("CanForward", _forward);
 
-            ConfigureAnimations(_visual, null);
+            ConfigureAnimation();
             ConfigureRestingPoints();
         }
 
@@ -138,14 +135,11 @@ namespace Khoilegram.Controls.Chats
             _tracker.ConfigurePositionXInertiaModifiers(new InteractionTrackerInertiaModifier[] { neutralX });
         }
 
-        private void ConfigureAnimations(Visual visual, Visual indicator)
+        private void ConfigureAnimation()
         {
-            // Create an animation that changes the offset of the photoVisual and shadowVisual based on the manipulation progress
-            var offsetExp = _visual.Compositor.CreateExpressionAnimation("(tracker.Position.X > 0 && !tracker.CanReply) || (tracker.Position.X <= 0 && !tracker.CanForward) ? 0 : Max(-72, Min(72, -tracker.Position.X))");
-            //var photoOffsetExp = _visual.Compositor.CreateExpressionAnimation("tracker.Position.X > 0 && !tracker.CanReply || tracker.Position.X <= 0 && !tracker.CanForward ? 0 : Max(-72, Min(72, -tracker.Position.X))");
-            //var photoOffsetExp = _visual.Compositor.CreateExpressionAnimation("-tracker.Position.X");
-            offsetExp.SetReferenceParameter("tracker", _tracker);
-            visual.StartAnimation("Offset.X", offsetExp);
+            var offset = _visual.Compositor.CreateExpressionAnimation("tracker.CanReply ? -tracker.Position.X : 0");
+            offset.SetReferenceParameter("tracker", _tracker);
+            _visual.StartAnimation("Offset.X", offset);
         }
 
         #region ContentMargin
@@ -163,16 +157,26 @@ namespace Khoilegram.Controls.Chats
 
         private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
         {
-            if (e.Pointer.PointerDeviceType == Windows.Devices.Input.PointerDeviceType.Touch || e.Pointer.PointerDeviceType == Windows.Devices.Input.PointerDeviceType.Pen)
+            if (!_reply || _interactionSource == null || _parent.SelectionMode != ListViewSelectionMode.None ||
+                (e.Pointer.PointerDeviceType != Windows.Devices.Input.PointerDeviceType.Touch &&
+                 e.Pointer.PointerDeviceType != Windows.Devices.Input.PointerDeviceType.Pen))
             {
-                try
-                {
-                    _interactionSource.TryRedirectForManipulation(e.GetCurrentPoint(this));
-                }
-                catch (Exception)
-                {
-                    // Ignoring the failed redirect to prevent app crashing
-                }
+                return;
+            }
+
+            if (e.Pointer.PointerDeviceType == Windows.Devices.Input.PointerDeviceType.Touch &&
+                e.GetCurrentPoint(null).Position.X <= Views.ChatView.EdgeBackStartWidth)
+            {
+                return;
+            }
+
+            try
+            {
+                _interactionSource.TryRedirectForManipulation(e.GetCurrentPoint(this));
+            }
+            catch (Exception)
+            {
+                // Direct Manipulation can reject a pointer that is already redirected.
             }
         }
 
@@ -194,14 +198,11 @@ namespace Khoilegram.Controls.Chats
         public void PrepareForItemOverride(MessageViewModel message)
         {
             _reply = CanReply();
-            _forward = CanForward();
 
             if (_tracker != null)
             {
                 _tracker.Properties.InsertBoolean("CanReply", _reply);
-                _tracker.Properties.InsertBoolean("CanForward", _forward);
                 _tracker.MaxPosition = new Vector3(_reply ? 72 : 0);
-                _tracker.MinPosition = new Vector3(_forward ? -72 : 0);
 
                 if (_tracker.Position.X != 0)
                 {
@@ -228,6 +229,10 @@ namespace Khoilegram.Controls.Chats
                 if (chat != null && chat.Type is ChatTypeSupergroup supergroupType)
                 {
                     var supergroup = _parent.ViewModel.ProtoService.GetSupergroup(supergroupType.SupergroupId);
+                    if (supergroup == null)
+                    {
+                        return false;
+                    }
                     if (supergroup.IsChannel)
                     {
                         return supergroup.Status is ChatMemberStatusCreator || supergroup.Status is ChatMemberStatusAdministrator;
@@ -239,7 +244,7 @@ namespace Khoilegram.Controls.Chats
                 }
                 else
                 {
-                    return chat.Permissions.GetCanSendMessages();
+                    return chat?.Permissions?.GetCanSendMessages() == true;
                 }
 
                 return true;
@@ -248,65 +253,22 @@ namespace Khoilegram.Controls.Chats
             return false;
         }
 
-        private bool CanForward()
-        {
-            if (ContentTemplateRoot is FrameworkElement element && element.Tag is MessageViewModel message)
-            {
-#if MODERN_TDLIB
-                if (message.IsService())
-                {
-                    return false;
-                }
-
-                if (!message.HasMessageProperties)
-                {
-                    LoadCanForward(message);
-                    return false;
-                }
-#endif
-                return message.CanBeForwarded;
-            }
-
-            return false;
-        }
-
-#if MODERN_TDLIB
-        private async void LoadCanForward(MessageViewModel message)
-        {
-            if (await message.LoadMessagePropertiesAsync() && ContentTemplateRoot is FrameworkElement element && element.Tag == message)
-            {
-                _forward = message.CanBeForwarded;
-
-                if (_tracker != null)
-                {
-                    _tracker.Properties.InsertBoolean("CanForward", _forward);
-                    _tracker.MinPosition = new Vector3(_forward ? -72 : 0);
-                }
-            }
-        }
-#endif
-
         public void ValuesChanged(InteractionTracker sender, InteractionTrackerValuesChangedArgs args)
         {
-            if (_indicator == null && (_tracker.Position.X > 0.0001f || _tracker.Position.X < -0.0001f))
+            var offset = _reply ? Math.Max(0, Math.Min(SwipeTrigger, args.Position.X)) : 0;
+            if (_indicator == null && offset > 0)
             {
                 _indicator = CreateIndicator();
                 _container.Children.InsertAtTop(_indicator);
             }
 
-            var offset = (_tracker.Position.X > 0 && !_reply) || (_tracker.Position.X <= 0 && !_forward) ? 0 : Math.Max(0, Math.Min(SwipeTrigger, Math.Abs(_tracker.Position.X)));
-
-            var abs = Math.Abs(offset);
-            var percent = abs / SwipeTrigger;
-
-            var width = (float)ActualWidth;
-            var height = (float)ActualHeight;
-
             if (_indicator != null)
             {
-                _indicator.Offset = new Vector3(_tracker.Position.X > 0 ? width - percent * 60 : -30 + percent * 55, (height - 30) / 2, 0);
-                _indicator.Scale = new Vector3(_tracker.Position.X > 0 ? 0.8f + percent * 0.2f : -(0.8f + percent * 0.2f), 0.8f + percent * 0.2f, 1);
-                _indicator.Opacity = percent;
+                var progress = offset / SwipeTrigger;
+                var scale = 0.8f + progress * 0.2f;
+                _indicator.Offset = new Vector3((float)ActualWidth - progress * 60, ((float)ActualHeight - 30) / 2, 0);
+                _indicator.Scale = new Vector3(scale, scale, 1);
+                _indicator.Opacity = progress;
             }
         }
 
@@ -362,7 +324,8 @@ namespace Khoilegram.Controls.Chats
 
         public void InertiaStateEntered(InteractionTracker sender, InteractionTrackerInertiaStateEnteredArgs args)
         {
-            if (ContentTemplateRoot is FrameworkElement element && element.Tag is MessageViewModel message)
+            if (_parent.SelectionMode == ListViewSelectionMode.None &&
+                ContentTemplateRoot is FrameworkElement element && element.Tag is MessageViewModel message)
             {
                 var position = _tracker.Position.X;
                 var velocity = args.PositionVelocityInPixelsPerSecond.X;
@@ -371,10 +334,7 @@ namespace Khoilegram.Controls.Chats
                 {
                     _parent.ViewModel.MessageReplyCommand.Execute(message);
                 }
-                else if (_forward && (position <= -SwipeTrigger || (position <= -SwipeFlickDistance && velocity <= -SwipeFlickVelocity)))
-                {
-                    _parent.ViewModel.MessageForwardCommand.Execute(message);
-                }
+
             }
         }
 

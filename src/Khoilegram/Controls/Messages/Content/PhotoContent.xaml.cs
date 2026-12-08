@@ -1,6 +1,7 @@
 ﻿using System;
 using Telegram.Td.Api;
 using Khoilegram.Common;
+using Khoilegram.Services;
 using Khoilegram.ViewModels;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Media;
@@ -11,6 +12,7 @@ namespace Khoilegram.Controls.Messages.Content
     public sealed partial class PhotoContent : AspectView, IContentWithFile
     {
         private MessageViewModel _message;
+
         public MessageViewModel Message => _message;
 
         public PhotoContent(MessageViewModel message)
@@ -35,8 +37,12 @@ namespace Khoilegram.Controls.Messages.Content
             }
 
             Constraint = message;
-            Background = null;
-            Texture.Source = null;
+            var radius = SettingsService.Current.Appearance.BubbleRadius;
+            var corners = new CornerRadius(message.MediaAlbumId == 0 ? radius : Math.Min(radius, 5));
+            PreviewSurface.CornerRadius = corners;
+            PreviewSurface.Background = null;
+            PhotoSurface.CornerRadius = corners;
+            PhotoSurface.Background = null;
 
             //UpdateMessageContentOpened(message);
 
@@ -59,8 +65,9 @@ namespace Khoilegram.Controls.Messages.Content
             var big = photo.Photo.GetBig();
 
             Constraint = photo;
-            Background = null;
-            Texture.Source = new BitmapImage(new Uri(big.Photo.Local.Path));
+            PhotoSurface.CornerRadius = new CornerRadius(SettingsService.Current.Appearance.BubbleRadius);
+            PreviewSurface.CornerRadius = PhotoSurface.CornerRadius;
+            SetPhotoSource(new BitmapImage(new Uri(big.Photo.Local.Path)));
 
             Overlay.Opacity = 0;
             Button.Opacity = 0;
@@ -172,7 +179,7 @@ namespace Khoilegram.Controls.Messages.Content
                         height = (int)(big.Height * ratio);
                     }
 
-                    Texture.Source = new BitmapImage(new Uri("file:///" + file.Local.Path)) { DecodePixelWidth = width, DecodePixelHeight = height };
+                    SetPhotoSource(new BitmapImage(new Uri("file:///" + file.Local.Path)) { DecodePixelWidth = width, DecodePixelHeight = height });
                 }
             }
         }
@@ -181,13 +188,21 @@ namespace Khoilegram.Controls.Messages.Content
         {
             if (file.Local.IsDownloadingCompleted)
             {
-                //Background = new ImageBrush { ImageSource = new BitmapImage(new Uri("file:///" + file.Local.Path)), Stretch = Stretch.UniformToFill };
-                Background = new ImageBrush { ImageSource = PlaceholderHelper.GetBlurred(file.Local.Path, message.IsSecret() ? 15 : 3), Stretch = Stretch.UniformToFill };
+                PreviewSurface.Background = new ImageBrush
+                {
+                    ImageSource = PlaceholderHelper.GetBlurred(file.Local.Path, message.IsSecret() ? 15 : 3),
+                    Stretch = Stretch.UniformToFill
+                };
             }
             else if (file.Local.CanBeDownloaded && !file.Local.IsDownloadingActive)
             {
                 message.ProtoService.DownloadFile(file.Id, 1);
             }
+        }
+
+        private void SetPhotoSource(ImageSource source)
+        {
+            PhotoSurface.Background = new ImageBrush { ImageSource = source, Stretch = Stretch.UniformToFill };
         }
 
         public bool IsValid(MessageContent content, bool primary)

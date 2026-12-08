@@ -43,6 +43,9 @@ namespace Khoilegram.ViewModels
         public double TtlExpiresIn { get => ModernTdlibCompatibility.GetMessageTtlExpiresIn(_message); set => ModernTdlibCompatibility.SetMessageTtlExpiresIn(_message, value); }
         public int Ttl => ModernTdlibCompatibility.GetMessageTtl(_message);
         public long ReplyToMessageId { get => ModernTdlibCompatibility.GetMessageReplyToMessageId(_message); set => ModernTdlibCompatibility.SetMessageReplyToMessageId(_message, value); }
+#if MODERN_TDLIB
+        public FormattedText QuotedReply => (_message.ReplyTo as MessageReplyToMessage)?.Quote?.Text;
+#endif
         public long ReplyInChatId => ModernTdlibCompatibility.GetMessageReplyInChatId(_message);
         public MessageForwardInfo ForwardInfo => _message.ForwardInfo;
         public int EditDate { get => _message.EditDate; set => _message.EditDate = value; }

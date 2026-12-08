@@ -15,12 +15,16 @@ namespace Khoilegram.Views.Settings
 {
     public sealed partial class SettingsSessionsPage : HostedPage
     {
+        private bool _isPageLoaded;
+
         public SettingsSessionsViewModel ViewModel => DataContext as SettingsSessionsViewModel;
 
         public SettingsSessionsPage()
         {
             InitializeComponent();
             DataContext = TLContainer.Current.Resolve<SettingsSessionsViewModel>();
+            Loaded += (sender, args) => _isPageLoaded = true;
+            Unloaded += (sender, args) => _isPageLoaded = false;
         }
 
         private void ListView_ItemClick(object sender, ItemClickEventArgs e)
@@ -36,7 +40,8 @@ namespace Khoilegram.Views.Settings
             {
                 Logs.PushDiagnostics.Write("device.qr", "stage=open_requested");
                 var code = await new DeviceQrPopup().ScanAsync();
-                if (code == null || !IsLoaded)
+                Logs.PushDiagnostics.Write("device.qr", code == null ? "stage=scan_complete;result=closed" : "stage=scan_complete;result=decoded");
+                if (code == null || !_isPageLoaded)
                 {
                     return;
                 }
@@ -44,10 +49,10 @@ namespace Khoilegram.Views.Settings
                 var locale = LocaleService.Current;
                 var result = await MessagePopup.ShowAsync(locale.GetString("Additional.DeviceQrConfirm"),
                     Strings.Resources.Devices, locale.GetString("Additional.DeviceQrLink"), Strings.Resources.Cancel);
-                if (result == ContentDialogResult.Primary && IsLoaded)
+                if (result == ContentDialogResult.Primary && _isPageLoaded)
                 {
                     var success = await ViewModel.LinkDeviceAsync(code);
-                    if (IsLoaded)
+                    if (_isPageLoaded)
                     {
                         await MessagePopup.ShowAsync(locale.GetString(success ? "Additional.DeviceQrLinked" : "Additional.DeviceQrFailed"),
                             Strings.Resources.Devices, Strings.Resources.OK);
@@ -57,7 +62,7 @@ namespace Khoilegram.Views.Settings
             catch (Exception error)
             {
                 Logs.PushDiagnostics.Write("device.qr", $"stage=show_dialog;result=failed;hresult=0x{error.HResult:X8}");
-                if (IsLoaded)
+                if (_isPageLoaded)
                 {
                     await MessagePopup.ShowAsync(LocaleService.Current.GetString("Additional.DeviceQrCameraUnavailable"),
                         Strings.Resources.Devices, Strings.Resources.OK);

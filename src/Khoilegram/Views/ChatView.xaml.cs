@@ -82,6 +82,13 @@ namespace Khoilegram.Views
 
         private bool _selectionFromItemClick;
 
+        internal const double EdgeBackStartWidth = 22;
+        private const double EdgeBackLockDistance = 14;
+        private const double EdgeBackNavigateDistance = 72;
+        private Pointer _edgeBackPointer;
+        private Point _edgeBackOrigin;
+        private bool _edgeBackCaptured;
+
         private DispatcherTimer _slowModeTimer;
 
         private DispatcherTimer _stickersTimer;
@@ -116,6 +123,12 @@ namespace Khoilegram.Views
         public ChatView(Func<IDialogDelegate, DialogViewModel> getViewModel)
         {
             InitializeComponent();
+            AddHandler(PointerPressedEvent, new PointerEventHandler(EdgeBack_PointerPressed), true);
+            AddHandler(PointerMovedEvent, new PointerEventHandler(EdgeBack_PointerMoved), true);
+            AddHandler(PointerReleasedEvent, new PointerEventHandler(EdgeBack_PointerReleased), true);
+            AddHandler(PointerCanceledEvent, new PointerEventHandler(EdgeBack_PointerCanceled), true);
+            AddHandler(PointerCaptureLostEvent, new PointerEventHandler(EdgeBack_PointerCaptureLost), true);
+            AddHandler(PointerExitedEvent, new PointerEventHandler(EdgeBack_PointerExited), true);
             DataContextChanged += (s, args) =>
             {
                 _viewModel = ViewModel;
@@ -937,6 +950,7 @@ namespace Khoilegram.Views
 
         private void OnUnloaded(object sender, RoutedEventArgs e)
         {
+            ResetEdgeBack();
             CancelPendingMessageTap();
             _messageContextSequence++;
             _messageContextFlyout?.Hide();
@@ -1026,6 +1040,11 @@ namespace Khoilegram.Views
 
         private void OnCharacterReceived(CoreWindow sender, CharacterReceivedEventArgs args)
         {
+            if (ViewModel?.Search != null)
+            {
+                return;
+            }
+
             var character = Encoding.UTF32.GetString(BitConverter.GetBytes(args.KeyCode));
             if (character.Length == 0 || (char.IsControl(character[0]) && character != "\u0016") || char.IsWhiteSpace(character[0]))
             {
@@ -1187,6 +1206,120 @@ namespace Khoilegram.Views
 
                 target.Focus(FocusState.Keyboard);
                 args.Handled = true;
+            }
+        }
+
+        private void EdgeBack_PointerPressed(object sender, PointerRoutedEventArgs e)
+        {
+            if (e.Pointer.PointerDeviceType != PointerDeviceType.Touch)
+            {
+                return;
+            }
+
+            if (_edgeBackPointer != null)
+            {
+                ResetEdgeBack();
+                return;
+            }
+
+            var point = e.GetCurrentPoint(null).Position;
+            if (point.X < 0 || point.X > EdgeBackStartWidth || ViewModel?.Chat == null)
+            {
+                return;
+            }
+
+            _edgeBackPointer = e.Pointer;
+            _edgeBackOrigin = point;
+        }
+
+        private void EdgeBack_PointerMoved(object sender, PointerRoutedEventArgs e)
+        {
+            if (_edgeBackPointer?.PointerId != e.Pointer.PointerId)
+            {
+                return;
+            }
+
+            var position = e.GetCurrentPoint(null).Position;
+            var horizontal = position.X - _edgeBackOrigin.X;
+            var vertical = Math.Abs(position.Y - _edgeBackOrigin.Y);
+            if (!_edgeBackCaptured)
+            {
+                if (horizontal <= -EdgeBackLockDistance ||
+                    (vertical >= EdgeBackLockDistance && vertical * 1.5 > horizontal))
+                {
+                    ResetEdgeBack();
+                    return;
+                }
+
+                if (horizontal >= EdgeBackLockDistance && horizontal >= vertical * 1.5)
+                {
+                    _edgeBackCaptured = CapturePointer(e.Pointer);
+                }
+            }
+
+            if (_edgeBackCaptured)
+            {
+                e.Handled = true;
+            }
+        }
+
+        private void EdgeBack_PointerReleased(object sender, PointerRoutedEventArgs e)
+        {
+            if (_edgeBackPointer?.PointerId != e.Pointer.PointerId)
+            {
+                return;
+            }
+
+            var position = e.GetCurrentPoint(null).Position;
+            var horizontal = position.X - _edgeBackOrigin.X;
+            var vertical = Math.Abs(position.Y - _edgeBackOrigin.Y);
+            var navigate = horizontal >= EdgeBackNavigateDistance && horizontal >= vertical * 1.5;
+            if (_edgeBackCaptured || navigate)
+            {
+                e.Handled = true;
+            }
+            ResetEdgeBack();
+            if (navigate)
+            {
+                BootStrapper.Current.RaiseBackRequested();
+            }
+        }
+
+        private void EdgeBack_PointerCanceled(object sender, PointerRoutedEventArgs e)
+        {
+            if (_edgeBackPointer?.PointerId == e.Pointer.PointerId)
+            {
+                ResetEdgeBack();
+            }
+        }
+
+        private void EdgeBack_PointerCaptureLost(object sender, PointerRoutedEventArgs e)
+        {
+            if (ReferenceEquals(e.OriginalSource, this))
+            {
+                EdgeBack_PointerCanceled(sender, e);
+            }
+        }
+
+        private void EdgeBack_PointerExited(object sender, PointerRoutedEventArgs e)
+        {
+            if (!_edgeBackCaptured && ReferenceEquals(e.OriginalSource, this))
+            {
+                EdgeBack_PointerCanceled(sender, e);
+            }
+        }
+
+        private void ResetEdgeBack()
+        {
+            var pointer = _edgeBackPointer;
+            _edgeBackPointer = null;
+            if (_edgeBackCaptured)
+            {
+                _edgeBackCaptured = false;
+                if (pointer != null)
+                {
+                    ReleasePointerCapture(pointer);
+                }
             }
         }
 
@@ -1476,7 +1609,7 @@ namespace Khoilegram.Views
                         }
                         else
                         {
-                            viewModel.ComposerHeader = new MessageComposerHeader { EditingMessage = embedded.EditingMessage, ReplyToMessage = embedded.ReplyToMessage, WebPagePreview = webPage, WebPageUrl = webPage.Url };
+                            viewModel.ComposerHeader = new MessageComposerHeader { EditingMessage = embedded.EditingMessage, ReplyToMessage = embedded.ReplyToMessage, ReplyQuote = embedded.ReplyQuote, QuotePosition = embedded.QuotePosition, WebPagePreview = webPage, WebPageUrl = webPage.Url };
                         }
                     }
                     else if (embedded != null)
@@ -1487,7 +1620,7 @@ namespace Khoilegram.Views
                         }
                         else if (embedded.WebPagePreview != null)
                         {
-                            viewModel.ComposerHeader = new MessageComposerHeader { EditingMessage = embedded.EditingMessage, ReplyToMessage = embedded.ReplyToMessage, WebPagePreview = null };
+                            viewModel.ComposerHeader = new MessageComposerHeader { EditingMessage = embedded.EditingMessage, ReplyToMessage = embedded.ReplyToMessage, ReplyQuote = embedded.ReplyQuote, QuotePosition = embedded.QuotePosition, WebPagePreview = null };
                         }
                     }
                 });
@@ -2524,6 +2657,30 @@ namespace Khoilegram.Views
 
                 // Generic
                 AddAction(MessageReply_Loaded, ViewModel.MessageReplyCommand, Strings.Resources.Reply, () => MenuFlyoutHelper.CreateIosMenuIcon("ChatReply"));
+#if MODERN_TDLIB
+                var quoteSource = message.Content.GetCaption();
+                if (MessageReply_Loaded(message) && message.CanBeSaved && !message.IsSecret()
+                    && !string.IsNullOrWhiteSpace(quoteSource?.Text))
+                {
+                    var quoteAction = new MenuFlyoutItem
+                    {
+                        Text = LocaleService.Current.GetString("Additional.SelectTextToQuote"),
+                        Icon = MenuFlyoutHelper.CreateIosMenuIcon("ChatReply")
+                    };
+                    quoteAction.Click += async (s, e) =>
+                    {
+                        try
+                        {
+                            await SelectQuoteAsync(viewModel, message, quoteSource);
+                        }
+                        catch (Exception error)
+                        {
+                            Logs.PushDiagnostics.Write("message.quote", $"stage=select_text;hresult=0x{error.HResult:X8}");
+                        }
+                    };
+                    flyout.Items.Add(quoteAction);
+                }
+#endif
                 AddAction(MessageEdit_Loaded, ViewModel.MessageEditCommand, Strings.Resources.Edit, () => MenuFlyoutHelper.CreateIosMenuIcon("ChatEdit"));
                 AddAction(MessageThread_Loaded, ViewModel.MessageThreadCommand, message.InteractionInfo?.ReplyInfo?.ReplyCount > 0 ? Locale.Declension("ViewReplies", message.InteractionInfo.ReplyInfo.ReplyCount) : Strings.Resources.ViewThread, () => new FontIcon { Glyph = Icons.Thread, FontFamily = new FontFamily("ms-appx:///Assets/Fonts/Telegram.ttf#Telegram") });
 #if MODERN_TDLIB
@@ -2817,6 +2974,68 @@ namespace Khoilegram.Views
         {
             return message.SchedulingState != null;
         }
+
+#if MODERN_TDLIB
+        private async Task SelectQuoteAsync(DialogViewModel viewModel, MessageViewModel message, FormattedText source)
+        {
+            var locale = LocaleService.Current;
+            var field = new TextBox
+            {
+                Text = source.Text,
+                IsReadOnly = true,
+                AcceptsReturn = true,
+                TextWrapping = TextWrapping.Wrap,
+                MinHeight = 84,
+                MaxHeight = 300
+            };
+            var popup = new ContentPopup
+            {
+                Title = locale.GetString("Additional.SelectTextToQuote"),
+                Content = field,
+                PrimaryButtonText = locale.GetString("Additional.QuoteSelection"),
+                SecondaryButtonText = Strings.Resources.Cancel,
+                FocusPrimaryButton = false,
+                IsPrimaryButtonEnabled = false
+            };
+            var position = 0;
+            var length = 0;
+            field.SelectionChanged += (sender, args) =>
+            {
+                var fieldText = field.Text;
+                var selectionStart = Math.Max(0, Math.Min(field.SelectionStart, fieldText.Length));
+                position = fieldText.Substring(0, selectionStart).Replace("\r\n", "\n").Length;
+                var selected = field.SelectedText.Replace("\r\n", "\n").Replace('\r', '\n');
+                length = selected.Length;
+                popup.IsPrimaryButtonEnabled = length <= 1024 && !string.IsNullOrWhiteSpace(selected)
+                    && position <= source.Text.Length - length
+                    && string.CompareOrdinal(source.Text, position, selected, 0, length) == 0;
+            };
+            if (await popup.ShowQueuedAsync() != ContentDialogResult.Primary
+                || ViewModel != viewModel || viewModel.Chat?.Id != message.ChatId)
+            {
+                return;
+            }
+
+            var end = position + length;
+            var entities = new List<TextEntity>();
+            foreach (var entity in source.Entities ?? Array.Empty<TextEntity>())
+            {
+                if (entity.Type is TextEntityTypeBold || entity.Type is TextEntityTypeItalic
+                    || entity.Type is TextEntityTypeUnderline || entity.Type is TextEntityTypeStrikethrough
+                    || entity.Type is TextEntityTypeSpoiler
+                    || (entity.Type is TextEntityTypeCustomEmoji && entity.Offset >= position && entity.Offset + entity.Length <= end))
+                {
+                    var start = Math.Max(position, entity.Offset);
+                    var limit = Math.Min(end, entity.Offset + entity.Length);
+                    if (limit > start)
+                    {
+                        entities.Add(new TextEntity { Offset = start - position, Length = limit - start, Type = entity.Type });
+                    }
+                }
+            }
+            viewModel.ReplyWithQuote(message, new FormattedText(source.Text.Substring(position, length), entities), position);
+        }
+#endif
 
         private bool MessageReply_Loaded(MessageViewModel message)
         {

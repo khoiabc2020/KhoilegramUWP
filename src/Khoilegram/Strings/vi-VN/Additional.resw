@@ -624,4 +624,12 @@
   <data name="DeviceQrLink" xml:space="preserve"><value>Liên kết thiết bị</value></data>
   <data name="DeviceQrLinked" xml:space="preserve"><value>Đã liên kết thiết bị.</value></data>
   <data name="DeviceQrFailed" xml:space="preserve"><value>Chưa liên kết được thiết bị. Hãy mở mã đăng nhập mới rồi quét lại.</value></data>
+  <data name="SelectTextToQuote" xml:space="preserve"><value>Chọn đoạn chữ để trích dẫn</value></data>
+  <data name="QuoteSelection" xml:space="preserve"><value>Trích dẫn đoạn đã chọn</value></data>
+  <data name="ReactionDetailsTitle" xml:space="preserve"><value>Lượt bày tỏ cảm xúc</value></data>
+  <data name="ReactionDetailsUnavailable" xml:space="preserve"><value>Không xem được chi tiết lượt bày tỏ cảm xúc.</value></data>
+  <data name="ReactionDetailsMore" xml:space="preserve"><value>Xem thêm</value></data>
+  <data name="ReactionDetailsUnknownSender" xml:space="preserve"><value>Người gửi không xác định</value></data>
+  <data name="CallRequestVideo" xml:space="preserve"><value>Yêu cầu gọi video</value></data>
+  <data name="CallRequestVideoByRedial" xml:space="preserve"><value>Kết thúc cuộc gọi thoại và gửi yêu cầu gọi video mới?</value></data>
 </root>

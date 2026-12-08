@@ -66,7 +66,8 @@ namespace Khoilegram.ViewModels
             BlockCommand = new RelayCommand(BlockExecute);
             UnblockCommand = new RelayCommand(UnblockExecute);
             ReportCommand = new RelayCommand(ReportExecute);
-            CallCommand = new RelayCommand(CallExecute);
+            CallCommand = new RelayCommand(() => StartCallExecute(false));
+            VideoCallCommand = new RelayCommand(() => StartCallExecute(true));
             CopyPhoneCommand = new RelayCommand(CopyPhoneExecute);
             CopyDescriptionCommand = new RelayCommand(CopyDescriptionExecute);
             CopyUsernameCommand = new RelayCommand(CopyUsernameExecute);
@@ -797,7 +798,8 @@ namespace Khoilegram.ViewModels
         #region Call
 
         public RelayCommand CallCommand { get; }
-        private async void CallExecute()
+        public RelayCommand VideoCallCommand { get; }
+        private async void StartCallExecute(bool isVideo)
         {
             var chat = _chat;
             if (chat == null)
@@ -846,7 +848,7 @@ namespace Khoilegram.ViewModels
 
             try
             {
-                var response = await ProtoService.SendAsync(ModernTdlibCompatibility.CreateCall(user.Id, ModernTdlibCompatibility.CreateAudioCallProtocol()));
+                var response = await ProtoService.SendAsync(ModernTdlibCompatibility.CreateCall(user.Id, ModernTdlibCompatibility.CreateAudioCallProtocol(), isVideo));
                 ModernTdlibCompatibility.LogAudioCallRequestResult("create", response);
                 if (response is Error error)
                 {

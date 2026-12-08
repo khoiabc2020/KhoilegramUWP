@@ -74,6 +74,11 @@ namespace Khoilegram.Controls.Messages
             {
                 MessageId = embedded.ReplyToMessage.Id;
                 GetMessageTemplate(embedded.ReplyToMessage, null);
+                if (!string.IsNullOrEmpty(embedded.ReplyQuote?.Text))
+                {
+                    SetService(string.Empty);
+                    SetMessage(embedded.ReplyQuote.Text);
+                }
             }
         }
 
@@ -104,6 +109,13 @@ namespace Khoilegram.Controls.Messages
             {
                 SetEmptyTemplate(null, null);
             }
+#if MODERN_TDLIB
+            if (Visibility == Visibility.Visible && !string.IsNullOrEmpty(message.QuotedReply?.Text))
+            {
+                SetService(string.Empty);
+                SetMessage(message.QuotedReply.Text);
+            }
+#endif
         }
 
         public void UpdateMessage(MessageViewModel message, bool loading, string title)

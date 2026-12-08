@@ -798,4 +798,12 @@
   <data name="DeviceQrLink" xml:space="preserve"><value>Link device</value></data>
   <data name="DeviceQrLinked" xml:space="preserve"><value>Device linked.</value></data>
   <data name="DeviceQrFailed" xml:space="preserve"><value>Could not link this device. Show a fresh login code and try again.</value></data>
+  <data name="SelectTextToQuote" xml:space="preserve"><value>Select text to quote</value></data>
+  <data name="QuoteSelection" xml:space="preserve"><value>Quote selected text</value></data>
+  <data name="ReactionDetailsTitle" xml:space="preserve"><value>Reactions</value></data>
+  <data name="ReactionDetailsUnavailable" xml:space="preserve"><value>Reaction details are unavailable.</value></data>
+  <data name="ReactionDetailsMore" xml:space="preserve"><value>Load more</value></data>
+  <data name="ReactionDetailsUnknownSender" xml:space="preserve"><value>Unknown sender</value></data>
+  <data name="CallRequestVideo" xml:space="preserve"><value>Request video call</value></data>
+  <data name="CallRequestVideoByRedial" xml:space="preserve"><value>End the voice call and send a new video call request?</value></data>
 </root>

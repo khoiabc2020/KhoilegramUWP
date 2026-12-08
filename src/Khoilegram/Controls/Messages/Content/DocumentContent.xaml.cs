@@ -1,5 +1,6 @@
 ﻿using System;
 using Telegram.Td.Api;
+using Khoilegram.Common;
 using Khoilegram.Converters;
 using Khoilegram.Services;
 using Khoilegram.ViewModels;
@@ -203,6 +204,10 @@ namespace Khoilegram.Controls.Messages.Content
             else if (file.Local.CanBeDownloaded && !file.Local.IsDownloadingActive && !file.Local.IsDownloadingCompleted)
             {
                 _message.ProtoService.DownloadFile(file.Id, 32);
+            }
+            else if (_message.Content is MessageDocument && file.IsGif(document.MimeType))
+            {
+                _message.Delegate.OpenMedia(_message, this);
             }
             else
             {
