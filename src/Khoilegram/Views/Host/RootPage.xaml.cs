@@ -13,6 +13,7 @@ using Khoilegram.Services;
 using Khoilegram.ViewModels;
 using Khoilegram.Views.SignIn;
 using Windows.ApplicationModel.Core;
+using Windows.Devices.Input;
 using Windows.Foundation;
 using Windows.Foundation.Metadata;
 using Windows.UI.Composition;
@@ -20,6 +21,7 @@ using Windows.UI.Core;
 using Windows.UI.ViewManagement;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Media;
 using Windows.UI.Xaml.Navigation;
 using Windows.UI.Xaml.Shapes;
@@ -40,6 +42,15 @@ namespace Khoilegram.Views.Host
         private int _accountSelectorDiagnosticBudget = 64;
         private long _accountSelectorSessionsHash = long.MinValue;
         private bool _accountSelectorWasExpanded;
+
+        private const double EdgeBackDistance = 54;
+        private Pointer _edgeBackPointer;
+        private Point _edgeBackOrigin;
+        private Point _edgeBackScrollPoint;
+        private double _edgeBackScrollOffset;
+        private ScrollViewer _edgeBackScroller;
+        private bool _edgeBackDragging;
+        private bool _edgeBackScrolling;
 
         public RootPage(NavigationService service)
         {
@@ -89,6 +100,8 @@ namespace Khoilegram.Views.Host
             InitializeLocalization();
 
             Navigation.Content = _navigationService.Frame;
+            UpdateEdgeBackVisibility(_navigationService.Frame.Content);
+            Unloaded += (sender, args) => ResetEdgeBack();
 
             var shadow = DropShadowEx.Attach(ThemeShadow, 20, 0.25f);
             ThemeShadow.SizeChanged += (s, args) =>
@@ -99,6 +112,7 @@ namespace Khoilegram.Views.Host
 
         public void UpdateComponent()
         {
+            ResetEdgeBack();
             _contentLoaded = false;
             Resources.Clear();
             InitializeComponent();
@@ -199,6 +213,7 @@ namespace Khoilegram.Views.Host
 
             _navigationService = service;
             Navigation.Content = service.Frame;
+            UpdateEdgeBackVisibility(service.Frame.Content);
         }
 
         private void Destroy(NavigationService master)
@@ -234,10 +249,130 @@ namespace Khoilegram.Views.Host
 
         private void OnNavigated(object sender, NavigationEventArgs e)
         {
+            UpdateEdgeBackVisibility(e.Content);
             if (e.Content is IRootContentPage content)
             {
                 content.Root = this;
                 InitializeNavigation(sender as Frame);
+            }
+        }
+
+        private void UpdateEdgeBackVisibility(object content)
+        {
+            ResetEdgeBack();
+            EdgeBackSurface.Visibility = !ApiInfo.IsFullExperience && content is MainPage
+                ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void EdgeBack_PointerPressed(object sender, PointerRoutedEventArgs e)
+        {
+            var point = e.GetCurrentPoint(EdgeBackSurface);
+            if (e.Pointer.PointerDeviceType != PointerDeviceType.Touch || !point.Properties.IsPrimary ||
+                _edgeBackPointer != null || !EdgeBackZone.CapturePointer(e.Pointer))
+            {
+                return;
+            }
+
+            _edgeBackPointer = e.Pointer;
+            _edgeBackOrigin = point.Position;
+            var hostPoint = e.GetCurrentPoint(null).Position;
+            _edgeBackScrollPoint = new Point(hostPoint.X + EdgeBackZone.Width - point.Position.X + 2, hostPoint.Y);
+            EdgeBackPreviewOffset.Y = TouchMotion.SwipeDistance(
+                point.Position.Y - EdgeBackPreview.Height / 2,
+                Math.Max(0, EdgeBackSurface.ActualHeight - EdgeBackPreview.Height));
+            e.Handled = true;
+        }
+
+        private void EdgeBack_PointerMoved(object sender, PointerRoutedEventArgs e)
+        {
+            if (_edgeBackPointer?.PointerId != e.Pointer.PointerId)
+            {
+                return;
+            }
+
+            e.Handled = true;
+            var position = e.GetCurrentPoint(EdgeBackSurface).Position;
+            var x = position.X - _edgeBackOrigin.X;
+            var y = position.Y - _edgeBackOrigin.Y;
+
+            if (!_edgeBackDragging && !_edgeBackScrolling && TouchMotion.IsScroll(x, y))
+            {
+                _edgeBackScrolling = true;
+                var frame = _navigationService?.Frame;
+                if (frame != null)
+                {
+                    _edgeBackScroller = VisualTreeHelper.FindElementsInHostCoordinates(_edgeBackScrollPoint, frame)
+                        .OfType<ScrollViewer>()
+                        .FirstOrDefault(scroller => scroller.VerticalScrollMode != ScrollMode.Disabled && scroller.ScrollableHeight > 0);
+                    _edgeBackScrollOffset = _edgeBackScroller?.VerticalOffset ?? 0;
+                }
+            }
+
+            if (_edgeBackScrolling)
+            {
+                _edgeBackScroller?.ChangeView(null, Math.Max(0, _edgeBackScrollOffset - y), null, true);
+                return;
+            }
+
+            if (!_edgeBackDragging && x > 0 && TouchMotion.IsHorizontal(x, y))
+            {
+                _edgeBackDragging = true;
+            }
+
+            if (_edgeBackDragging)
+            {
+                var progress = TouchMotion.SwipeDistance(x, EdgeBackDistance) / EdgeBackDistance;
+                EdgeBackPreviewOffset.X = -EdgeBackPreview.Width + progress * (EdgeBackPreview.Width + 10);
+                EdgeBackPreview.Opacity = progress;
+            }
+        }
+
+        private void EdgeBack_PointerReleased(object sender, PointerRoutedEventArgs e)
+        {
+            if (_edgeBackPointer?.PointerId != e.Pointer.PointerId)
+            {
+                return;
+            }
+
+            e.Handled = true;
+            var position = e.GetCurrentPoint(EdgeBackSurface).Position;
+            var x = position.X - _edgeBackOrigin.X;
+            var y = position.Y - _edgeBackOrigin.Y;
+            var goBack = !_edgeBackScrolling && x >= EdgeBackDistance && (_edgeBackDragging || TouchMotion.IsHorizontal(x, y));
+            ResetEdgeBack();
+            if (goBack)
+            {
+                Logs.PushDiagnostics.Write("gesture.edge_back", "stage=commit;scope=root");
+                if (Navigation.IsPaneOpen)
+                {
+                    Navigation.IsPaneOpen = false;
+                }
+                else
+                {
+                    BootStrapper.Current.RaiseBackRequested();
+                }
+            }
+        }
+
+        private void EdgeBack_PointerCanceled(object sender, PointerRoutedEventArgs e)
+        {
+            if (_edgeBackPointer?.PointerId == e.Pointer.PointerId)
+            {
+                ResetEdgeBack();
+            }
+        }
+
+        private void ResetEdgeBack()
+        {
+            var pointer = _edgeBackPointer;
+            _edgeBackPointer = null;
+            _edgeBackScroller = null;
+            _edgeBackDragging = false;
+            _edgeBackScrolling = false;
+            EdgeBackPreview.Opacity = 0;
+            if (pointer != null)
+            {
+                EdgeBackZone.ReleasePointerCapture(pointer);
             }
         }
 

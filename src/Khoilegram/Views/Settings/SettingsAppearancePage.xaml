@@ -507,6 +507,14 @@
 
                 <controls:HeaderedControl
                     Header="{CustomResource Settings}">
+                    <ToggleSwitch x:Name="ReduceEffectsSwitch"
+                                  Header="{CustomResource Additional.ReduceEffects}"
+                                  Style="{StaticResource CheckButtonStyle}"/>
+
+                    <ToggleSwitch x:Name="TransparentTabBarsSwitch"
+                                  Header="{CustomResource Additional.TransparentTabBars}"
+                                  Style="{StaticResource CheckButtonStyle}"/>
+
                     <ToggleSwitch x:Name="HidePhoneNavigationBarSwitch"
                                   Visibility="Collapsed"
                                   Header="{CustomResource HideSystemNavigationBar}"

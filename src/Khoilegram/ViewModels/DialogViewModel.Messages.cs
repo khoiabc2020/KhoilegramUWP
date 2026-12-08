@@ -88,6 +88,42 @@ namespace Khoilegram.ViewModels
         }
 
         public RelayCommand<MessageViewModel> MessageReplyCommand { get; }
+        internal bool CanReplyToMessage(MessageViewModel message)
+        {
+            if (message == null || message.IsService() || message.SchedulingState != null ||
+                (Type != DialogType.History && Type != DialogType.Thread))
+            {
+                return false;
+            }
+
+            var chat = message.GetChat();
+            if (chat == null || chat.Id == CacheService.Options.RepliesBotChatId)
+            {
+                return false;
+            }
+
+            if (chat.Type is ChatTypeSupergroup type)
+            {
+                var group = ProtoService.GetSupergroup(type.SupergroupId);
+                if (group == null)
+                {
+                    return false;
+                }
+
+                if (group.IsChannel)
+                {
+                    return group.Status is ChatMemberStatusCreator || group.Status is ChatMemberStatusAdministrator;
+                }
+
+                if (group.Status is ChatMemberStatusRestricted restricted)
+                {
+                    return restricted.Permissions.GetCanSendMessages();
+                }
+            }
+
+            return true;
+        }
+
         private void MessageReplyExecute(MessageViewModel message)
         {
             DisposeSearch();

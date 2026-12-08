@@ -708,6 +708,7 @@
                                 ItemContainerTransitions="{x:Null}"
                                 ItemsSource="{x:Bind ViewModel.Items}"
                                 ShowsScrollingPlaceholders="False"
+                                IsSwipeEnabled="False"
                                 IsItemClickEnabled="{x:Bind ConvertClickEnabled(ViewModel.SelectionMode), Mode=OneWay}"
                                 ItemClick="List_ItemClick"
                                 SelectionMode="{x:Bind ViewModel.SelectionMode, Mode=TwoWay}"
@@ -1395,28 +1396,36 @@
                         <TextBlock x:Name="AttachmentSendError" Visibility="Collapsed" Margin="8,0,8,4"
                                    Foreground="{ThemeResource PageHeaderDisabledBrush}" TextWrapping="Wrap"
                                    AutomationProperties.LiveSetting="Polite"/>
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition/>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <Border Background="{ThemeResource KhoilegramControlBrush}" CornerRadius="19" MinHeight="42">
+                        <Border Background="{ThemeResource KhoilegramControlBrush}"
+                                BorderBrush="{ThemeResource KhoilegramOutlineBrush}" BorderThickness="1" CornerRadius="14">
+                            <StackPanel>
                                 <TextBox x:Name="AttachmentCaption" Background="Transparent" BorderThickness="0"
-                                         Padding="11,8" FontSize="15" MaxHeight="67" AcceptsReturn="True" TextWrapping="Wrap"
+                                         Padding="10,8" FontSize="15" MinHeight="40" MaxHeight="156"
+                                         AcceptsReturn="True" TextWrapping="Wrap" TextChanged="AttachmentCaption_TextChanged"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
                                          FontFamily="{ThemeResource EmojiThemeFontFamily}" InputScope="Chat"
                                          PlaceholderText="{CustomResource AddCaption}" AutomationProperties.Name="{CustomResource AddCaption}"/>
-                            </Border>
-                            <Button x:Name="AttachmentSendAsFile" Grid.Column="1" Click="AttachmentSendAsFile_Click"
-                                    Style="{StaticResource KhoilegramPillButtonStyle}" Width="40" MinHeight="42" Margin="4,0,0,0" Padding="0"
+                                <TextBlock x:Name="AttachmentCaptionLimit" Visibility="Collapsed" HorizontalAlignment="Right"
+                                           FontSize="12" Height="16" Margin="10,0,10,2"
+                                           Foreground="{ThemeResource PageHeaderDisabledBrush}"/>
+                            </StackPanel>
+                        </Border>
+                        <Grid Margin="0,6,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition/>
+                                <ColumnDefinition/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Button Click="CloseAttachment_Click" MinHeight="44" HorizontalAlignment="Stretch"
+                                    Content="{CustomResource Cancel}" Style="{StaticResource KhoilegramPillButtonStyle}"/>
+                            <Button x:Name="AttachmentSend" Grid.Column="1" Click="AttachmentSend_Click"
+                                    Style="{StaticResource KhoilegramPillButtonStyle}" HorizontalAlignment="Stretch" MinHeight="44"
+                                    Margin="4,0,0,0" Content="{CustomResource Send}"
+                                    Background="{ThemeResource KhoilegramActionBrush}" Foreground="{ThemeResource KhoilegramActionTextBrush}"/>
+                            <Button x:Name="AttachmentSendAsFile" Grid.Column="2" Click="AttachmentSendAsFile_Click"
+                                    Style="{StaticResource KhoilegramPillButtonStyle}" Width="44" MinHeight="44" Margin="4,0,0,0" Padding="0"
                                     AutomationProperties.Name="{CustomResource SendAsFile}" ToolTipService.ToolTip="{CustomResource SendAsFile}">
                                 <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/AttachFile.png" Width="19" Height="19"/>
-                            </Button>
-                            <Button x:Name="AttachmentSend" Grid.Column="2" Click="AttachmentSend_Click"
-                                    Style="{StaticResource KhoilegramPillButtonStyle}" Width="46" MinHeight="42" Margin="4,0,0,0" Padding="0"
-                                    Background="{ThemeResource KhoilegramAccentBrush}" Foreground="White"
-                                    AutomationProperties.Name="{CustomResource Send}" ToolTipService.ToolTip="{CustomResource Send}">
-                                <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/Send.png" Width="21" Height="21"/>
                             </Button>
                         </Grid>
                     </StackPanel>

@@ -175,8 +175,8 @@ namespace Khoilegram.Common
             //if (SettingsService.Current.Appearance.RequestedTheme.HasFlag(TelegramTheme.Dark) || (SettingsService.Current.Appearance.RequestedTheme.HasFlag(TelegramTheme.Default) && current == Colors.Black))
             if (theme == ElementTheme.Dark || (theme == ElementTheme.Default && current == Colors.Black))
             {
-                background = Color.FromArgb(255, 43, 43, 43);
-                foreground = Colors.White;
+                background = Color.FromArgb(255, 34, 46, 59);
+                foreground = Color.FromArgb(255, 240, 244, 248);
                 buttonHover = Color.FromArgb(25, 255, 255, 255);
                 buttonPressed = Color.FromArgb(51, 255, 255, 255);
             }

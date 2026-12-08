@@ -806,4 +806,6 @@
   <data name="ReactionDetailsUnknownSender" xml:space="preserve"><value>Unknown sender</value></data>
   <data name="CallRequestVideo" xml:space="preserve"><value>Request video call</value></data>
   <data name="CallRequestVideoByRedial" xml:space="preserve"><value>End the voice call and send a new video call request?</value></data>
+  <data name="TransparentTabBars" xml:space="preserve"><value>Translucent tab bars</value></data>
+  <data name="ReduceEffects" xml:space="preserve"><value>Reduce effects</value></data>
 </root>

@@ -182,5 +182,24 @@
             <Border Background="{ThemeResource PageHeaderBackgroundBrush}"/>
             <settings:SettingsThemePage x:Name="ThemePage" x:Load="False" Width="320" Grid.Row="1"/>
         </Grid>
+
+        <Grid x:Name="EdgeBackSurface" Grid.ColumnSpan="2" Canvas.ZIndex="30" Margin="0,44,0,8"
+              FlowDirection="LeftToRight" Visibility="Collapsed">
+            <Border x:Name="EdgeBackZone" HorizontalAlignment="Left" Width="20" Background="Transparent"
+                    AutomationProperties.AccessibilityView="Raw"
+                    PointerPressed="EdgeBack_PointerPressed" PointerMoved="EdgeBack_PointerMoved"
+                    PointerReleased="EdgeBack_PointerReleased" PointerCanceled="EdgeBack_PointerCanceled"
+                    PointerCaptureLost="EdgeBack_PointerCanceled"/>
+            <Border x:Name="EdgeBackPreview" HorizontalAlignment="Left" VerticalAlignment="Top"
+                    Width="34" Height="34" CornerRadius="17" Background="{ThemeResource KhoilegramSurfaceBrush}"
+                    BorderBrush="{ThemeResource KhoilegramOutlineBrush}" BorderThickness="1"
+                    IsHitTestVisible="False" Opacity="0">
+                <Border.RenderTransform>
+                    <TranslateTransform x:Name="EdgeBackPreviewOffset"/>
+                </Border.RenderTransform>
+                <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/NavBack.png" Width="16" Height="16"
+                            Foreground="{ThemeResource KhoilegramAccentBrush}"/>
+            </Border>
+        </Grid>
     </Grid>
 </Page>

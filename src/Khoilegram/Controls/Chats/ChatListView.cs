@@ -10,6 +10,7 @@ using Windows.Foundation;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Controls.Primitives;
+using Windows.UI.Xaml.Media;
 
 namespace Khoilegram.Controls.Chats
 {
@@ -21,6 +22,13 @@ namespace Khoilegram.Controls.Chats
         public ItemsStackPanel ItemsStack { get; private set; }
 
         private bool _loadingMore = false;
+        private LoadedImageSurface _replySwipeIcon;
+
+        internal LoadedImageSurface GetReplySwipeIcon()
+        {
+            return _replySwipeIcon ?? (_replySwipeIcon =
+                LoadedImageSurface.StartLoadFromUri(new Uri("ms-appx:///Assets/Images/Reply.png")));
+        }
 
         public ChatListView()
         {

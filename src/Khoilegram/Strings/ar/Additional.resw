@@ -142,4 +142,6 @@
   <data name="ShowInFolder" xml:space="preserve">
     <value>اعرض في المجلد</value>
   </data>
+  <data name="TransparentTabBars" xml:space="preserve"><value>أشرطة علامات تبويب شبه شفافة</value></data>
+  <data name="ReduceEffects" xml:space="preserve"><value>تقليل المؤثرات</value></data>
 </root>

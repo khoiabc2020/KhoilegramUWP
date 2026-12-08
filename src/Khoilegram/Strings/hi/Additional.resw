@@ -301,4 +301,6 @@
     <value>वॉयस संदेश ऑटो-डाउनलोड करें</value>
     <comment>SettingsDataAutoView</comment>
   </data>
+  <data name="TransparentTabBars" xml:space="preserve"><value>अर्धपारदर्शी टैब बार</value></data>
+  <data name="ReduceEffects" xml:space="preserve"><value>प्रभाव कम करें</value></data>
 </root>

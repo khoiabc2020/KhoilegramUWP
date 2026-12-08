@@ -2,6 +2,13 @@
 
 The supplied Telegram iOS screenshots guide the mobile layout. Khoilegram uses the source colors and rasterized icons from the public [Telegram iOS release source](https://github.com/TelegramMessenger/Telegram-iOS/tree/4334a025cfdfcbf10ed5d98d5f07914797e7c19f) and retains the Windows 10 Mobile layout and TDLib code for navigation, accounts, and message actions.
 
+## Attachments and mobile performance
+
+- The attachment sheet and file preview use a full-width caption editor, with Send and Cancel below it. The editor expands and then scrolls. The preview makes room for the on-screen keyboard on shorter displays.
+- The caption counter appears when 100 characters remain. It uses the account's caption limit and counts Unicode code points. Over-limit drafts remain editable. [Telegram Android attachment source](https://github.com/TelegramMessenger/Telegram-Android/blob/master/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlert.java)
+- On phones, swipe right from the left edge to go back. A vertical swipe along that edge scrolls the page.
+- **Settings → Appearance → Reduce effects** turns off translucency, wallpaper blur and motion, most navigation effects, and autoplay for animated media. The chat list continues to load avatars progressively while showing names and message previews first.
+
 ## Implementation checklist
 
 - [x] Chat list. Bottom navigation shows Chats, Contacts, Calls, and Settings in that order. Search is a header action. The adjacent menu contains Edit and Compose. Folders, unread counts, and selection use the existing chat-list logic. The adaptive layout keeps a full-width chat list or a split view with room for the four tabs.

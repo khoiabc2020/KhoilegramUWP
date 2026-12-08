@@ -15,13 +15,15 @@
         <ResourceDictionary>
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Default">
-                    <SolidColorBrush x:Key="KhoilegramSurfaceBrush" Color="#FF213040"/>
-                    <SolidColorBrush x:Key="KhoilegramControlBrush" Color="#FF182430"/>
-                    <SolidColorBrush x:Key="KhoilegramOutlineBrush" Color="#FF384657"/>
-                    <SolidColorBrush x:Key="KhoilegramAccentBrush" Color="#FF2EA6FF"/>
-                    <SolidColorBrush x:Key="KhoilegramSelectionBrush" Color="#FF2D4157"/>
-                    <SolidColorBrush x:Key="KhoilegramActionBrush" Color="#FF2EA6FF"/>
-                    <SolidColorBrush x:Key="KhoilegramActionTextBrush" Color="#FF102235"/>
+                    <SolidColorBrush x:Key="KhoilegramSurfaceBrush" Color="#FF222E3B"/>
+                    <SolidColorBrush x:Key="KhoilegramFloatingBarBrush" Color="#B8222E3B"/>
+                    <SolidColorBrush x:Key="KhoilegramFloatingSelectionBrush" Color="#902E4459"/>
+                    <SolidColorBrush x:Key="KhoilegramControlBrush" Color="#FF293746"/>
+                    <SolidColorBrush x:Key="KhoilegramOutlineBrush" Color="#FF384859"/>
+                    <SolidColorBrush x:Key="KhoilegramAccentBrush" Color="#FF8AC6FF"/>
+                    <SolidColorBrush x:Key="KhoilegramSelectionBrush" Color="#FF2E4459"/>
+                    <SolidColorBrush x:Key="KhoilegramActionBrush" Color="#FF8AC6FF"/>
+                    <SolidColorBrush x:Key="KhoilegramActionTextBrush" Color="#FF13273A"/>
                     <Color x:Key="SystemChromeMediumHighColor">#FF323232</Color>
 
                     <SolidColorBrush x:Key="TelegramSeparatorBrush" Color="Transparent"/>
@@ -68,9 +70,9 @@
 
                     <Thickness x:Key="NavigationViewItemBorderThickness">0</Thickness>
 
-                    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#FF232323" />
-                    <SolidColorBrush x:Key="AppContentBackgroundBrush" Color="#FF282828" />
-                    <SolidColorBrush x:Key="ContentSpacerBrush" Color="#FF1F1F1F" />
+                    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#FF1B2530"/>
+                    <SolidColorBrush x:Key="AppContentBackgroundBrush" Color="#FF18212B"/>
+                    <SolidColorBrush x:Key="ContentSpacerBrush" Color="#FF17202A"/>
 
                     <SolidColorBrush x:Key="ExpanderButtonStyleNormalForegroundBrush" Color="{StaticResource SystemBaseHighColor}" />
                     <SolidColorBrush x:Key="ExpanderButtonStylePointerOverForegroundBrush" Color="{StaticResource SystemBaseHighColor}" />
@@ -92,6 +94,8 @@
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
                     <SolidColorBrush x:Key="KhoilegramSurfaceBrush" Color="#FFFFFFFF"/>
+                    <SolidColorBrush x:Key="KhoilegramFloatingBarBrush" Color="#C4FFFFFF"/>
+                    <SolidColorBrush x:Key="KhoilegramFloatingSelectionBrush" Color="#A4D9EBFA"/>
                     <SolidColorBrush x:Key="KhoilegramControlBrush" Color="#FFF0F0F0"/>
                     <SolidColorBrush x:Key="KhoilegramOutlineBrush" Color="#FFC8C7CC"/>
                     <SolidColorBrush x:Key="KhoilegramAccentBrush" Color="#FF0088FF"/>
@@ -169,6 +173,8 @@
 
                 <ResourceDictionary x:Key="HighContrast">
                     <StaticResource x:Key="KhoilegramSurfaceBrush" ResourceKey="SystemControlBackgroundAltHighBrush"/>
+                    <StaticResource x:Key="KhoilegramFloatingBarBrush" ResourceKey="SystemControlBackgroundAltHighBrush"/>
+                    <StaticResource x:Key="KhoilegramFloatingSelectionBrush" ResourceKey="SystemControlBackgroundAltMediumHighBrush"/>
                     <StaticResource x:Key="KhoilegramControlBrush" ResourceKey="SystemControlBackgroundAltHighBrush"/>
                     <StaticResource x:Key="KhoilegramOutlineBrush" ResourceKey="SystemControlForegroundBaseHighBrush"/>
                     <StaticResource x:Key="KhoilegramAccentBrush" ResourceKey="SystemControlForegroundBaseHighBrush"/>
@@ -310,6 +316,13 @@
 
             <Style x:Key="SiteNameTextBlockStyle" TargetType="TextBlock" BasedOn="{StaticResource BaseTextBlockStyle}">
                 <Setter Property="MaxLines" Value="1"/>
+            </Style>
+
+            <Style x:Key="KhoilegramDockedTabBarStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource KhoilegramSurfaceBrush}"/>
+            </Style>
+            <Style x:Key="KhoilegramFloatingTabBarStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource KhoilegramFloatingBarBrush}"/>
             </Style>
 
             <ResourceDictionary.MergedDictionaries>

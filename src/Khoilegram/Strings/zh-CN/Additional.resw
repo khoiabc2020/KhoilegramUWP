@@ -301,4 +301,6 @@
     <value>自动下载语音消息</value>
     <comment>SettingsDataAutoView</comment>
   </data>
+  <data name="TransparentTabBars" xml:space="preserve"><value>半透明标签栏</value></data>
+  <data name="ReduceEffects" xml:space="preserve"><value>减少效果</value></data>
 </root>

@@ -14,6 +14,8 @@
     x:Name="ChatsList"
     AutomationProperties.LandmarkType="Main"
     IsItemClickEnabled="False"
+    ShowsScrollingPlaceholders="False"
+    IncrementalLoadingThreshold="2"
     SelectionMode="None"
     AllowDrop="True"
     DragItemsStarting="Chats_DragItemsStarting"
@@ -40,7 +42,7 @@
         </DataTemplate>
     </ListView.ItemTemplate>
     <ListView.Footer>
-        <Border MinHeight="6">
+        <StackPanel MinHeight="6">
             <Border Background="{ThemeResource PageBackgroundDarkBrush}">
                 <TextBlock
                     x:Name="Footer"
@@ -53,7 +55,8 @@
                     Grid.Row="2"/>
 
             </Border>
-        </Border>
+            <Border x:Name="NavigationSpacer" Height="0" IsHitTestVisible="False"/>
+        </StackPanel>
     </ListView.Footer>
     <ListView.ItemContainerTransitions>
         <TransitionCollection/>

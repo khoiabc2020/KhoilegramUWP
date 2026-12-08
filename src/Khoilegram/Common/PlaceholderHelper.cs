@@ -30,37 +30,44 @@ namespace Khoilegram.Common
 
         internal static BitmapImage GetLocalAvatar(string path, int side)
         {
-            if (string.IsNullOrEmpty(path) || !Uri.TryCreate("file:///" + path, UriKind.Absolute, out var uri))
+            if (string.IsNullOrEmpty(path))
             {
                 return null;
             }
 
-            if (side <= 0 || side > 96)
+            var key = (path, side);
+            var cacheable = side > 0 && side <= 96;
+            if (cacheable && _avatarCache != null && _avatarCache.TryGetValue(key, out var cached))
             {
-                return new BitmapImage(uri) { DecodePixelWidth = side, DecodePixelHeight = side, DecodePixelType = DecodePixelType.Logical };
+                return cached;
             }
 
-            var key = (path, side);
-            if (_avatarCache == null)
+            if (!Uri.TryCreate("file:///" + path, UriKind.Absolute, out var uri))
             {
-                _avatarCache = new Dictionary<(string Path, int Side), BitmapImage>();
-                _avatarOrder = new Queue<(string Path, int Side)>();
+                return null;
             }
-            if (_avatarCache.TryGetValue(key, out var bitmap))
-            {
-                return bitmap;
-            }
-            if (_avatarCache.Count == AvatarCacheLimit)
-            {
-                _avatarCache.Remove(_avatarOrder.Dequeue());
-            }
-            bitmap = new BitmapImage
+
+            var bitmap = new BitmapImage
             {
                 DecodePixelWidth = side,
                 DecodePixelHeight = side,
                 DecodePixelType = DecodePixelType.Logical,
                 UriSource = uri
             };
+            if (!cacheable)
+            {
+                return bitmap;
+            }
+
+            if (_avatarCache == null)
+            {
+                _avatarCache = new Dictionary<(string Path, int Side), BitmapImage>();
+                _avatarOrder = new Queue<(string Path, int Side)>();
+            }
+            if (_avatarCache.Count == AvatarCacheLimit)
+            {
+                _avatarCache.Remove(_avatarOrder.Dequeue());
+            }
             _avatarCache.Add(key, bitmap);
             _avatarOrder.Enqueue(key);
             return bitmap;

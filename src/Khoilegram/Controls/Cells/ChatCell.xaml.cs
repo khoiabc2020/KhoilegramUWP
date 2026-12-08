@@ -402,9 +402,17 @@ namespace Khoilegram.Controls.Cells
             UpdateOnlineBadge(status is UserStatusOnline);
         }
 
-        private void UpdateOnlineBadge(bool visible)
+        private void UpdateOnlineBadge(bool visible, bool animate = true)
         {
             OnlineBadge.Visibility = Visibility.Visible;
+            if (!animate || SettingsService.Current.Appearance.ReduceEffects)
+            {
+                _onlineBadge.StopAnimation("Scale");
+                _onlineBadge.StopAnimation("Opacity");
+                _onlineBadge.Opacity = visible ? 1 : 0;
+                _onlineBadge.Scale = new Vector3(visible ? 1 : 0);
+                return;
+            }
 
             var scale = _onlineBadge.Compositor.CreateVector3KeyFrameAnimation();
             //scale.InsertKeyFrame(0, new System.Numerics.Vector3(visible ? 0 : 1));
@@ -452,7 +460,7 @@ namespace Khoilegram.Controls.Cells
             var user = _protoService.GetUser(chat);
             if (user != null && user.Type is UserTypeRegular && user.Id != _protoService.Options.MyId && user.Id != 777000)
             {
-                UpdateUserStatus(chat, user.Status);
+                UpdateOnlineBadge(user.Status is UserStatusOnline, animate: false);
             }
             else
             {

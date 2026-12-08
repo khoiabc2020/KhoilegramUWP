@@ -374,4 +374,6 @@
     <value>un1 hat die Videochat-Lautstärke von un2 auf {0}% geändert</value>
     <comment>Recent actions</comment>
   </data>
+  <data name="TransparentTabBars" xml:space="preserve"><value>Halbtransparente Tab-Leisten</value></data>
+  <data name="ReduceEffects" xml:space="preserve"><value>Effekte reduzieren</value></data>
 </root>

@@ -648,6 +648,48 @@ namespace Khoilegram.Services.Settings
             set => AddOrUpdateValue(nameof(HidePhoneNavigationBar), value);
         }
 
+        public event EventHandler TabBarTransparencyChanged;
+        public event EventHandler EffectsModeChanged;
+
+        private bool? _reduceEffects;
+        public bool ReduceEffects
+        {
+            get
+            {
+                if (!_reduceEffects.HasValue)
+                {
+                    _reduceEffects = GetValueOrDefault(nameof(ReduceEffects), false);
+                }
+
+                return _reduceEffects.Value;
+            }
+            set
+            {
+                if (ReduceEffects != value)
+                {
+                    AddOrUpdateValue(nameof(ReduceEffects), value);
+                    _reduceEffects = value;
+                    TabBarTransparencyChanged?.Invoke(this, EventArgs.Empty);
+                    EffectsModeChanged?.Invoke(this, EventArgs.Empty);
+                }
+            }
+        }
+
+        public bool ShowTransparentTabBars => !ReduceEffects && UseTransparentTabBars;
+
+        public bool UseTransparentTabBars
+        {
+            get => GetValueOrDefault(nameof(UseTransparentTabBars), false);
+            set
+            {
+                if (UseTransparentTabBars != value)
+                {
+                    AddOrUpdateValue(nameof(UseTransparentTabBars), value);
+                    TabBarTransparencyChanged?.Invoke(this, EventArgs.Empty);
+                }
+            }
+        }
+
         private static float? _tabsLeftLayoutScale;
         public float TabsLeftLayoutScale
         {

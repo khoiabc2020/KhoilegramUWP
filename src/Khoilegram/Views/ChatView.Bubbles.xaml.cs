@@ -40,6 +40,11 @@ namespace Khoilegram.Views
     {
         private long _lastIntermediateViewScan;
         private long _lastIntermediateHeaderScan;
+        private IProtoService _lastViewedService;
+        private long _lastViewedChatId;
+        private long _lastViewedThreadId;
+        private long _lastViewReportTime;
+        private List<long> _lastReportedMessages;
 
         private void OnViewSizeChanged(object sender, SizeChangedEventArgs e)
         {
@@ -58,6 +63,11 @@ namespace Khoilegram.Views
         private void OnViewChanged(object sender, ScrollViewerViewChangedEventArgs e)
         {
             var intermediate = e.IsIntermediate;
+            if (intermediate && _chatTouchPointer != null && !_suppressTouchAction)
+            {
+                _suppressTouchAction = true;
+                _messageContextSequence++;
+            }
             if (intermediate && _messageTapTarget != null)
             {
                 CancelPendingMessageTap();
@@ -184,11 +194,14 @@ namespace Khoilegram.Views
                 _lastIntermediateViewScan = now;
             }
 
-            var capacity = panel.LastVisibleIndex - panel.FirstVisibleIndex + 1;
+            var firstVisible = panel.FirstVisibleIndex;
+            var lastVisible = panel.LastVisibleIndex;
+            var capacity = lastVisible - firstVisible + 1;
             var messages = new List<long>(capacity);
-            var animations = intermediate ? null : new List<MessageViewModel>(capacity);
+            var animations = intermediate || SettingsService.Current.Appearance.ReduceEffects
+                ? null : new List<MessageViewModel>(capacity);
 
-            for (int i = panel.FirstVisibleIndex; i <= panel.LastVisibleIndex; i++)
+            for (int i = firstVisible; i <= lastVisible; i++)
             {
                 var container = Messages.ContainerFromIndex(i) as SelectorItem;
                 if (container == null)
@@ -220,7 +233,7 @@ namespace Khoilegram.Views
 
             if (messages.Count > 0 && _windowContext.ActivationMode == CoreWindowActivationMode.ActivatedInForeground)
             {
-                ViewModel.ProtoService.Send(ModernTdlibCompatibility.CreateViewMessages(chat.Id, ViewModel.ThreadId, messages, false));
+                ReportVisibleMessages(chat.Id, ViewModel.ThreadId, messages);
             }
 
             if (animations?.Count > 0)
@@ -229,8 +242,30 @@ namespace Khoilegram.Views
             }
         }
 
+        private void ReportVisibleMessages(long chatId, long threadId, List<long> messages)
+        {
+            var service = ViewModel.ProtoService;
+            var now = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (ReferenceEquals(_lastViewedService, service) && _lastViewedChatId == chatId &&
+                _lastViewedThreadId == threadId && _lastReportedMessages != null &&
+                now - _lastViewReportTime < System.Diagnostics.Stopwatch.Frequency &&
+                _lastReportedMessages.SequenceEqual(messages))
+            {
+                return;
+            }
+
+            service.Send(ModernTdlibCompatibility.CreateViewMessages(chatId, threadId, messages, false));
+            _lastViewedService = service;
+            _lastViewedChatId = chatId;
+            _lastViewedThreadId = threadId;
+            _lastViewReportTime = now;
+            _lastReportedMessages = messages;
+        }
+
         private void UnloadVisibleMessages()
         {
+            _lastReportedMessages = null;
+            _lastViewedService = null;
             foreach (var item in _old.Values)
             {
                 if (item.MediaPlayerPresenter?.MediaPlayer != null)
@@ -1333,6 +1368,11 @@ namespace Khoilegram.Views
 #endif
             if (args.InRecycleQueue == true)
             {
+                if (args.ItemContainer is ChatListViewItem recycledItem)
+                {
+                    recycledItem.PrepareForItemOverride(null);
+                }
+
                 var test = args.ItemContainer.ContentTemplateRoot as FrameworkElement;
                 if (test is Grid grudd)
                 {

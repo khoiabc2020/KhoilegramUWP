@@ -49,11 +49,39 @@ namespace Khoilegram.Views.Settings
         protected override void OnNavigatedTo(NavigationEventArgs e)
         {
             ViewModel.PropertyChanged += OnPropertyChanged;
+            ReduceEffectsSwitch.IsOn = SettingsService.Current.Appearance.ReduceEffects;
+            UpdateTabBarSwitch();
+            ReduceEffectsSwitch.Toggled += ReduceEffects_Toggled;
+            TransparentTabBarsSwitch.Toggled += TransparentTabBars_Toggled;
         }
 
         protected override void OnNavigatedFrom(NavigationEventArgs e)
         {
             ViewModel.PropertyChanged -= OnPropertyChanged;
+            ReduceEffectsSwitch.Toggled -= ReduceEffects_Toggled;
+            TransparentTabBarsSwitch.Toggled -= TransparentTabBars_Toggled;
+        }
+
+        private void ReduceEffects_Toggled(object sender, RoutedEventArgs e)
+        {
+            SettingsService.Current.Appearance.ReduceEffects = ReduceEffectsSwitch.IsOn;
+            UpdateTabBarSwitch();
+        }
+
+        private void UpdateTabBarSwitch()
+        {
+            var appearance = SettingsService.Current.Appearance;
+            TransparentTabBarsSwitch.IsEnabled = !appearance.ReduceEffects;
+            TransparentTabBarsSwitch.IsOn = appearance.ShowTransparentTabBars;
+        }
+
+        private void TransparentTabBars_Toggled(object sender, RoutedEventArgs e)
+        {
+            var appearance = SettingsService.Current.Appearance;
+            if (!appearance.ReduceEffects)
+            {
+                appearance.UseTransparentTabBars = TransparentTabBarsSwitch.IsOn;
+            }
         }
 
         private async void HidePhoneNavigationBar_Toggled(object sender, RoutedEventArgs e)

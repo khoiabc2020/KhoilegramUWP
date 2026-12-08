@@ -29,6 +29,21 @@ namespace Khoilegram.Controls
 
         public ListView Autocomplete { get; set; }
 
+        internal static long GetRemainingCharacters(string text, long serverLimit)
+        {
+            var limit = serverLimit > 0 ? serverLimit : 1024;
+            for (int index = 0; index < text.Length; index++)
+            {
+                if (char.IsSurrogatePair(text, index))
+                {
+                    index++;
+                }
+                limit--;
+            }
+            return limit;
+        }
+
+
         protected override void OnKeyDown(KeyRoutedEventArgs e)
         {
             if (e.Key == VirtualKey.Up || e.Key == VirtualKey.Down)

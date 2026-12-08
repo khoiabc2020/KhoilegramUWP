@@ -101,6 +101,7 @@
                       VerticalAlignment="Center"
                       Grid.RowSpan="2"
                       Grid.ColumnSpan="2">
+                    <Ellipse Fill="{ThemeResource KhoilegramControlBrush}" IsHitTestVisible="False"/>
                     <Ellipse x:Name="SelectionOutline" StrokeThickness="2" Stroke="{ThemeResource SystemControlBackgroundAccentBrush}"/>
                     <controls:ProfilePicture x:Name="Photo"
                                              Width="50"

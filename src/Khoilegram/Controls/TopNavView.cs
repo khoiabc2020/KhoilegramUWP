@@ -94,7 +94,7 @@ namespace Khoilegram.Controls
             {
                 UIElement paneContentGrid = this;
 
-                if ((prevIndicator != nextIndicator) && paneContentGrid != null && prevIndicator != null && nextIndicator != null /*&& SharedHelpers::IsAnimationsEnabled()*/)
+                if ((prevIndicator != nextIndicator) && paneContentGrid != null && prevIndicator != null && nextIndicator != null && !Services.SettingsService.Current.Appearance.ReduceEffects)
                 {
                     // Make sure both indicators are visible and in their original locations
                     ResetElementAnimationProperties(prevIndicator, 1.0f);

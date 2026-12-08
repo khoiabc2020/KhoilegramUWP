@@ -23,9 +23,9 @@ namespace Khoilegram.Controls
 
         public MasterDetailState _viewState;
 
-        private const double ScrollTapDelaySeconds = 0.14;
+        private const double TouchEventWindowSeconds = 0.45;
         private readonly bool _isMobile = !ApiInfo.IsFullExperience;
-        private long _lastScrollStamp;
+        private long _touchReleasedAt;
         private ScrollViewer _touchScrollHost;
         private Point _touchOrigin;
         private uint? _activeTouch;
@@ -33,9 +33,10 @@ namespace Khoilegram.Controls
         private bool _touchDragged;
         private bool _scrolling;
 
-        internal bool SuppressTouchActivation => _activeTouch.HasValue
-            && (_touchDragged || _scrolling
-                || (_lastScrollStamp != 0 && Stopwatch.GetTimestamp() - _lastScrollStamp < Stopwatch.Frequency * ScrollTapDelaySeconds));
+        private bool IsTouchInput => _activeTouch.HasValue &&
+            (_touchReleasedAt == 0 || Stopwatch.GetTimestamp() - _touchReleasedAt < Stopwatch.Frequency * TouchEventWindowSeconds);
+
+        internal bool SuppressTouchActivation => IsTouchInput && (_touchDragged || _scrolling);
 
         public ChatsListView()
         {
@@ -53,7 +54,8 @@ namespace Khoilegram.Controls
             Unloaded += OnTouchListUnloaded;
             AddHandler(PointerPressedEvent, new PointerEventHandler(TrackTouchPressed), true);
             AddHandler(PointerMovedEvent, new PointerEventHandler(TrackTouchMoved), true);
-            AddHandler(PointerReleasedEvent, new PointerEventHandler(TrackTouchMoved), true);
+            AddHandler(PointerReleasedEvent, new PointerEventHandler(TrackTouchReleased), true);
+            AddHandler(HoldingEvent, new HoldingEventHandler(TrackTouchHolding), true);
             AddHandler(PointerCanceledEvent, new PointerEventHandler(TrackTouchCanceled), true);
             AddHandler(PointerCaptureLostEvent, new PointerEventHandler(TrackTouchCaptureLost), true);
             AddHandler(KeyDownEvent, new KeyEventHandler(ClearTouchForKeyboard), true);
@@ -90,33 +92,60 @@ namespace Khoilegram.Controls
             _activeTouch = null;
             _pressedChatId = null;
             _scrolling = false;
-            _lastScrollStamp = 0;
+            _touchReleasedAt = 0;
         }
 
         private void TrackTouchPressed(object sender, PointerRoutedEventArgs e)
         {
-            _activeTouch = e.Pointer.PointerDeviceType == PointerDeviceType.Touch ? (uint?)e.Pointer.PointerId : null;
-            _touchDragged = _scrolling;
-            _pressedChatId = null;
-            if (_activeTouch.HasValue)
+            if (e.Pointer.PointerDeviceType != PointerDeviceType.Touch)
             {
-                _touchOrigin = e.GetCurrentPoint(this).Position;
-                if (_isMobile && FindTouchContainer(e.OriginalSource) is ChatsListViewItem container &&
-                    ItemFromContainer(container) is Chat chat)
-                {
-                    _pressedChatId = chat.Id;
-                }
+                _activeTouch = null;
+                return;
+            }
+
+            if (_activeTouch.HasValue && _touchReleasedAt == 0 && _activeTouch != e.Pointer.PointerId)
+            {
+                _touchDragged = true;
+                return;
+            }
+
+            _activeTouch = e.Pointer.PointerId;
+            _touchReleasedAt = 0;
+            _touchDragged = _scrolling;
+            _touchOrigin = e.GetCurrentPoint(this).Position;
+            _pressedChatId = null;
+            if (_isMobile && FindTouchContainer(e.OriginalSource) is ChatsListViewItem container &&
+                ItemFromContainer(container) is Chat chat)
+            {
+                _pressedChatId = chat.Id;
             }
         }
 
         private void TrackTouchMoved(object sender, PointerRoutedEventArgs e)
         {
-            if (_activeTouch == e.Pointer.PointerId && !_touchDragged)
+            if (_activeTouch == e.Pointer.PointerId && _touchReleasedAt == 0 && !_touchDragged)
             {
                 var position = e.GetCurrentPoint(this).Position;
                 var x = position.X - _touchOrigin.X;
                 var y = position.Y - _touchOrigin.Y;
-                _touchDragged = x * x + y * y >= 64;
+                _touchDragged = TouchMotion.OutsideTapRadius(x, y);
+            }
+        }
+
+        private void TrackTouchReleased(object sender, PointerRoutedEventArgs e)
+        {
+            if (_activeTouch == e.Pointer.PointerId)
+            {
+                TrackTouchMoved(sender, e);
+                _touchReleasedAt = Stopwatch.GetTimestamp();
+            }
+        }
+
+        private void TrackTouchHolding(object sender, HoldingRoutedEventArgs e)
+        {
+            if (e.PointerDeviceType == PointerDeviceType.Touch && IsTouchInput)
+            {
+                _touchDragged = true;
             }
         }
 
@@ -125,6 +154,7 @@ namespace Khoilegram.Controls
             if (_activeTouch == e.Pointer.PointerId)
             {
                 _touchDragged = true;
+                _touchReleasedAt = Stopwatch.GetTimestamp();
             }
         }
 
@@ -132,7 +162,7 @@ namespace Khoilegram.Controls
         {
             if (_activeTouch == e.Pointer.PointerId && e.Pointer.IsInContact)
             {
-                _touchDragged = true;
+                TrackTouchCanceled(sender, e);
             }
         }
 
@@ -146,23 +176,25 @@ namespace Khoilegram.Controls
             if (sender is ScrollViewer scroll && Math.Abs(e.NextView.VerticalOffset - scroll.VerticalOffset) > 0.5)
             {
                 _scrolling = true;
-                _lastScrollStamp = Stopwatch.GetTimestamp();
-                _touchDragged = _activeTouch.HasValue;
+                if (_activeTouch.HasValue && _touchReleasedAt == 0)
+                {
+                    _touchDragged = true;
+                }
             }
         }
 
         private void TouchList_ViewChanged(object sender, ScrollViewerViewChangedEventArgs e)
         {
-            if (_scrolling || e.IsIntermediate)
-            {
-                _lastScrollStamp = Stopwatch.GetTimestamp();
-            }
             _scrolling = e.IsIntermediate;
+            if (_scrolling && _activeTouch.HasValue && _touchReleasedAt == 0)
+            {
+                _touchDragged = true;
+            }
         }
 
         private void NativeMobileItemClick(object sender, ItemClickEventArgs e)
         {
-            if (_activeTouch.HasValue || !(e.ClickedItem is Chat chat))
+            if (IsTouchInput || !(e.ClickedItem is Chat chat))
             {
                 return;
             }
@@ -176,11 +208,17 @@ namespace Khoilegram.Controls
 
         private void NativeMobileTouchTapped(object sender, TappedRoutedEventArgs e)
         {
-            if (e.PointerDeviceType != PointerDeviceType.Touch || !_activeTouch.HasValue ||
-                _touchDragged || _scrolling || SelectionMode2 == ListViewSelectionMode.Multiple ||
+            if (e.PointerDeviceType != PointerDeviceType.Touch || !IsTouchInput ||
+                SuppressTouchActivation || SelectionMode2 == ListViewSelectionMode.Multiple ||
                 !(FindTouchContainer(e.OriginalSource) is ChatsListViewItem container) ||
                 !(ItemFromContainer(container) is Chat chat) || chat.Id != _pressedChatId ||
                 !(container.ContentTemplateRoot is ChatCell cell))
+            {
+                return;
+            }
+
+            var point = e.GetPosition(this);
+            if (TouchMotion.OutsideTapRadius(point.X - _touchOrigin.X, point.Y - _touchOrigin.Y))
             {
                 return;
             }
@@ -281,33 +319,23 @@ namespace Khoilegram.Controls
 
         private void OnSelectedItemChanged(object newValue, object oldValue)
         {
-            var panel = ItemsPanelRoot as ItemsStackPanel;
-            if (panel == null)
+            if (SelectionMode2 != ListViewSelectionMode.Single || ViewModel == null)
             {
                 return;
             }
 
-            for (int i = panel.FirstCacheIndex; i <= panel.LastCacheIndex; i++)
+            UpdateChatSelection(oldValue as Chat, false);
+            UpdateChatSelection(newValue as Chat, true);
+        }
+
+        private void UpdateChatSelection(Chat chat, bool selected)
+        {
+            if (chat != null && ContainerFromItem(chat) is ListViewItem container &&
+                container.ContentTemplateRoot is ChatCell content)
             {
-                var container = ContainerFromIndex(i) as ListViewItem;
-                if (container == null)
-                {
-                    continue;
-                }
-
-                var content = container.ContentTemplateRoot as ChatCell;
-                if (content != null)
-                {
-                    var item = ItemFromContainer(container);
-                    content.UpdateViewState(item as Chat, SelectedItem2 == item && SelectionMode2 == ListViewSelectionMode.Single, _viewState == MasterDetailState.Compact, ViewModel.Settings.UseThreeLinesLayout);
-                    content.SetSelectionMode(SelectionMode2, false);
-                }
+                content.UpdateViewState(chat, selected, _viewState == MasterDetailState.Compact,
+                    ViewModel.Settings.UseThreeLinesLayout);
             }
-
-            //if (newValue != oldValue)
-            //{
-            //    ViewModel.SelectedItems.Clear();
-            //}
         }
 
         public void SetSelectedItems(IList<Chat> chats)
@@ -345,7 +373,8 @@ namespace Khoilegram.Controls
 
             if (args.Phase == 1)
             {
-                if (args.ItemContainer.ContentTemplateRoot is ChatCell photoCell && args.Item is Chat photoChat)
+                if (args.ItemContainer.ContentTemplateRoot is ChatCell photoCell &&
+                    args.Item is Chat photoChat && ReferenceEquals(args.ItemContainer.Tag, photoChat))
                 {
                     photoCell.UpdateChatPreviewImages(photoChat);
                 }

@@ -20,6 +20,7 @@ using Windows.Graphics.Imaging;
 using Windows.Storage;
 using Windows.UI.Core;
 using Windows.UI.Text;
+using Windows.UI.ViewManagement;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Controls.Primitives;
@@ -98,9 +99,12 @@ namespace Khoilegram.Views.Popups
             }
         }
 
+        private FormattedText _sentCaption;
+        private bool _captionAccepted;
+
         public FormattedText Caption
         {
-            get => CaptionInput.GetFormattedText(false);
+            get => _captionAccepted ? _sentCaption : CaptionInput.GetFormattedText();
             set
             {
                 CaptionInput.SetText(value);
@@ -335,7 +339,23 @@ namespace Khoilegram.Views.Popups
 
         private void CompleteSend()
         {
-            Caption = CaptionInput.GetFormattedText();
+            if (_captionAccepted || Items.Count == 0)
+            {
+                return;
+            }
+
+            var caption = CaptionInput.GetFormattedText();
+            if (!UpdateCaptionLimit(caption?.Text ?? string.Empty))
+            {
+                Schedule = null;
+                Silent = null;
+                CaptionInput.Focus(FocusState.Programmatic);
+                return;
+            }
+
+            _sentCaption = caption;
+            _captionAccepted = true;
+            Items[0].Caption = _sentCaption;
             SetResult(ContentDialogResult.Primary);
             Hide();
         }
@@ -624,7 +644,7 @@ namespace Khoilegram.Views.Popups
 
         private void PrimaryButton_ContextRequested(UIElement sender, ContextRequestedEventArgs args)
         {
-            if (!CanSchedule)
+            if (!CanSchedule || !SendButton.IsEnabled)
             {
                 return;
             }
@@ -648,13 +668,84 @@ namespace Khoilegram.Views.Popups
 
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
-            //CaptionInput.Focus(FocusState.Keyboard);
             Window.Current.CoreWindow.CharacterReceived += OnCharacterReceived;
+            InputPane.GetForCurrentView().Showing += CaptionKeyboardShowing;
+            InputPane.GetForCurrentView().Hiding += CaptionKeyboardHiding;
+            ApplicationView.GetForCurrentView().VisibleBoundsChanged += CaptionWindowChanged;
+            CaptionInput.TextChanged += CaptionInput_TextChanged;
+            CaptionInput_TextChanged(CaptionInput, e);
+            UpdateCaptionHeight(InputPane.GetForCurrentView().OccludedRect);
         }
 
         private void OnUnloaded(object sender, RoutedEventArgs e)
         {
             Window.Current.CoreWindow.CharacterReceived -= OnCharacterReceived;
+            InputPane.GetForCurrentView().Showing -= CaptionKeyboardShowing;
+            InputPane.GetForCurrentView().Hiding -= CaptionKeyboardHiding;
+            ApplicationView.GetForCurrentView().VisibleBoundsChanged -= CaptionWindowChanged;
+            CaptionInput.TextChanged -= CaptionInput_TextChanged;
+        }
+
+        private void CaptionInput_TextChanged(object sender, RoutedEventArgs e)
+        {
+            CaptionInput.Document.GetText(TextGetOptions.NoHidden, out var text);
+            UpdateCaptionLimit(text.TrimEnd('\v', '\r'));
+        }
+
+        private bool UpdateCaptionLimit(string text)
+        {
+            var limit = ViewModel?.CacheService.Options.MessageCaptionLengthMax ?? 0;
+            var remaining = CaptionTextBox.GetRemainingCharacters(text, limit);
+            var visibility = remaining <= 100 ? Visibility.Visible : Visibility.Collapsed;
+            if (visibility == Visibility.Visible)
+            {
+                CaptionLimitLabel.Text = remaining.ToString();
+            }
+            if (CaptionLimitLabel.Visibility != visibility)
+            {
+                CaptionLimitLabel.Visibility = visibility;
+                UpdateCaptionHeight(InputPane.GetForCurrentView().OccludedRect);
+            }
+
+            SendButton.IsEnabled = remaining >= 0;
+            return SendButton.IsEnabled;
+        }
+
+        private void CaptionKeyboardShowing(InputPane sender, InputPaneVisibilityEventArgs e)
+        {
+            UpdateCaptionHeight(e.OccludedRect);
+        }
+
+        private void CaptionKeyboardHiding(InputPane sender, InputPaneVisibilityEventArgs e)
+        {
+            UpdateCaptionHeight(default(Rect));
+        }
+
+        private void CaptionWindowChanged(ApplicationView sender, object args)
+        {
+            UpdateCaptionHeight(InputPane.GetForCurrentView().OccludedRect);
+        }
+
+        private void UpdateCaptionHeight(Rect keyboard)
+        {
+            var height = ApplicationView.GetForCurrentView().VisibleBounds.Height;
+            if (keyboard.Height > 0)
+            {
+                height = Math.Min(height, Math.Max(0, Window.Current.Bounds.Height - keyboard.Height));
+            }
+
+            // Reserve the toolbar, action row and margins before giving space to the caption.
+            var dialogChrome = ApiInfo.IsFullExperience ? 160 : 62;
+            var actionsWithMargins = 64 + (CaptionLimitLabel.Visibility == Visibility.Visible ? 18 : 0);
+            var body = Math.Max(actionsWithMargins + 40, Math.Min(460, height - dialogChrome));
+            var previewRoom = body >= 230 ? 46 : 0;
+            CaptionInput.MaxHeight = Math.Max(40, Math.Min(220, body - actionsWithMargins - previewRoom));
+            PreviewRow.MaxHeight = body >= 190 ? 320 : 0;
+
+            if (!ApiInfo.IsFullExperience)
+            {
+                SendBody.MaxHeight = body;
+            }
         }
 
         private void OnCharacterReceived(CoreWindow sender, CharacterReceivedEventArgs args)

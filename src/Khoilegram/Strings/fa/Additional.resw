@@ -302,4 +302,6 @@
     <value>بارگیری خودکار پیام های آوایی</value>
     <comment>SettingsDataAutoView</comment>
   </data>
+  <data name="TransparentTabBars" xml:space="preserve"><value>نوارهای نیمه‌شفاف زبانه‌ها</value></data>
+  <data name="ReduceEffects" xml:space="preserve"><value>کاهش جلوه‌ها</value></data>
 </root>

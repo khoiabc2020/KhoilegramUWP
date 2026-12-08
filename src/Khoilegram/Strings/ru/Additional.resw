@@ -361,4 +361,6 @@
     <value>un1 изменил(а) громкость un2 в видеочате на {0}%</value>
     <comment>Recent actions</comment>
   </data>
+  <data name="TransparentTabBars" xml:space="preserve"><value>Полупрозрачные панели вкладок</value></data>
+  <data name="ReduceEffects" xml:space="preserve"><value>Уменьшить эффекты</value></data>
 </root>

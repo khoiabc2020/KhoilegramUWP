@@ -277,6 +277,7 @@
     <Compile Include="Common\BackgroundSync.cs" />
     <Compile Include="Common\TdExtensions.cs" />
     <Compile Include="Common\TextBlockHelper.cs" />
+    <Compile Include="Common\TouchMotion.cs" />
     <Compile Include="Common\Theme.cs" />
     <Compile Include="Common\TLNavigationService.cs" />
     <Compile Include="Common\TLRootNavigationService.cs" />

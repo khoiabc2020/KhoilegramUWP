@@ -294,9 +294,10 @@
         </Grid>
     </ContentDialog.Title>
 
-    <Grid MaxHeight="390">
+    <Grid x:Name="SendBody" MaxHeight="460">
         <Grid.RowDefinitions>
-            <RowDefinition Height="*"/>
+            <RowDefinition x:Name="PreviewRow" Height="*"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <ListView x:Name="List"
@@ -375,40 +376,45 @@
             </ListView.ItemContainerTransitions>
         </ListView>
 
-        <Grid Grid.Row="1" Margin="10,6,10,10">
+        <Border Grid.Row="1" Margin="10,4,10,0" Background="{ThemeResource KhoilegramControlBrush}"
+                BorderBrush="{ThemeResource KhoilegramOutlineBrush}" BorderThickness="1" CornerRadius="14">
+            <StackPanel>
+                <controls:CaptionTextBox
+                    x:Name="CaptionInput"
+                    Loaded="OnLoaded"
+                    Unloaded="OnUnloaded"
+                    View="{x:Bind}"
+                    Autocomplete="{x:Bind ListAutocomplete}"
+                    DataContext="{x:Bind ViewModel}"
+                    Paste="OnPaste"
+                    PasteMobile="OnPasteMobile"
+                    InputScope="Chat"
+                    FontFamily="{ThemeResource EmojiThemeFontFamily}"
+                    PlaceholderText="{CustomResource AddCaption}"
+                    AutomationProperties.Name="{CustomResource AddCaption}"
+                    AcceptsReturn="True" TextWrapping="Wrap"
+                    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                    ScrollViewer.VerticalScrollBarVisibility="Auto"
+                    Background="Transparent" BorderThickness="0"
+                    MinHeight="40" MaxHeight="220" Padding="10,8"/>
+                <TextBlock x:Name="CaptionLimitLabel" Visibility="Collapsed" HorizontalAlignment="Right"
+                           FontSize="12" Height="16" Margin="10,0,10,2"
+                           Foreground="{ThemeResource PageHeaderDisabledBrush}"/>
+            </StackPanel>
+        </Border>
+
+        <Grid x:Name="SendActions" Grid.Row="2" Margin="10,6,10,8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition/>
             </Grid.ColumnDefinitions>
-            <Border Background="{ThemeResource KhoilegramControlBrush}" CornerRadius="18" MinHeight="42">
-                <controls:CaptionTextBox
-                x:Name="CaptionInput"
-                Loaded="OnLoaded"
-                Unloaded="OnUnloaded"
-                View="{x:Bind}"
-                Autocomplete="{x:Bind ListAutocomplete}"
-                DataContext="{x:Bind ViewModel}"
-                Paste="OnPaste"
-                PasteMobile="OnPasteMobile"
-                InputScope="Chat"
-                FontFamily="{ThemeResource EmojiThemeFontFamily}"
-                PlaceholderText="{CustomResource AddCaption}"
-                Background="Transparent" BorderThickness="0" MaxHeight="72"
-                Padding="10,8"/>
-            </Border>
-            <Button Grid.Column="1" Click="Cancel_Click" Width="40" Height="42" Margin="5,0,0,0" Padding="0"
-                    Style="{StaticResource KhoilegramPillButtonStyle}" AutomationProperties.Name="{CustomResource Cancel}"
-                    ToolTipService.ToolTip="{CustomResource Cancel}">
-                <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/NavClose.png" Width="18" Height="18"/>
-            </Button>
-            <Button Grid.Column="2" Click="Send_Click" ContextRequested="PrimaryButton_ContextRequested"
-                    Width="46" Height="42" Margin="4,0,0,0" Padding="0"
-                    Background="{ThemeResource KhoilegramAccentBrush}" Foreground="White"
-                    Style="{StaticResource KhoilegramPillButtonStyle}" AutomationProperties.Name="{CustomResource Send}"
-                    ToolTipService.ToolTip="{CustomResource Send}">
-                <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/Send.png" Width="21" Height="21"/>
-            </Button>
+            <Button Click="Cancel_Click" MinHeight="44" HorizontalAlignment="Stretch"
+                    Margin="0,0,3,0" Content="{CustomResource Cancel}"
+                    Style="{StaticResource KhoilegramPillButtonStyle}"/>
+            <Button x:Name="SendButton" Grid.Column="1" Click="Send_Click" ContextRequested="PrimaryButton_ContextRequested"
+                    MinHeight="44" HorizontalAlignment="Stretch" Margin="3,0,0,0" Content="{CustomResource Send}"
+                    Background="{ThemeResource KhoilegramActionBrush}" Foreground="{ThemeResource KhoilegramActionTextBrush}"
+                    Style="{StaticResource KhoilegramPillButtonStyle}"/>
         </Grid>
     </Grid>
 

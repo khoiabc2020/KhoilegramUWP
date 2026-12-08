@@ -193,6 +193,12 @@ namespace Khoilegram.Common
 
         private void Play(IEnumerable<(SelectorItem Contaner, T Sticker)> items, bool auto)
         {
+            if (Services.SettingsService.Current.Appearance.ReduceEffects)
+            {
+                UnloadVisibleItems();
+                return;
+            }
+
             var news = new Dictionary<long, MediaPlayerItem>();
 
             foreach (var item in items)

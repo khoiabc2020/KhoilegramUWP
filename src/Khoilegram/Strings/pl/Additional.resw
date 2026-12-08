@@ -301,4 +301,6 @@
     <value>Automatycznie pobieraj wiadomości głosowe</value>
     <comment>SettingsDataAutoView</comment>
   </data>
+  <data name="TransparentTabBars" xml:space="preserve"><value>Półprzezroczyste paski kart</value></data>
+  <data name="ReduceEffects" xml:space="preserve"><value>Ogranicz efekty</value></data>
 </root>

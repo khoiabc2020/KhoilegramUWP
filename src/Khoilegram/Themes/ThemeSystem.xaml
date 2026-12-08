@@ -6,24 +6,24 @@
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Dark">
             <!-- Common -->
-            <SolidColorBrush x:Key="ApplicationPageBackgroundThemeBrush" Color="#FF000000"/>
+            <SolidColorBrush x:Key="ApplicationPageBackgroundThemeBrush" Color="#FF1B2530"/>
             <StaticResource x:Key="ChatPageBackgroundBrush" ResourceKey="ApplicationPageBackgroundThemeBrush"/>
-            <StaticResource x:Key="ContentDialogBackground" ResourceKey="ApplicationPageBackgroundThemeBrush"/>
+            <SolidColorBrush x:Key="ContentDialogBackground" Color="#FF222E3B"/>
 
-            <SolidColorBrush x:Key="PageHeaderForegroundBrush" Color="{StaticResource SystemBaseHighColor}"/>
+            <SolidColorBrush x:Key="PageHeaderForegroundBrush" Color="#FFF0F4F8"/>
             <SolidColorBrush x:Key="PageHeaderHighlightBrush" Color="{ThemeResource SystemAccentColor}"/>
-            <StaticResource x:Key="PageHeaderDisabledBrush" ResourceKey="SystemControlForegroundBaseMediumBrush"/>
+            <SolidColorBrush x:Key="PageHeaderDisabledBrush" Color="#FFA4B2C0"/>
 
-            <StaticResource x:Key="PageTitleBackgroundBrush" ResourceKey="SystemControlBackgroundChromeMediumLowBrush"/>
-            <StaticResource x:Key="PageHeaderBackgroundBrush" ResourceKey="ApplicationPageBackgroundThemeBrush"/>
-            <StaticResource x:Key="PageHeaderBorderBrush" ResourceKey="SystemControlBackgroundChromeMediumBrush"/>
-            <StaticResource x:Key="PageSubHeaderBackgroundBrush" ResourceKey="ApplicationPageBackgroundThemeBrush"/>
-            <StaticResource x:Key="PageBackgroundDarkBrush" ResourceKey="SystemControlBackgroundChromeMediumBrush"/>
+            <SolidColorBrush x:Key="PageTitleBackgroundBrush" Color="#FF222E3B"/>
+            <SolidColorBrush x:Key="PageHeaderBackgroundBrush" Color="#FF222E3B"/>
+            <SolidColorBrush x:Key="PageHeaderBorderBrush" Color="#FF344353"/>
+            <SolidColorBrush x:Key="PageSubHeaderBackgroundBrush" Color="#FF202B37"/>
+            <SolidColorBrush x:Key="PageBackgroundDarkBrush" Color="#FF18212B"/>
 
-            <StaticResource x:Key="TelegramSeparatorMediumBrush" ResourceKey="SystemControlBackgroundChromeMediumBrush"/>
+            <SolidColorBrush x:Key="TelegramSeparatorMediumBrush" Color="#FF344353"/>
 
             <SolidColorBrush x:Key="PinnedMessageForegroundBrush" Color="{ThemeResource SystemAccentColor}"/>
-            <StaticResource x:Key="PinnedMessageBorderBrush" ResourceKey="SystemControlBackgroundChromeMediumBrush"/>
+            <SolidColorBrush x:Key="PinnedMessageBorderBrush" Color="#FF344353"/>
 
             <!-- Chats -->
             <SolidColorBrush x:Key="ChatOnlineBadgeBrush" Color="#89DF9E"/>
@@ -32,35 +32,35 @@
             <SolidColorBrush x:Key="ChatLastMessageStateBrush" Color="{ThemeResource SystemAccentColorLight2}"/>
 
             <SolidColorBrush x:Key="ChatFromLabelBrush" Color="{ThemeResource SystemAccentColor}"/>
-            <SolidColorBrush x:Key="ChatDraftLabelBrush" Color="#DD4B39"/>
+            <SolidColorBrush x:Key="ChatDraftLabelBrush" Color="#FFFFA093"/>
 
-            <SolidColorBrush x:Key="ChatUnreadBadgeMutedBrush" Color="#444444"/>
-            <SolidColorBrush x:Key="ChatUnreadLabelMutedBrush" Color="#FFFFFF"/>
+            <SolidColorBrush x:Key="ChatUnreadBadgeMutedBrush" Color="#FF3D5164"/>
+            <SolidColorBrush x:Key="ChatUnreadLabelMutedBrush" Color="#FFF0F4F8"/>
 
-            <SolidColorBrush x:Key="ChatFailedBadgeBrush" Color="#FF0000"/>
+            <SolidColorBrush x:Key="ChatFailedBadgeBrush" Color="#FFC73542"/>
             <SolidColorBrush x:Key="ChatFailedLabelBrush" Color="#FFFFFF"/>
 
-            <SolidColorBrush x:Key="ChatUnreadBadgeBrush" Color="{ThemeResource SystemAccentColor}"/>
-            <SolidColorBrush x:Key="ChatUnreadLabelBrush" Color="#FFFFFF"/>
+            <SolidColorBrush x:Key="ChatUnreadBadgeBrush" Color="#FF365F7D"/>
+            <SolidColorBrush x:Key="ChatUnreadLabelBrush" Color="#FFF7FAFF"/>
 
             <!-- Messages -->
-            <Color x:Key="MessageForegroundColor">#FFFFFF</Color>
-            <Color x:Key="MessageForegroundOutColor">#FFFFFF</Color>
+            <Color x:Key="MessageForegroundColor">#FFF0F4F8</Color>
+            <Color x:Key="MessageForegroundOutColor">#FFF1F6FC</Color>
 
-            <Color x:Key="MessageForegroundLinkColor">#FFFFFF</Color>
-            <Color x:Key="MessageForegroundLinkOutColor">#FFFFFF</Color>
+            <Color x:Key="MessageForegroundLinkColor">#FF94CAFF</Color>
+            <Color x:Key="MessageForegroundLinkOutColor">#FFA7D7FF</Color>
 
-            <Color x:Key="MessageBackgroundColor">#1F2C36</Color>
+            <Color x:Key="MessageBackgroundColor">#FF223141</Color>
             <StaticResource x:Key="MessageBackgroundOutColor" ResourceKey="SystemAccentColorDark2"/>
 
-            <Color x:Key="MessageSubtleLabelColor">#A0ACB6</Color>
-            <StaticResource x:Key="MessageSubtleLabelOutColor" ResourceKey="SystemAccentColorLight2"/>
+            <Color x:Key="MessageSubtleLabelColor">#FFA4B2C0</Color>
+            <Color x:Key="MessageSubtleLabelOutColor">#FFC0D6E9</Color>
 
-            <Color x:Key="MessageSubtleGlyphColor">#A0ACB6</Color>
-            <StaticResource x:Key="MessageSubtleGlyphOutColor" ResourceKey="SystemAccentColorLight1"/>
+            <Color x:Key="MessageSubtleGlyphColor">#FFA4B2C0</Color>
+            <Color x:Key="MessageSubtleGlyphOutColor">#FFC0D6E9</Color>
 
-            <StaticResource x:Key="MessageSubtleForegroundColor" ResourceKey="SystemChromeDisabledLowColor"/>
-            <StaticResource x:Key="MessageSubtleForegroundOutColor" ResourceKey="SystemAccentColorLight2"/>
+            <Color x:Key="MessageSubtleForegroundColor">#FFA4B2C0</Color>
+            <Color x:Key="MessageSubtleForegroundOutColor">#FFC0D6E9</Color>
 
             <Color x:Key="MessageHeaderForegroundColor">#0E7ACD</Color>
             <StaticResource x:Key="MessageHeaderForegroundOutColor" ResourceKey="SystemAccentColorLight2"/>
@@ -149,7 +149,7 @@
             <SolidColorBrush x:Key="SystemControlDisabledBaseLowBrush" Color="{StaticResource SystemBaseLowColor}" />
             <SolidColorBrush x:Key="SystemControlDisabledBaseMediumLowBrush" Color="{StaticResource SystemBaseMediumLowColor}" />
             <SolidColorBrush x:Key="SystemControlDisabledChromeDisabledHighBrush" Color="{StaticResource SystemChromeDisabledHighColor}" />
-            <SolidColorBrush x:Key="SystemControlDisabledChromeDisabledLowBrush" Color="{StaticResource SystemChromeDisabledLowColor}" />
+            <SolidColorBrush x:Key="SystemControlDisabledChromeDisabledLowBrush" Color="#FFA4B2C0"/>
             <SolidColorBrush x:Key="SystemControlDisabledChromeHighBrush" Color="{StaticResource SystemChromeHighColor}" />
             <SolidColorBrush x:Key="SystemControlDisabledChromeMediumLowBrush" Color="{StaticResource SystemChromeMediumLowColor}" />
             <SolidColorBrush x:Key="SystemControlDisabledListMediumBrush" Color="{StaticResource SystemListMediumColor}" />
@@ -747,19 +747,19 @@
             -->
             <StaticResource x:Key="TextControlForeground" ResourceKey="SystemControlForegroundBaseHighBrush" />
             <StaticResource x:Key="TextControlForegroundPointerOver" ResourceKey="SystemControlForegroundBaseHighBrush" />
-            <StaticResource x:Key="TextControlForegroundFocused" ResourceKey="SystemControlForegroundChromeBlackHighBrush" />
+            <SolidColorBrush x:Key="TextControlForegroundFocused" Color="#FFF0F4F8"/>
             <StaticResource x:Key="TextControlForegroundDisabled" ResourceKey="SystemControlDisabledChromeDisabledLowBrush" />
-            <StaticResource x:Key="TextControlBackground" ResourceKey="SystemControlBackgroundAltMediumLowBrush" />
-            <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="SystemControlBackgroundAltMediumBrush" />
-            <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="SystemControlBackgroundChromeWhiteBrush" />
+            <SolidColorBrush x:Key="TextControlBackground" Color="#FF243241"/>
+            <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#FF293A4B"/>
+            <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#FF273949"/>
             <StaticResource x:Key="TextControlBackgroundDisabled" ResourceKey="SystemControlBackgroundBaseLowBrush" />
             <StaticResource x:Key="TextControlBorderBrush" ResourceKey="SystemControlForegroundBaseMediumLowBrush" />
             <StaticResource x:Key="TextControlBorderBrushPointerOver" ResourceKey="SystemControlHighlightBaseMediumBrush" />
             <StaticResource x:Key="TextControlBorderBrushFocused" ResourceKey="SystemControlHighlightAccentBrush" />
             <StaticResource x:Key="TextControlBorderBrushDisabled" ResourceKey="SystemControlDisabledBaseLowBrush" />
-            <StaticResource x:Key="TextControlPlaceholderForeground" ResourceKey="SystemControlPageTextBaseMediumBrush" />
-            <StaticResource x:Key="TextControlPlaceholderForegroundPointerOver" ResourceKey="SystemControlPageTextBaseMediumBrush" />
-            <StaticResource x:Key="TextControlPlaceholderForegroundFocused" ResourceKey="SystemControlPageTextChromeBlackMediumLowBrush" />
+            <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#FFA4B2C0"/>
+            <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#FFA4B2C0"/>
+            <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#FFB5C2CF"/>
             <StaticResource x:Key="TextControlPlaceholderForegroundDisabled" ResourceKey="SystemControlDisabledChromeDisabledLowBrush" />
             <StaticResource x:Key="TextControlHeaderForeground" ResourceKey="SystemControlForegroundBaseHighBrush" />
             <StaticResource x:Key="TextControlHeaderForegroundDisabled" ResourceKey="SystemControlDisabledBaseMediumLowBrush" />

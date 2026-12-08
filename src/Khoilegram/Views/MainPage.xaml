@@ -96,7 +96,7 @@
                                 </VisualStateGroup>
                             </VisualStateManager.VisualStateGroups>
                             <Border x:Name="Hover" Margin="3" Background="{ThemeResource KhoilegramControlBrush}" CornerRadius="14" Opacity="0"/>
-                            <Border x:Name="SelectedSurface" Margin="2" Background="{ThemeResource KhoilegramSelectionBrush}"
+                            <Border x:Name="SelectedSurface" Margin="2" Background="{ThemeResource KhoilegramFloatingSelectionBrush}"
                                     CornerRadius="18" Opacity="0"/>
                             <ContentPresenter x:Name="TabContent" Content="{TemplateBinding Content}"
                                               Foreground="{ThemeResource PageHeaderForegroundBrush}"
@@ -482,6 +482,7 @@
                             Height="{ThemeResource AppBarThemeCompactHeight}"
                             FontSize="15"
                             Width="40"
+                            VerticalAlignment="Center"
                             Visibility="Collapsed"
                             AutomationProperties.Name="{CustomResource AccDescrGoBack}"
                             ToolTipService.ToolTip="{CustomResource AccDescrGoBack}"/>
@@ -1079,12 +1080,15 @@
                                         </StackPanel>
                                     </ListView.Header>
                                     <ListView.Footer>
-                                        <StackPanel Margin="16,20" HorizontalAlignment="Center"
-                                                    Visibility="{x:Bind ShowEmptyContacts(ViewModel.Contacts.HasLoadedContacts, ViewModel.Contacts.Items.Count), Mode=OneWay}">
-                                            <TextBlock Text="{CustomResource NoContacts}" TextAlignment="Center" TextWrapping="Wrap"
-                                                       Foreground="{ThemeResource PageHeaderDisabledBrush}" AutomationProperties.LiveSetting="Polite"/>
-                                            <Button Click="NewContact_Click" Content="{CustomResource AddContact}" Margin="0,10,0,0" MinHeight="44"
-                                                    HorizontalAlignment="Center" Style="{StaticResource KhoilegramPillButtonStyle}"/>
+                                        <StackPanel>
+                                            <StackPanel Margin="16,20" HorizontalAlignment="Center"
+                                                        Visibility="{x:Bind ShowEmptyContacts(ViewModel.Contacts.HasLoadedContacts, ViewModel.Contacts.Items.Count), Mode=OneWay}">
+                                                <TextBlock Text="{CustomResource NoContacts}" TextAlignment="Center" TextWrapping="Wrap"
+                                                           Foreground="{ThemeResource PageHeaderDisabledBrush}" AutomationProperties.LiveSetting="Polite"/>
+                                                <Button Click="NewContact_Click" Content="{CustomResource AddContact}" Margin="0,10,0,0" MinHeight="44"
+                                                        HorizontalAlignment="Center" Style="{StaticResource KhoilegramPillButtonStyle}"/>
+                                            </StackPanel>
+                                            <Border x:Name="ContactsNavigationSpacer" Height="0" IsHitTestVisible="False"/>
                                         </StackPanel>
                                     </ListView.Footer>
                                 </ListView>
@@ -1123,6 +1127,7 @@
                                         <Button Click="RetryCallHistory_Click" Content="{CustomResource Retry}" MinHeight="44" Margin="0,10,0,0"
                                                 HorizontalAlignment="Center" Style="{StaticResource KhoilegramPillButtonStyle}"/>
                                     </StackPanel>
+                                    <Border x:Name="CallsNavigationSpacer" Height="0" IsHitTestVisible="False"/>
                                 </StackPanel>
                             </ListView.Footer>
                         </ListView>
@@ -1155,8 +1160,9 @@
                     </PivotItem>
                 </Pivot>
 
-                <Border x:Name="PrimaryNavigation" Grid.Row="3" Margin="12,4,12,8" Padding="3" CornerRadius="24"
-                        Background="{ThemeResource KhoilegramSurfaceBrush}" BorderBrush="{ThemeResource KhoilegramOutlineBrush}" BorderThickness="1">
+                <Border x:Name="PrimaryNavigation" Grid.Row="3" Canvas.ZIndex="10" VerticalAlignment="Bottom"
+                        Margin="12,4,12,8" Padding="3" CornerRadius="24" SizeChanged="PrimaryNavigation_SizeChanged"
+                        Style="{StaticResource KhoilegramDockedTabBarStyle}" BorderBrush="{ThemeResource KhoilegramOutlineBrush}" BorderThickness="1">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/>

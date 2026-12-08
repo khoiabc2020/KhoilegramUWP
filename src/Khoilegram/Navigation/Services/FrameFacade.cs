@@ -22,6 +22,8 @@ namespace Khoilegram.Navigation.Services
 
         #endregion
 
+        private readonly TransitionCollection _navigationTransitions;
+
         internal FrameFacade(NavigationService navigationService, Frame frame, string id)
         {
             NavigationService = navigationService;
@@ -34,10 +36,19 @@ namespace Khoilegram.Navigation.Services
             {
                 DefaultNavigationTransitionInfo = new EntranceNavigationTransitionInfo()
             };
-            Frame.ContentTransitions = new TransitionCollection { };
-            Frame.ContentTransitions.Add(t);
+            _navigationTransitions = new TransitionCollection { t };
+            ApplyNavigationEffects();
 
             FrameId = id;
+        }
+
+        private void ApplyNavigationEffects()
+        {
+            var transitions = Khoilegram.Services.SettingsService.Current.Appearance.ReduceEffects ? null : _navigationTransitions;
+            if (!ReferenceEquals(Frame.ContentTransitions, transitions))
+            {
+                Frame.ContentTransitions = transitions;
+            }
         }
 
         public void RaiseNavigated(long chatId)
@@ -162,7 +173,10 @@ namespace Khoilegram.Navigation.Services
             try
             {
 #endif
-            if (Frame.Navigate(page, parameter, infoOverride))
+            var transition = Khoilegram.Services.SettingsService.Current.Appearance.ReduceEffects
+                ? new SuppressNavigationTransitionInfo()
+                : infoOverride;
+            if (Frame.Navigate(page, parameter, transition))
             {
                 return page.Equals(Frame.Content?.GetType());
             }
@@ -193,8 +207,18 @@ namespace Khoilegram.Navigation.Services
             NavigationModeHint = NavigationMode.Back;
             if (CanGoBack)
             {
-                if (infoOverride == null) Frame.GoBack();
-                else Frame.GoBack(infoOverride);
+                if (Khoilegram.Services.SettingsService.Current.Appearance.ReduceEffects)
+                {
+                    Frame.GoBack(new SuppressNavigationTransitionInfo());
+                }
+                else if (infoOverride == null)
+                {
+                    Frame.GoBack();
+                }
+                else
+                {
+                    Frame.GoBack(infoOverride);
+                }
             }
         }
 
@@ -330,6 +354,7 @@ namespace Khoilegram.Navigation.Services
         private void FacadeNavigatingCancelEventHandler(object sender, NavigatingCancelEventArgs e)
         {
             DebugWrite();
+            ApplyNavigationEffects();
 
             var parameter = e.Parameter;
             if (parameter is string cacheKey && e.SourcePageType == typeof(ChatPage))

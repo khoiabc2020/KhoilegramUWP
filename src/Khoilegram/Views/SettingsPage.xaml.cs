@@ -26,6 +26,11 @@ namespace Khoilegram.Views
     {
         public SettingsViewModel ViewModel => DataContext as SettingsViewModel;
 
+        internal void SetNavigationInset(double height)
+        {
+            NavigationSpacer.Height = height;
+        }
+
         public SettingsPage()
         {
             InitializeComponent();

@@ -47,6 +47,17 @@ namespace Khoilegram.Controls.Chats
             Children.Add(_imageBackground);
 
             RegisterPropertyChangedCallback(OpacityProperty, OnOpacityChanged);
+            Loaded += (sender, args) =>
+            {
+                SettingsService.Current.Appearance.EffectsModeChanged += EffectsModeChanged;
+                RefreshWallpaperEffects();
+            };
+            Unloaded += (sender, args) =>
+            {
+                SettingsService.Current.Appearance.EffectsModeChanged -= EffectsModeChanged;
+                UpdateMotion(false);
+                UpdateBlurred(false);
+            };
 
 
 
@@ -56,9 +67,22 @@ namespace Khoilegram.Controls.Chats
             ElementCompositionPreview.GetElementVisual(this).Clip = _compositor.CreateInsetClip();
         }
 
+        private void EffectsModeChanged(object sender, EventArgs e)
+        {
+            this.BeginOnUIThread(RefreshWallpaperEffects);
+        }
+
+        private void RefreshWallpaperEffects()
+        {
+            UpdateMotion(Opacity > 0 && (_oldBackground?.IsMoving() ?? false));
+            UpdateBlurred(_oldBackground?.Type is BackgroundTypeWallpaper wallpaper && wallpaper.IsBlurred);
+        }
+
         private async void OnOpacityChanged(DependencyObject sender, DependencyProperty dp)
         {
-            if (Opacity > 0 && (_protoService?.SelectedBackground?.IsMoving() ?? false) && await _parallaxEffect.IsSupportedAsync())
+            if (Opacity > 0 && (_protoService?.SelectedBackground?.IsMoving() ?? false) &&
+                !SettingsService.Current.Appearance.ReduceEffects && await _parallaxEffect.IsSupportedAsync() &&
+                !SettingsService.Current.Appearance.ReduceEffects)
             {
                 await _parallaxEffect.RegisterAsync(OnParallaxChanged);
             }
@@ -77,7 +101,9 @@ namespace Khoilegram.Controls.Chats
         {
             _motionVisual.Size = e.NewSize.ToVector2();
 
-            if ((_protoService?.SelectedBackground?.IsMoving() ?? false) && await _parallaxEffect.IsSupportedAsync())
+            if ((_protoService?.SelectedBackground?.IsMoving() ?? false) &&
+                !SettingsService.Current.Appearance.ReduceEffects && await _parallaxEffect.IsSupportedAsync() &&
+                !SettingsService.Current.Appearance.ReduceEffects)
             {
                 _motionVisual.CenterPoint = new Vector3((float)e.NewSize.Width / 2, (float)e.NewSize.Height / 2, 0);
                 _motionVisual.Scale = new Vector3(_parallaxEffect.getScale(e.NewSize.Width, e.NewSize.Height));
@@ -209,7 +235,8 @@ namespace Khoilegram.Controls.Chats
 
         private async void UpdateMotion(bool enabled)
         {
-            if (enabled && await _parallaxEffect.IsSupportedAsync())
+            if (enabled && !SettingsService.Current.Appearance.ReduceEffects &&
+                await _parallaxEffect.IsSupportedAsync() && !SettingsService.Current.Appearance.ReduceEffects)
             {
                 _motionVisual.CenterPoint = new Vector3((float)ActualWidth / 2, (float)ActualHeight / 2, 0);
                 _motionVisual.Scale = new Vector3(_parallaxEffect.getScale(ActualWidth, ActualHeight));
@@ -220,6 +247,7 @@ namespace Khoilegram.Controls.Chats
             {
                 _motionVisual.CenterPoint = new Vector3(0);
                 _motionVisual.Scale = new Vector3(1);
+                _motionVisual.Offset = Vector3.Zero;
 
                 await _parallaxEffect.UnregisterAsync(OnParallaxChanged);
             }
@@ -227,7 +255,13 @@ namespace Khoilegram.Controls.Chats
 
         private void UpdateBlurred(bool enabled)
         {
-            if (enabled)
+            var applyBlur = enabled && !SettingsService.Current.Appearance.ReduceEffects;
+            if (applyBlur == (_blurVisual != null))
+            {
+                return;
+            }
+
+            if (applyBlur)
             {
                 var graphicsEffect = new GaussianBlurEffect
                 {

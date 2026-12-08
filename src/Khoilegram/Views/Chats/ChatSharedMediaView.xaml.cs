@@ -17,6 +17,7 @@ using Khoilegram.Navigation;
 using Khoilegram.Services;
 using Khoilegram.ViewModels.Chats;
 using Khoilegram.ViewModels.Delegates;
+using Windows.UI.Core;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Hosting;
@@ -33,6 +34,9 @@ namespace Khoilegram.Views.Chats
         {
             InitializeComponent();
 
+            Loaded += OnTabBarLoaded;
+            Unloaded += OnTabBarUnloaded;
+
             InitializeSearch(SearchFiles, () => new SearchMessagesFilterDocument());
             InitializeSearch(SearchLinks, () => new SearchMessagesFilterUrl());
             InitializeSearch(SearchMusic, () => new SearchMessagesFilterAudio());
@@ -40,23 +44,24 @@ namespace Khoilegram.Views.Chats
 
             _tabs = new ObservableCollection<ChatSharedMediaTab>
             {
-                new ChatSharedMediaTab { Title = Strings.Resources.SharedMediaTab2, Filter = new SearchMessagesFilterPhotoAndVideo(), List = ScrollingMedia },
-                new ChatSharedMediaTab { Title = Strings.Resources.SharedFilesTab2, Filter = new SearchMessagesFilterDocument(), List = ScrollingFiles },
-                new ChatSharedMediaTab { Title = Strings.Resources.SharedLinksTab2, Filter = new SearchMessagesFilterUrl(), List = ScrollingLinks },
-                new ChatSharedMediaTab { Title = Strings.Resources.SharedMusicTab2, Filter = new SearchMessagesFilterAudio(), List = ScrollingMusic },
-                new ChatSharedMediaTab { Title = Strings.Resources.SharedVoiceTab2, Filter = new SearchMessagesFilterVoiceNote(), List = ScrollingVoice },
-                new ChatSharedMediaTab { Title = Strings.Resources.SharedGIFsTab2, Filter = new SearchMessagesFilterAnimation(), List = ScrollingAnimations },
+                new ChatSharedMediaTab { Title = Strings.Resources.SharedMediaTab2, Filter = new SearchMessagesFilterPhotoAndVideo(), List = ScrollingMedia, Section = PhotoSection },
+                new ChatSharedMediaTab { Title = Strings.Resources.SharedFilesTab2, Filter = new SearchMessagesFilterDocument(), List = ScrollingFiles, Section = FileSection },
+                new ChatSharedMediaTab { Title = Strings.Resources.SharedLinksTab2, Filter = new SearchMessagesFilterUrl(), List = ScrollingLinks, Section = LinkSection },
+                new ChatSharedMediaTab { Title = Strings.Resources.SharedMusicTab2, Filter = new SearchMessagesFilterAudio(), List = ScrollingMusic, Section = MusicSection },
+                new ChatSharedMediaTab { Title = Strings.Resources.SharedVoiceTab2, Filter = new SearchMessagesFilterVoiceNote(), List = ScrollingVoice, Section = VoiceSection },
+                new ChatSharedMediaTab { Title = Strings.Resources.SharedGIFsTab2, Filter = new SearchMessagesFilterAnimation(), List = ScrollingAnimations, Section = AnimationSection },
             };
 
             Header.ItemsSource = _tabs;
-            Header.SelectedIndex = 0;
+            SelectSection(0);
         }
 
         public void OnNavigatedTo(NavigationEventArgs e)
         {
             ViewModel.PropertyChanged += OnPropertyChanged;
             ViewModel.MediaCountChanged += OnMediaCountChanged;
-            EnsureSelectedMedia(ViewModel.Chat);
+            SelectSection(ViewModel.SelectedIndex);
+            UpdateSelectionBar();
         }
 
         public void OnNavigatedFrom(NavigationEventArgs e)
@@ -67,12 +72,32 @@ namespace Khoilegram.Views.Chats
 
         private long _countChatId;
 
-        private ChatSharedMediaTab SelectedMediaTab
+        private ChatSharedMediaTab SelectedMediaTab { get; set; }
+
+        private void SelectSection(int index)
         {
-            get
+            index = Math.Max(0, Math.Min(_tabs.Count - 1, index));
+            var next = _tabs[index];
+            if (!ReferenceEquals(SelectedMediaTab, next))
             {
-                var index = ScrollingHost.SelectedIndex;
-                return index >= 0 && index < _tabs.Count ? _tabs[index] : null;
+                if (SelectedMediaTab != null)
+                {
+                    SelectedMediaTab.Section.Visibility = Visibility.Collapsed;
+                }
+
+                SelectedMediaTab = next;
+                next.Section.Visibility = Visibility.Visible;
+                Header.SelectedItem = next;
+                Header.ScrollIntoView(next);
+            }
+
+            if (ViewModel != null)
+            {
+                if (ViewModel.SelectedIndex != index)
+                {
+                    ViewModel.SelectedIndex = index;
+                }
+                EnsureSelectedMedia(ViewModel.Chat);
             }
         }
 
@@ -110,20 +135,22 @@ namespace Khoilegram.Views.Chats
 
         public void SelectMedia()
         {
-            ScrollingHost.SelectedIndex = _tab?.Index == 0 ? 1 : 0;
+            if (SelectedMediaTab?.Filter == null)
+            {
+                SelectSection(_tab?.Index == 0 ? 1 : 0);
+            }
         }
 
         public void SelectProfileTab()
         {
             if (_tab != null)
             {
-                ScrollingHost.SelectedIndex = _tab.Index;
+                SelectSection(_tab.Index);
             }
         }
 
         private readonly ObservableCollection<ChatSharedMediaTab> _tabs;
 
-        private bool _isLocked = false;
 
         private bool _isEmbedded;
         public bool IsEmbedded
@@ -131,9 +158,11 @@ namespace Khoilegram.Views.Chats
             get => _isEmbedded;
             set
             {
-                Update(value, _isLocked);
+                UpdateEmbeddedLayout(value);
             }
         }
+
+        private double _mediaTabInset;
 
         private IProfileTab _tab;
         public IProfileTab Tab
@@ -141,30 +170,20 @@ namespace Khoilegram.Views.Chats
             get => _tab;
             set
             {
-                if (_tab != null && _tab is UserControl prev)
+                var previousSelection = SelectedMediaTab;
+                if (_tab is UserControl previousTab)
                 {
-                    DetachScrollViewer(_tab.GetScrollViewer());
-                    prev.Loaded -= Tab_Loaded;
-                    prev.Unloaded -= Tab_Unloaded;
-
                     _tabs.RemoveAt(_tab.Index);
-                    ScrollingHost.Items.RemoveAt(_tab.Index);
+                    MediaSections.Children.Remove(previousTab);
                 }
 
                 _tab = value;
-
-                if (value != null && value is UserControl next)
+                if (value is UserControl next)
                 {
-                    next.Loaded += Tab_Loaded;
-                    next.Unloaded += Tab_Unloaded;
-
-                    var pivotItem = new PivotItem
-                    {
-                        Header = value.Text,
-                        Content = next
-                    };
-
-                    var tab = new ChatSharedMediaTab {Title = value.Text};
+                    value.Update(_isEmbedded, true);
+                    next.Visibility = Visibility.Collapsed;
+                    next.Margin = new Thickness(0, _mediaTabInset, 0, 0);
+                    var tab = new ChatSharedMediaTab { Title = value.Text, Section = next };
                     switch (value)
                     {
                         case Users.UserCommonChatsView uccv:
@@ -196,75 +215,75 @@ namespace Khoilegram.Views.Chats
                     }
 
                     _tabs.Insert(value.Index, tab);
-                    ScrollingHost.Items.Insert(value.Index, pivotItem);
+                    MediaSections.Children.Insert(value.Index, next);
                 }
+
+                var index = previousSelection == null ? -1 : _tabs.IndexOf(previousSelection);
+                SelectSection(index >= 0 ? index : value?.Index ?? 0);
             }
         }
 
-        private void Update(bool embedded, bool locked)
+        public void UpdateProfileTabCount(int count)
         {
-            _tab?.Update(embedded, locked);
+            if (_tab != null)
+            {
+                _tabs[_tab.Index].Subtitle = count.ToString();
+            }
+        }
 
+        private void OnTabBarLoaded(object sender, RoutedEventArgs e)
+        {
+            SettingsService.Current.Appearance.TabBarTransparencyChanged += TabBarTransparencyChanged;
+            ApplyTabBarAppearance();
+        }
+
+        private void OnTabBarUnloaded(object sender, RoutedEventArgs e)
+        {
+            SettingsService.Current.Appearance.TabBarTransparencyChanged -= TabBarTransparencyChanged;
+        }
+
+        private async void TabBarTransparencyChanged(object sender, EventArgs e)
+        {
+            if (Dispatcher.HasThreadAccess)
+            {
+                ApplyTabBarAppearance();
+            }
+            else
+            {
+                await Dispatcher.RunAsync(CoreDispatcherPriority.Normal, ApplyTabBarAppearance);
+            }
+        }
+
+        private void ApplyTabBarAppearance()
+        {
+            var floating = SettingsService.Current.Appearance.ShowTransparentTabBars;
+            Grid.SetRow(MediaSections, floating ? 0 : 1);
+            Grid.SetRowSpan(MediaSections, floating ? 2 : 1);
+            TabBarSurface.Style = (Style)Application.Current.Resources[
+                floating ? "KhoilegramFloatingTabBarStyle" : "KhoilegramDockedTabBarStyle"];
+
+            _mediaTabInset = floating ? 56 : 0;
+            MediaTabInset.Height = AnimationsTabInset.Height = floating ? 60 : 8;
+            var margin = new Thickness(0, _mediaTabInset, 0, 0);
+            HeaderFiles.Margin = HeaderLinks.Margin = HeaderMusic.Margin = HeaderVoice.Margin = margin;
+            if (_tab is UserControl current)
+            {
+                current.Margin = margin;
+            }
+        }
+
+        private void UpdateEmbeddedLayout(bool embedded)
+        {
             _isEmbedded = embedded;
-            _isLocked = locked;
-
-            var previous = (float)HeaderPage.ActualWidth;
-            var size = embedded ? 640 : (float)ActualWidth;
-
-            //Header.IsBackEnabled = !embedded;
-            //Header.IsBackButtonVisible = embedded ? Microsoft.UI.Xaml.Controls.NavigationViewBackButtonVisible.Collapsed : Microsoft.UI.Xaml.Controls.NavigationViewBackButtonVisible.Visible;
-            Header.Height = embedded ? 40 : 48;
-            HeaderPage.Height = embedded ? 40 : 48;
+            _tab?.Update(embedded, true);
+            Header.Height = 48;
+            HeaderPage.Height = 48;
             HeaderPage.BackVisibility = embedded ? Visibility.Collapsed : Visibility.Visible;
-            HeaderPanel.CornerRadius = new CornerRadius(embedded ? 8 : 0, embedded ? 8 : 0, 0, 0);
             HeaderPanel.MaxWidth = embedded ? 640 : double.PositiveInfinity;
-            HeaderPanel.Margin = new Thickness(embedded ? 12 : 0, 0, embedded ? 12 : 0, 0);
 
-            HeaderMedia.Padding = HeaderAnimations.Padding = new Thickness(0, embedded ? 12 : 8, 0, 0);
             HeaderFiles.Padding = HeaderLinks.Padding = HeaderMusic.Padding = HeaderVoice.Padding = new Thickness(0, embedded ? 12 : 16, 0, 8);
             HeaderFiles.Radius = HeaderLinks.Radius = HeaderMusic.Radius = HeaderVoice.Radius = new CornerRadius(embedded ? 0 : 8, embedded ? 0 : 8, 8, 8);
         }
-
-        public ScrollViewer GetScrollViewer()
-        {
-            var list = SelectedMediaTab?.List;
-            return list == null ? _tab?.GetScrollViewer() : list.GetScrollViewer();
-        }
-
-        public void SetScrollMode(bool enable)
-        {
-            Update(_isEmbedded, enable);
-            foreach (var scrollViewer in GetScrollViewers())
-            {
-                ApplyScrollMode(scrollViewer);
-            }
-        }
-
-        private void ApplyScrollMode(ScrollViewer scrollViewer)
-        {
-            scrollViewer.VerticalScrollMode = _isLocked ? ScrollMode.Auto : ScrollMode.Disabled;
-            scrollViewer.VerticalScrollBarVisibility = _isLocked ? ScrollBarVisibility.Auto : ScrollBarVisibility.Hidden;
-        }
-
-        private IEnumerable<ScrollViewer> GetScrollViewers()
-        {
-            foreach (var tab in _tabs)
-            {
-                var viewer = tab.List?.GetScrollViewer();
-                if (viewer != null)
-                {
-                    yield return viewer;
-                }
-            }
-
-            var profileViewer = _tab?.GetScrollViewer();
-            if (profileViewer != null)
-            {
-                yield return profileViewer;
-            }
-        }
-
-        public event EventHandler<ScrollViewerViewChangedEventArgs> ViewChanged;
 
         private void InitializeSearch(TextBox field, Func<SearchMessagesFilter> filter)
         {
@@ -280,6 +299,14 @@ namespace Khoilegram.Views.Chats
             if (e.PropertyName == nameof(ChatSharedMediaViewModel.Chat))
             {
                 EnsureSelectedMedia(ViewModel.Chat);
+            }
+            else if (e.PropertyName == nameof(ChatSharedMediaViewModel.SelectedIndex))
+            {
+                SelectSection(ViewModel.SelectedIndex);
+            }
+            else if (e.PropertyName == nameof(ChatSharedMediaViewModel.SelectionMode))
+            {
+                UpdateSelectionBar();
             }
             else if (e.PropertyName.Equals("SelectedItems"))
             {
@@ -308,24 +335,11 @@ namespace Khoilegram.Views.Chats
             await GalleryView.GetForCurrentView().ShowAsync(viewModel, () => element);
         }
 
-        private void List_SelectionModeChanged(DependencyObject sender, DependencyProperty dp)
+        private void UpdateSelectionBar()
         {
-            //ScrollingMedia.IsItemClickEnabled = ViewModel.SelectionMode == ListViewSelectionMode.None;
-            //ScrollingFiles.IsItemClickEnabled = ViewModel.SelectionMode == ListViewSelectionMode.None;
-            //ScrollingLinks.IsItemClickEnabled = ViewModel.SelectionMode == ListViewSelectionMode.None;
-            //ScrollingMusic.IsItemClickEnabled = ViewModel.SelectionMode == ListViewSelectionMode.None;
-
-            if (ViewModel.SelectionMode == ListViewSelectionMode.None)
-            {
-                ManagePanel.Visibility = Visibility.Collapsed;
-                //InfoPanel.Visibility = Visibility.Visible;
-            }
-            else
-            {
-                ManagePanel.Visibility = Visibility.Visible;
-                //InfoPanel.Visibility = Visibility.Collapsed;
-            }
-
+            var selecting = ViewModel.SelectionMode != ListViewSelectionMode.None;
+            ManagePanel.Visibility = selecting ? Visibility.Visible : Visibility.Collapsed;
+            Header.IsItemClickEnabled = !selecting;
             ViewModel.MessagesForwardCommand.RaiseCanExecuteChanged();
             ViewModel.MessagesDeleteCommand.RaiseCanExecuteChanged();
         }
@@ -356,12 +370,6 @@ namespace Khoilegram.Views.Chats
             {
                 ViewModel.SelectedItems = new List<Message>(list.SelectedItems.Cast<Message>().Where(x => !(x.Content is MessageHeaderDate)));
             }
-        }
-
-        private bool ConvertSelectionMode(ListViewSelectionMode mode)
-        {
-            List_SelectionModeChanged(null, null);
-            return mode == ListViewSelectionMode.None ? false : true;
         }
 
         #region Context menu
@@ -574,6 +582,10 @@ namespace Khoilegram.Views.Chats
                 foreach (var message in messages)
                 {
                     message.UpdateFile(file);
+                    if (file.Local?.IsDownloadingCompleted != true)
+                    {
+                        continue;
+                    }
 
                     var container = ScrollingMedia.ContainerFromItem(message) as GridViewItem;
                     var content = container?.ContentTemplateRoot as HyperlinkButton;
@@ -692,7 +704,7 @@ namespace Khoilegram.Views.Chats
         {
             if (e.ClickedItem is ChatSharedMediaTab tab)
             {
-                ScrollingHost.SelectedIndex = _tabs.IndexOf(tab);
+                SelectSection(_tabs.IndexOf(tab));
             }
         }
 
@@ -704,66 +716,6 @@ namespace Khoilegram.Views.Chats
             }
         }
 
-        private void ScrollingHost_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            var index = ScrollingHost.SelectedIndex;
-            if (_tabs != null && index >= 0 && index < _tabs.Count)
-            {
-                Header.SelectedItem = _tabs[index];
-                Header.ScrollIntoView(_tabs[index]);
-                EnsureSelectedMedia(ViewModel?.Chat);
-            }
-        }
-
-        private void Scrolling_Loaded(object sender, RoutedEventArgs e)
-        {
-            AttachScrollViewer(((ListViewBase)sender).GetScrollViewer());
-        }
-
-        private void Scrolling_Unloaded(object sender, RoutedEventArgs e)
-        {
-            DetachScrollViewer(((ListViewBase)sender).GetScrollViewer());
-        }
-
-        private void Tab_Loaded(object sender, RoutedEventArgs e)
-        {
-            var tab = (IProfileTab)sender;
-            tab.Update(_isEmbedded, _isLocked);
-            AttachScrollViewer(tab.GetScrollViewer());
-        }
-
-        private void Tab_Unloaded(object sender, RoutedEventArgs e)
-        {
-            DetachScrollViewer(((IProfileTab)sender).GetScrollViewer());
-        }
-
-        private void AttachScrollViewer(ScrollViewer scrollViewer)
-        {
-            if (!_isEmbedded || scrollViewer == null)
-            {
-                return;
-            }
-
-            ApplyScrollMode(scrollViewer);
-            scrollViewer.ViewChanged -= ScrollViewer_ViewChanged;
-            scrollViewer.ViewChanged += ScrollViewer_ViewChanged;
-        }
-
-        private void DetachScrollViewer(ScrollViewer scrollViewer)
-        {
-            if (scrollViewer != null)
-            {
-                scrollViewer.ViewChanged -= ScrollViewer_ViewChanged;
-            }
-        }
-
-        private void ScrollViewer_ViewChanged(object sender, ScrollViewerViewChangedEventArgs e)
-        {
-            if (_isLocked && ReferenceEquals(sender, GetScrollViewer()))
-            {
-                ViewChanged?.Invoke(sender, e);
-            }
-        }
     }
 
     public class ChatSharedMediaTab : INotifyPropertyChanged
@@ -773,6 +725,7 @@ namespace Khoilegram.Views.Chats
         public string Title { get; set; }
         public SearchMessagesFilter Filter { get; set; }
         public ListViewBase List { get; set; }
+        public UIElement Section { get; set; }
 
         public string Subtitle
         {

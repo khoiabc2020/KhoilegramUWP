@@ -45,6 +45,12 @@ namespace Khoilegram.ViewModels.Chats
 
             Aggregator.Subscribe(this);
 
+            if (Chat?.Id != chatId)
+            {
+                SelectionMode = ListViewSelectionMode.None;
+                SelectedItems = new List<Message>();
+            }
+
             if (state.TryGet("selectedIndex", out int selectedIndex))
             {
                 SelectedIndex = selectedIndex;

@@ -6,9 +6,23 @@
     xmlns:controls="using:Khoilegram.Controls"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    mc:Ignorable="d"
-    Loaded="OnLoaded"
-    Unloaded="OnUnloaded">
+    mc:Ignorable="d">
+
+    <Page.Resources>
+        <Style x:Key="ProfileActionTileStyle" TargetType="Button" BasedOn="{StaticResource KhoilegramPillButtonStyle}">
+            <Setter Property="MinHeight" Value="56"/>
+            <Setter Property="Margin" Value="3,0"/>
+            <Setter Property="Padding" Value="3,6"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        </Style>
+        <Style x:Key="ProfileActionLabelStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="TextAlignment" Value="Center"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="Margin" Value="0,4,0,0"/>
+        </Style>
+    </Page.Resources>
 
     <Page.Transitions>
         <TransitionCollection>
@@ -86,17 +100,18 @@
     </local:HostedPage.Header>
     
     <Grid Background="{ThemeResource PageBackgroundDarkBrush}">
-        <Grid x:Name="ContentPanel" SizeChanged="OnSizeChanged">
+        <Grid>
             <ScrollViewer
                 x:Name="ScrollingHost"
                 VerticalScrollBarVisibility="Auto"
                 VerticalScrollMode="Auto"
-                Grid.Row="1">
+                HorizontalScrollMode="Disabled"
+                IsVerticalRailEnabled="True">
                 <StackPanel x:Name="Test">
-                    <Border Background="{ThemeResource KhoilegramSurfaceBrush}" BorderBrush="{ThemeResource KhoilegramOutlineBrush}"
-                            BorderThickness="1" CornerRadius="22" Margin="12,10,12,0" Padding="14,16,14,12" MaxWidth="640">
+                    <Border Background="{ThemeResource KhoilegramSurfaceBrush}"
+                            CornerRadius="18" Margin="12,10,12,0" Padding="10,14,10,12" MaxWidth="640">
                         <StackPanel>
-                            <Border Height="88" Width="88" CornerRadius="44" Padding="3" Margin="0,0,0,8"
+                            <Border Height="76" Width="76" CornerRadius="38" Padding="2" Margin="0,0,0,8"
                                     Background="{ThemeResource KhoilegramSelectionBrush}" HorizontalAlignment="Center">
                                 <controls:ProfilePicture x:Name="Photo" Click="Photo_Click"
                                                          AutomationProperties.Name="{CustomResource AccDescrProfilePicture}"/>
@@ -109,8 +124,9 @@
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock x:Name="Title" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True"
-                                               FontSize="25" FontWeight="SemiBold" FontFamily="{ThemeResource EmojiThemeFontFamily}"/>
+                                    <TextBlock x:Name="Title" TextAlignment="Center" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
+                                               IsTextSelectionEnabled="True" FontSize="22" FontWeight="SemiBold"
+                                               Foreground="{ThemeResource PageHeaderForegroundBrush}" FontFamily="{ThemeResource EmojiThemeFontFamily}"/>
                                     <Grid x:Name="Verified" Visibility="Collapsed" Margin="6,0,0,0" Grid.Column="1">
                                         <Path Width="16" Height="16" Stretch="Uniform" Data="F1M33,0L23,3 12.999,0 9,9 0,13 2.999,23 0,33 9,37 12.999,46 23,43 33,46 37,37 46,33 43,23 46,13 37,9z M31.485,14.514L35.727,18.757 23.707,30.778 19.464,35.021 15.221,30.778 10.271,25.828 14.514,21.586 19.464,26.535z" Fill="{ThemeResource ChatVerifiedBadgeBrush}" StrokeThickness="0" />
                                     </Grid>
@@ -123,71 +139,88 @@
                             <TextBlock x:Name="Subtitle" TextAlignment="Center" MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
                                        Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource PageHeaderDisabledBrush}"/>
 
-                            <controls:WrapPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,12,0,0">
-                                <Button MinHeight="42" Padding="12,0" Margin="2" Style="{StaticResource KhoilegramPillButtonStyle}"
-                                        Background="{ThemeResource KhoilegramActionBrush}" Foreground="{ThemeResource KhoilegramActionTextBrush}"
-                                        Command="{x:Bind ViewModel.SendMessageCommand}" AutomationProperties.Name="{CustomResource AccDescrOpenChat}"
-                                        ToolTipService.ToolTip="{CustomResource AccDescrOpenChat}">
-                                    <StackPanel Orientation="Horizontal">
-                                        <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/ProfileMessage.png" Width="17" Height="17" Margin="0,0,6,0"/>
-                                        <TextBlock Text="{CustomResource Message}" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
-                                <Button x:Name="Call" Width="44" Padding="0" Margin="2" Visibility="Collapsed"
-                                        Style="{StaticResource KhoilegramPillButtonStyle}" Command="{x:Bind ViewModel.CallCommand}"
-                                        AutomationProperties.Name="{CustomResource Call}" ToolTipService.ToolTip="{CustomResource Call}">
-                                    <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/ProfileCall.png" Width="18" Height="18"/>
-                                </Button>
-                                <Button x:Name="ProfileVideoCall" Width="44" Padding="0" Margin="2" Visibility="Collapsed"
-                                        Style="{StaticResource KhoilegramPillButtonStyle}" Command="{x:Bind ViewModel.VideoCallCommand}"
-                                        AutomationProperties.Name="{CustomResource VideoCall}" ToolTipService.ToolTip="{CustomResource VideoCall}">
-                                    <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/ProfileVideo.png" Width="18" Height="18"/>
-                                </Button>
-                                <Button x:Name="GroupInvite" Width="44" Padding="0" Margin="6,0,0,0" Visibility="Collapsed"
-                                        Style="{StaticResource KhoilegramPillButtonStyle}" Command="{x:Bind ViewModel.InviteCommand}"
-                                        AutomationProperties.Name="{CustomResource AddMember}" ToolTipService.ToolTip="{CustomResource AddMember}">
-                                    <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/ProfileInvite.png" Width="18" Height="18"/>
-                                </Button>
-                                <Button x:Name="GroupMembersShortcut" Width="44" Margin="6,0,0,0" Padding="0"
-                                        Visibility="Collapsed" Click="GroupMembers_Click" Style="{StaticResource KhoilegramPillButtonStyle}"
-                                        AutomationProperties.Name="{CustomResource ChannelMembers}"
-                                        ToolTipService.ToolTip="{CustomResource ChannelMembers}">
-                                    <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/Contacts.png" Width="19" Height="19"/>
-                                </Button>
-                                <Button x:Name="GroupTopicsShortcut" Width="44" Margin="6,0,0,0" Padding="0"
-                                        Visibility="Collapsed" Click="GroupTopics_Click" Style="{StaticResource KhoilegramPillButtonStyle}"
-                                        AutomationProperties.Name="{CustomResource ForumTopics}"
-                                        ToolTipService.ToolTip="{CustomResource ForumTopics}">
-                                    <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/SettingsFolders.png" Width="19" Height="19"/>
-                                </Button>
-                                <Button MinHeight="42" Padding="10,0" Margin="2" Style="{StaticResource KhoilegramPillButtonStyle}"
-                                        Click="SharedMedia_Click" AutomationProperties.Name="{CustomResource SharedMedia}"
-                                        ToolTipService.ToolTip="{CustomResource SharedMedia}">
-                                    <StackPanel Orientation="Horizontal">
-                                        <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/ProfileMedia.png" Width="17" Height="17" Margin="0,0,6,0"/>
-                                        <TextBlock Text="{CustomResource SharedMediaTab2}" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
-                            </controls:WrapPanel>
-                            <controls:WrapPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,0">
-                                <Button x:Name="StoriesShortcut" Content="{CustomResource Additional.ProfileStories}" Click="Stories_Click"
-                                        Visibility="Collapsed" MinHeight="44" Margin="2" Padding="10,0" Style="{StaticResource KhoilegramPillButtonStyle}"/>
-                                <Button x:Name="GiftsShortcut" Click="Gifts_Click"
-                                        AutomationProperties.Name="{CustomResource Additional.ProfileGifts}"
-                                        Visibility="Collapsed" MinHeight="44" Margin="2" Padding="10,0" Style="{StaticResource KhoilegramPillButtonStyle}">
-                                    <StackPanel Orientation="Horizontal">
-                                        <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/ActionGift.png" Width="16" Height="16" Margin="0,0,6,0"/>
-                                        <TextBlock Text="{CustomResource Additional.ProfileGifts}" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
-                                <Button x:Name="BoostsShortcut" Content="{CustomResource Additional.ProfileBoosts}" Click="Boosts_Click"
-                                        Visibility="Collapsed" MinHeight="44" Margin="2" Padding="10,0" Style="{StaticResource KhoilegramPillButtonStyle}"/>
-                                <Button x:Name="BusinessShortcut" Content="{CustomResource Additional.ProfileBusiness}" Click="Business_Click"
-                                        Visibility="Collapsed" MinHeight="44" Margin="2" Padding="10,0" Style="{StaticResource KhoilegramPillButtonStyle}"/>
-                            </controls:WrapPanel>
+                            <Grid x:Name="ProfileActionHost" Margin="0,12,0,0">
+                                <StackPanel x:Name="ProfileActions" Orientation="Horizontal" HorizontalAlignment="Center">
+                                    <Button
+                                            Command="{x:Bind ViewModel.SendMessageCommand}" Style="{StaticResource ProfileActionTileStyle}"
+                                            Background="{ThemeResource KhoilegramActionBrush}" Foreground="{ThemeResource KhoilegramActionTextBrush}"
+                                            AutomationProperties.Name="{CustomResource Message}"
+                                            ToolTipService.ToolTip="{CustomResource Message}">
+                                        <StackPanel HorizontalAlignment="Stretch">
+                                            <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/ProfileMessage.png" Width="18" Height="18"/>
+                                            <TextBlock Text="{CustomResource Message}" Style="{StaticResource ProfileActionLabelStyle}"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="Call" Visibility="Collapsed"
+                                            Command="{x:Bind ViewModel.CallCommand}" Style="{StaticResource ProfileActionTileStyle}"
+                                            AutomationProperties.Name="{CustomResource Call}"
+                                            ToolTipService.ToolTip="{CustomResource Call}">
+                                        <StackPanel HorizontalAlignment="Stretch">
+                                            <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/ProfileCall.png" Width="18" Height="18"/>
+                                            <TextBlock Text="{CustomResource Call}" Style="{StaticResource ProfileActionLabelStyle}"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="ProfileVideoCall" Visibility="Collapsed"
+                                            Command="{x:Bind ViewModel.VideoCallCommand}" Style="{StaticResource ProfileActionTileStyle}"
+                                            AutomationProperties.Name="{CustomResource VideoCall}"
+                                            ToolTipService.ToolTip="{CustomResource VideoCall}">
+                                        <StackPanel HorizontalAlignment="Stretch">
+                                            <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/ProfileVideo.png" Width="18" Height="18"/>
+                                            <TextBlock Text="{CustomResource VideoCall}" Style="{StaticResource ProfileActionLabelStyle}"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="GroupMembersShortcut" Visibility="Collapsed"
+                                            Click="GroupMembers_Click" Style="{StaticResource ProfileActionTileStyle}"
+                                            AutomationProperties.Name="{CustomResource ChannelMembers}"
+                                            ToolTipService.ToolTip="{CustomResource ChannelMembers}">
+                                        <StackPanel HorizontalAlignment="Stretch">
+                                            <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/Contacts.png" Width="18" Height="18"/>
+                                            <TextBlock Text="{CustomResource ChannelMembers}" Style="{StaticResource ProfileActionLabelStyle}"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button
+                                            Click="SharedMedia_Click" Style="{StaticResource ProfileActionTileStyle}"
+                                            AutomationProperties.Name="{CustomResource SharedMediaTab2}"
+                                            ToolTipService.ToolTip="{CustomResource SharedMediaTab2}">
+                                        <StackPanel HorizontalAlignment="Stretch">
+                                            <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/ProfileMedia.png" Width="18" Height="18"/>
+                                            <TextBlock Text="{CustomResource SharedMediaTab2}" Style="{StaticResource ProfileActionLabelStyle}"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="BoostsShortcut" Visibility="Collapsed"
+                                            Click="Boosts_Click" Style="{StaticResource ProfileActionTileStyle}"
+                                            AutomationProperties.Name="{CustomResource Additional.ProfileBoosts}"
+                                            ToolTipService.ToolTip="{CustomResource Additional.ProfileBoosts}">
+                                        <StackPanel HorizontalAlignment="Stretch">
+                                            <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/PremiumBadge.png" Width="18" Height="18"/>
+                                            <TextBlock Text="{CustomResource Additional.ProfileBoosts}" Style="{StaticResource ProfileActionLabelStyle}"/>
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
                         </StackPanel>
                     </Border>
-                    <controls:HeaderedControl Margin="12,10,12,0" MaxWidth="640" Radius="16">
+                    <Border x:Name="ProfileExtraActionsCard" Background="{ThemeResource KhoilegramSurfaceBrush}"
+                            CornerRadius="16" MaxWidth="640" Margin="12,8,12,0" Visibility="Collapsed">
+                        <StackPanel x:Name="ProfileExtraActions">
+                            <controls:BadgeButton x:Name="GroupInvite" Visibility="Collapsed"
+                                                  Content="{CustomResource AddMember}" IconUri="ms-appx:///Assets/TelegramIos/ProfileInvite.png"
+                                                  Command="{x:Bind ViewModel.InviteCommand}" MinHeight="44" Style="{StaticResource GlyphBadgeButtonStyle}"/>
+                            <controls:BadgeButton x:Name="GroupTopicsShortcut" Visibility="Collapsed"
+                                                  Content="{CustomResource ForumTopics}" IconUri="ms-appx:///Assets/TelegramIos/SettingsFolders.png"
+                                                  Click="GroupTopics_Click" MinHeight="44" Style="{StaticResource GlyphBadgeButtonStyle}"/>
+                            <controls:BadgeButton x:Name="StoriesShortcut" Visibility="Collapsed"
+                                                  Content="{CustomResource Additional.ProfileStories}" Glyph="&#xE91B;"
+                                                  Click="Stories_Click" MinHeight="44" Style="{StaticResource GlyphBadgeButtonStyle}"/>
+                            <controls:BadgeButton x:Name="GiftsShortcut" Visibility="Collapsed"
+                                                  Content="{CustomResource Additional.ProfileGifts}" IconUri="ms-appx:///Assets/TelegramIos/ActionGift.png"
+                                                  Click="Gifts_Click" MinHeight="44" Style="{StaticResource GlyphBadgeButtonStyle}"/>
+                            <controls:BadgeButton x:Name="BusinessShortcut" Visibility="Collapsed"
+                                                  Content="{CustomResource Additional.ProfileBusiness}" Glyph="&#xE821;"
+                                                  Click="Business_Click" MinHeight="44" Style="{StaticResource GlyphBadgeButtonStyle}"/>
+                        </StackPanel>
+                    </Border>
+                    <controls:HeaderedControl Margin="12,8,12,0" MaxWidth="640" Radius="16">
                         <Grid x:Name="DescriptionPanel" Visibility="Collapsed">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="48"/>
@@ -207,7 +240,7 @@
                                     </MenuFlyoutItem>
                                 </MenuFlyout>
                             </Grid.ContextFlyout>
-                            <Border Height="44" VerticalAlignment="Top">
+                            <Border Height="44" VerticalAlignment="Top" Grid.RowSpan="2">
                                 <TextBlock
                                     FontSize="16"
                                     HorizontalAlignment="Center"
@@ -217,19 +250,20 @@
                                     FontFamily="{StaticResource SymbolThemeFontFamily}"/>
                             </Border>
 
+                            <TextBlock x:Name="DescriptionTitle" Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource PageHeaderDisabledBrush}" Margin="0,11,12,3" Grid.Column="1"/>
+
                             <RichTextBlock x:Name="DescriptionLabel"
                                             ContextRequested="About_ContextRequested"
                                             ContextMenuOpening="About_ContextMenuOpening"
-                                            Padding="0,11,12,12"
+                                            Padding="0,0,12,12"
                                             Style="{StaticResource BodyRichTextBlockStyle}"
                                             FontFamily="{ThemeResource EmojiThemeFontFamily}"
-                                            Grid.Column="1">
+                                            Grid.Row="1" Grid.Column="1">
                                 <Paragraph>
                                     <Span x:Name="DescriptionSpan"/>
                                 </Paragraph>
                             </RichTextBlock>
-
-                            <TextBlock x:Name="DescriptionTitle" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemControlDisabledChromeDisabledLowBrush}" Margin="0,-14,12,12" Grid.Column="1" Grid.Row="1"/>
 
                             <Rectangle Fill="{ThemeResource TelegramSeparatorMediumBrush}" Height="1" Margin="12,0,0,0" Grid.Row="2" Grid.ColumnSpan="2"/>
                         </Grid>
@@ -381,9 +415,10 @@
                         <TextBlock Text="{CustomResource ChannelMembers}" Margin="12,0,12,8" Style="{StaticResource SettingsGroupTextBlockStyle}"/>
                     </Border>
 
-                    <ContentControl x:Name="SharedMediaHost" Margin="0,16,0,0" HorizontalContentAlignment="Stretch"/>
                 </StackPanel>
             </ScrollViewer>
+            <ContentControl x:Name="SharedMediaHost" Visibility="Collapsed"
+                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
         </Grid>
     </Grid>
 </local:HostedPage>

@@ -82,12 +82,9 @@ namespace Khoilegram.Views
 
         private bool _selectionFromItemClick;
 
-        internal const double EdgeBackStartWidth = 22;
-        private const double EdgeBackLockDistance = 14;
-        private const double EdgeBackNavigateDistance = 72;
-        private Pointer _edgeBackPointer;
-        private Point _edgeBackOrigin;
-        private bool _edgeBackCaptured;
+        private Pointer _chatTouchPointer;
+        private Point _chatTouchOrigin;
+        private bool _suppressTouchAction;
 
         private DispatcherTimer _slowModeTimer;
 
@@ -123,12 +120,11 @@ namespace Khoilegram.Views
         public ChatView(Func<IDialogDelegate, DialogViewModel> getViewModel)
         {
             InitializeComponent();
-            AddHandler(PointerPressedEvent, new PointerEventHandler(EdgeBack_PointerPressed), true);
-            AddHandler(PointerMovedEvent, new PointerEventHandler(EdgeBack_PointerMoved), true);
-            AddHandler(PointerReleasedEvent, new PointerEventHandler(EdgeBack_PointerReleased), true);
-            AddHandler(PointerCanceledEvent, new PointerEventHandler(EdgeBack_PointerCanceled), true);
-            AddHandler(PointerCaptureLostEvent, new PointerEventHandler(EdgeBack_PointerCaptureLost), true);
-            AddHandler(PointerExitedEvent, new PointerEventHandler(EdgeBack_PointerExited), true);
+            AddHandler(PointerPressedEvent, new PointerEventHandler(ChatTouch_PointerPressed), true);
+            AddHandler(PointerMovedEvent, new PointerEventHandler(ChatTouch_PointerMoved), true);
+            AddHandler(PointerReleasedEvent, new PointerEventHandler(ChatTouch_PointerReleased), true);
+            AddHandler(PointerCanceledEvent, new PointerEventHandler(ChatTouch_PointerCanceled), true);
+            AddHandler(PointerCaptureLostEvent, new PointerEventHandler(ChatTouch_PointerCaptureLost), true);
             DataContextChanged += (s, args) =>
             {
                 _viewModel = ViewModel;
@@ -928,6 +924,7 @@ namespace Khoilegram.Views
 
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
+            SettingsService.Current.Appearance.EffectsModeChanged += EffectsModeChanged;
             //Bindings.StopTracking();
             //Bindings.Update();
 
@@ -948,9 +945,25 @@ namespace Khoilegram.Views
             TextField.Focus(FocusState.Programmatic);
         }
 
+        private void EffectsModeChanged(object sender, EventArgs e)
+        {
+            this.BeginOnUIThread(() =>
+            {
+                if (SettingsService.Current.Appearance.ReduceEffects)
+                {
+                    UnloadVisibleMessages();
+                }
+                else
+                {
+                    ViewVisibleMessages(false);
+                }
+            });
+        }
+
         private void OnUnloaded(object sender, RoutedEventArgs e)
         {
-            ResetEdgeBack();
+            SettingsService.Current.Appearance.EffectsModeChanged -= EffectsModeChanged;
+            ResetChatTouch();
             CancelPendingMessageTap();
             _messageContextSequence++;
             _messageContextFlyout?.Hide();
@@ -1209,118 +1222,62 @@ namespace Khoilegram.Views
             }
         }
 
-        private void EdgeBack_PointerPressed(object sender, PointerRoutedEventArgs e)
+        private void ChatTouch_PointerPressed(object sender, PointerRoutedEventArgs e)
         {
-            if (e.Pointer.PointerDeviceType != PointerDeviceType.Touch)
+            var point = e.GetCurrentPoint(this);
+            if (e.Pointer.PointerDeviceType != PointerDeviceType.Touch || point.Properties.IsPrimary)
             {
-                return;
+                ResetChatTouch();
+                _suppressTouchAction = false;
             }
 
-            if (_edgeBackPointer != null)
+            if (e.Pointer.PointerDeviceType == PointerDeviceType.Touch && point.Properties.IsPrimary &&
+                ViewModel?.Chat != null && AttachmentOverlay.Visibility != Visibility.Visible)
             {
-                ResetEdgeBack();
-                return;
-            }
-
-            var point = e.GetCurrentPoint(null).Position;
-            if (point.X < 0 || point.X > EdgeBackStartWidth || ViewModel?.Chat == null)
-            {
-                return;
-            }
-
-            _edgeBackPointer = e.Pointer;
-            _edgeBackOrigin = point;
-        }
-
-        private void EdgeBack_PointerMoved(object sender, PointerRoutedEventArgs e)
-        {
-            if (_edgeBackPointer?.PointerId != e.Pointer.PointerId)
-            {
-                return;
-            }
-
-            var position = e.GetCurrentPoint(null).Position;
-            var horizontal = position.X - _edgeBackOrigin.X;
-            var vertical = Math.Abs(position.Y - _edgeBackOrigin.Y);
-            if (!_edgeBackCaptured)
-            {
-                if (horizontal <= -EdgeBackLockDistance ||
-                    (vertical >= EdgeBackLockDistance && vertical * 1.5 > horizontal))
-                {
-                    ResetEdgeBack();
-                    return;
-                }
-
-                if (horizontal >= EdgeBackLockDistance && horizontal >= vertical * 1.5)
-                {
-                    _edgeBackCaptured = CapturePointer(e.Pointer);
-                }
-            }
-
-            if (_edgeBackCaptured)
-            {
-                e.Handled = true;
+                _chatTouchPointer = e.Pointer;
+                _chatTouchOrigin = point.Position;
             }
         }
 
-        private void EdgeBack_PointerReleased(object sender, PointerRoutedEventArgs e)
+        private void ChatTouch_PointerMoved(object sender, PointerRoutedEventArgs e)
         {
-            if (_edgeBackPointer?.PointerId != e.Pointer.PointerId)
+            if (_chatTouchPointer?.PointerId == e.Pointer.PointerId)
             {
-                return;
-            }
-
-            var position = e.GetCurrentPoint(null).Position;
-            var horizontal = position.X - _edgeBackOrigin.X;
-            var vertical = Math.Abs(position.Y - _edgeBackOrigin.Y);
-            var navigate = horizontal >= EdgeBackNavigateDistance && horizontal >= vertical * 1.5;
-            if (_edgeBackCaptured || navigate)
-            {
-                e.Handled = true;
-            }
-            ResetEdgeBack();
-            if (navigate)
-            {
-                BootStrapper.Current.RaiseBackRequested();
+                var position = e.GetCurrentPoint(this).Position;
+                _suppressTouchAction |= TouchMotion.OutsideTapRadius(position.X - _chatTouchOrigin.X, position.Y - _chatTouchOrigin.Y);
             }
         }
 
-        private void EdgeBack_PointerCanceled(object sender, PointerRoutedEventArgs e)
+        private void ChatTouch_PointerReleased(object sender, PointerRoutedEventArgs e)
         {
-            if (_edgeBackPointer?.PointerId == e.Pointer.PointerId)
+            ChatTouch_PointerMoved(sender, e);
+            if (_chatTouchPointer?.PointerId == e.Pointer.PointerId)
             {
-                ResetEdgeBack();
+                ResetChatTouch();
             }
         }
 
-        private void EdgeBack_PointerCaptureLost(object sender, PointerRoutedEventArgs e)
+        private void ChatTouch_PointerCanceled(object sender, PointerRoutedEventArgs e)
+        {
+            if (_chatTouchPointer?.PointerId == e.Pointer.PointerId)
+            {
+                _suppressTouchAction = true;
+                _messageContextSequence++;
+                ResetChatTouch();
+            }
+        }
+
+        private void ChatTouch_PointerCaptureLost(object sender, PointerRoutedEventArgs e)
         {
             if (ReferenceEquals(e.OriginalSource, this))
             {
-                EdgeBack_PointerCanceled(sender, e);
+                ChatTouch_PointerCanceled(sender, e);
             }
         }
 
-        private void EdgeBack_PointerExited(object sender, PointerRoutedEventArgs e)
+        private void ResetChatTouch()
         {
-            if (!_edgeBackCaptured && ReferenceEquals(e.OriginalSource, this))
-            {
-                EdgeBack_PointerCanceled(sender, e);
-            }
-        }
-
-        private void ResetEdgeBack()
-        {
-            var pointer = _edgeBackPointer;
-            _edgeBackPointer = null;
-            if (_edgeBackCaptured)
-            {
-                _edgeBackCaptured = false;
-                if (pointer != null)
-                {
-                    ReleasePointerCapture(pointer);
-                }
-            }
+            _chatTouchPointer = null;
         }
 
         public void OnBackRequested(HandledRoutedEventArgs args)
@@ -1710,6 +1667,7 @@ namespace Khoilegram.Views
         private IList<Entities.StorageMedia> _attachmentSelection = Array.Empty<Entities.StorageMedia>();
         private FormattedText _attachmentSourceDraft;
         private bool _attachmentSending;
+        private long _attachmentCaptionLimit;
 
         private async void Attach_Click(object sender, RoutedEventArgs e)
         {
@@ -1732,10 +1690,9 @@ namespace Khoilegram.Views
 
             AttachPickerFlyout_ItemSelectionChanged(null, new MediaSelectedItemsEventArgs(Array.Empty<Entities.StorageMedia>()));
             _attachmentSourceDraft = ViewModel.GetFormattedText();
-            var serverLimit = ViewModel.CacheService.Options.MessageCaptionLengthMax;
-            AttachmentCaption.MaxLength = serverLimit > 0 ? (int)Math.Min(serverLimit, int.MaxValue) : 1024;
-            var draft = _attachmentSourceDraft?.Text ?? string.Empty;
-            AttachmentCaption.Text = draft.Substring(0, Math.Min(draft.Length, AttachmentCaption.MaxLength));
+            _attachmentCaptionLimit = ViewModel.CacheService.Options.MessageCaptionLengthMax;
+            AttachmentCaption.Text = _attachmentSourceDraft?.Text ?? string.Empty;
+            UpdateAttachmentCaptionState();
             AttachCamera.Visibility = AttachMedia.Visibility;
             var showGallery = SettingsService.Current.ShowRecentFiles && AttachMedia.Visibility == Visibility.Visible;
             AttachRecent.Visibility = showGallery ? Visibility.Visible : Visibility.Collapsed;
@@ -1777,10 +1734,11 @@ namespace Khoilegram.Views
 
         private void CloseAttachment()
         {
-            if (AttachmentCaption.FocusState != FocusState.Unfocused)
+            var keyboard = InputPane.GetForCurrentView();
+            if (AttachmentCaption.FocusState != FocusState.Unfocused || keyboard.OccludedRect.Height > 0)
             {
                 ButtonAttach.Focus(FocusState.Programmatic);
-                InputPane.GetForCurrentView().TryHide();
+                keyboard.TryHide();
             }
             AttachmentOverlay.Visibility = Visibility.Collapsed;
         }
@@ -1789,9 +1747,52 @@ namespace Khoilegram.Views
         {
             AttachmentSheet.Margin = new Thickness(6, 0, 6, 4 + keyboardHeight);
             var height = LayoutRoot.ActualHeight;
-            AttachRecent.Height = keyboardHeight > 0
-                ? Math.Min(284, Math.Max(48, height - keyboardHeight - 140))
-                : Math.Min(284, Math.Max(80, height * 0.53));
+            var available = keyboardHeight > 0
+                ? Math.Min(ApplicationView.GetForCurrentView().VisibleBounds.Height, height - keyboardHeight)
+                : height;
+            var editingSelection = _attachmentSelection.Count > 0;
+            var counterRoom = AttachmentCaptionLimit.Visibility == Visibility.Visible ? 18 : 0;
+            if (keyboardHeight > 0 && editingSelection)
+            {
+                var editorRoom = Math.Max(40, Math.Min(156, available - 116 - counterRoom));
+                AttachmentCaption.MaxHeight = editorRoom;
+                AttachRecent.Height = Math.Min(96, Math.Max(0, available - 116 - counterRoom - editorRoom));
+                return;
+            }
+
+            AttachmentCaption.MaxHeight = Math.Max(40, Math.Min(156, available - 208 - counterRoom));
+            var footerRoom = editingSelection ? 116 + counterRoom + AttachmentCaption.MaxHeight : 115;
+            AttachRecent.Height = Math.Min(284, Math.Min(Math.Max(0, available - footerRoom), available * 0.53));
+        }
+
+        private void AttachmentCaption_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (AttachmentSendAsFile != null)
+            {
+                UpdateAttachmentCaptionState();
+            }
+        }
+
+        private void UpdateAttachmentCaptionState()
+        {
+            var remaining = CaptionTextBox.GetRemainingCharacters(AttachmentCaption.Text, _attachmentCaptionLimit);
+            var visibility = remaining <= 100 ? Visibility.Visible : Visibility.Collapsed;
+            if (visibility == Visibility.Visible)
+            {
+                AttachmentCaptionLimit.Text = remaining.ToString();
+            }
+            if (AttachmentCaptionLimit.Visibility != visibility)
+            {
+                AttachmentCaptionLimit.Visibility = visibility;
+                if (AttachmentOverlay.Visibility == Visibility.Visible)
+                {
+                    ResizeAttachmentSheet(InputPane.GetForCurrentView().OccludedRect.Height);
+                }
+            }
+
+            var count = _attachmentSelection.Count;
+            AttachmentSend.IsEnabled = !_attachmentSending && count > 0 && count <= 10 && remaining >= 0;
+            AttachmentSendAsFile.IsEnabled = !_attachmentSending && count > 0 && remaining >= 0;
         }
 
         private FormattedText ReadAttachmentCaption()
@@ -1804,7 +1805,7 @@ namespace Khoilegram.Views
 
         private async void AttachmentSend_Click(object sender, RoutedEventArgs e)
         {
-            if (_attachmentSending || _attachmentSelection.Count == 0 || _attachmentSelection.Count > 10)
+            if (!AttachmentSend.IsEnabled)
             {
                 return;
             }
@@ -1849,8 +1850,7 @@ namespace Khoilegram.Views
             finally
             {
                 _attachmentSending = false;
-                AttachmentSend.IsEnabled = _attachmentSelection.Count <= 10;
-                AttachmentSendAsFile.IsEnabled = true;
+                UpdateAttachmentCaptionState();
                 AttachmentCaption.IsReadOnly = false;
                 AttachRecent.IsHitTestVisible = true;
             }
@@ -1864,13 +1864,14 @@ namespace Khoilegram.Views
 
         private async void AttachmentSendAsFile_Click(object sender, RoutedEventArgs e)
         {
-            if (_attachmentSending || _attachmentSelection.Count == 0)
+            if (!AttachmentSendAsFile.IsEnabled)
             {
                 return;
             }
             var caption = ReadAttachmentCaption();
             var items = _attachmentSelection;
             _attachmentSending = true;
+            UpdateAttachmentCaptionState();
             AttachmentOverlay.Visibility = Visibility.Collapsed;
             try
             {
@@ -1891,6 +1892,7 @@ namespace Khoilegram.Views
             finally
             {
                 _attachmentSending = false;
+                UpdateAttachmentCaptionState();
             }
         }
 
@@ -1907,7 +1909,11 @@ namespace Khoilegram.Views
             AttachmentActions.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
             AttachmentCaptionPanel.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
             AttachmentSelectionCount.Text = count > 0 ? Locale.Declension("MediaSelected", count) : string.Empty;
-            AttachmentSend.IsEnabled = !_attachmentSending && count <= 10;
+            UpdateAttachmentCaptionState();
+            if (AttachmentOverlay.Visibility == Visibility.Visible)
+            {
+                ResizeAttachmentSheet(InputPane.GetForCurrentView().OccludedRect.Height);
+            }
             AttachmentSendError.Text = count > 10 ? LocaleService.Current.GetString("Additional.MediaAlbumLimit") : string.Empty;
             AttachmentSendError.Visibility = count > 10 ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -2452,6 +2458,10 @@ namespace Khoilegram.Views
 
         private void Message_Tapped(object sender, TappedRoutedEventArgs e)
         {
+            if (!ApiInfo.IsFullExperience && e.PointerDeviceType == PointerDeviceType.Touch)
+            {
+                return;
+            }
             if (ViewModel.SelectionMode != ListViewSelectionMode.None || sender is UIElement == false)
             {
                 return;
@@ -2502,7 +2512,9 @@ namespace Khoilegram.Views
         private void Message_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
         {
             // Mouse double-clicks are handled by ChatListView's gesture recognizer.
-            if (e.PointerDeviceType == PointerDeviceType.Mouse || ViewModel.SelectionMode != ListViewSelectionMode.None || ViewModel.Settings.DoubleTapAction == DoubleTapAction.None)
+            if (e.PointerDeviceType == PointerDeviceType.Mouse ||
+                (e.PointerDeviceType == PointerDeviceType.Touch && _suppressTouchAction) ||
+                ViewModel.SelectionMode != ListViewSelectionMode.None || ViewModel.Settings.DoubleTapAction == DoubleTapAction.None)
             {
                 return;
             }
@@ -2539,6 +2551,19 @@ namespace Khoilegram.Views
         {
             var viewModel = ViewModel;
             var anchor = sender as FrameworkElement;
+            if (anchor != null && args != null && args.TryGetPosition(anchor, out _))
+            {
+                if (_suppressTouchAction)
+                {
+                    args.Handled = true;
+                    return;
+                }
+                if (_chatTouchPointer != null)
+                {
+                    ResetChatTouch();
+                }
+            }
+
             var sourceMessage = GetTappedMessage(anchor);
             if (anchor == null || sourceMessage == null || sourceMessage.Id == 0 ||
                 viewModel?.Chat?.Id != sourceMessage.ChatId || viewModel.SelectionMode != ListViewSelectionMode.None)
@@ -3039,34 +3064,7 @@ namespace Khoilegram.Views
 
         private bool MessageReply_Loaded(MessageViewModel message)
         {
-            if (message.SchedulingState != null || (ViewModel.Type != DialogType.History && ViewModel.Type != DialogType.Thread))
-            {
-                return false;
-            }
-
-            var chat = message.GetChat();
-            if (chat != null && chat.Type is ChatTypeSupergroup supergroupType)
-            {
-                var supergroup = ViewModel.ProtoService.GetSupergroup(supergroupType.SupergroupId);
-                if (supergroup == null)
-                {
-                    return false;
-                }
-                if (supergroup.IsChannel)
-                {
-                    return supergroup.Status is ChatMemberStatusCreator || supergroup.Status is ChatMemberStatusAdministrator;
-                }
-                else if (supergroup.Status is ChatMemberStatusRestricted restricted)
-                {
-                    return restricted.Permissions.GetCanSendMessages();
-                }
-            }
-            else if (chat != null && chat.Id == ViewModel.CacheService.Options.RepliesBotChatId)
-            {
-                return false;
-            }
-
-            return true;
+            return ViewModel.CanReplyToMessage(message);
         }
 
         private bool MessagePin_Loaded(MessageViewModel message)

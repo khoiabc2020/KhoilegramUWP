@@ -287,6 +287,7 @@
                         <Button Click="Diagnostics_Click" Opacity="0" Style="{StaticResource EmptyButtonStyle}"/>
                     </Grid>
                 </StackPanel>
+                <Border x:Name="NavigationSpacer" Height="0" IsHitTestVisible="False"/>
             </StackPanel>
         </ScrollViewer>
     </Grid>

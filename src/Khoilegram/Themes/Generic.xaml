@@ -2509,6 +2509,7 @@
                         <local:BackButton
                             Width="40"
                             Margin="0,0,-12,0"
+                            VerticalAlignment="Center"
                             Visibility="{TemplateBinding BackVisibility}"/>
                         <ProgressBar
                             IsIndeterminate="{TemplateBinding IsLoading}"

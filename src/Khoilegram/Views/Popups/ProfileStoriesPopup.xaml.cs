@@ -28,6 +28,7 @@ namespace Khoilegram.Views.Popups
         internal ProfileStoriesPopup(IProtoService service, Chat chat)
         {
             InitializeComponent();
+            Video.AutoPlay = !SettingsService.Current.Appearance.ReduceEffects;
             _service = service;
             _chatId = chat.Id;
             Title = chat.Title;

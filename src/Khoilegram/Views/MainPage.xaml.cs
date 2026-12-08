@@ -82,6 +82,7 @@ namespace Khoilegram.Views
 
         private bool _unloaded;
         private bool _compactLandscapeChrome;
+        private bool _useTransparentTabBars;
 
         private void OnPageSizeChanged(object sender, SizeChangedEventArgs e)
         {
@@ -101,6 +102,7 @@ namespace Khoilegram.Views
             PrimaryNavigation.CornerRadius = new CornerRadius(compact ? 18 : 24);
             ChatsDestination.MinHeight = ContactsDestination.MinHeight =
                 CallsDestination.MinHeight = SettingsDestination.MinHeight = compact ? 44 : 52;
+            UpdateNavigationInsets();
         }
 
         public MainPage()
@@ -532,8 +534,11 @@ namespace Khoilegram.Views
         {
             this.BeginOnUIThread(() =>
             {
-                FindName(nameof(Confetti));
-                Confetti.Start();
+                if (!SettingsService.Current.Appearance.ReduceEffects)
+                {
+                    FindName(nameof(Confetti));
+                    Confetti.Start();
+                }
             });
         }
 
@@ -915,6 +920,8 @@ namespace Khoilegram.Views
 
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
+            SettingsService.Current.Appearance.TabBarTransparencyChanged += TabBarTransparencyChanged;
+            ApplyTabBarAppearance();
             Playback.Update(ViewModel.ProtoService, ViewModel.PlaybackService, ViewModel.NavigationService, ViewModel.Aggregator);
 
             ViewModel.Aggregator.Subscribe(this);
@@ -1013,6 +1020,7 @@ namespace Khoilegram.Views
 
         private void OnUnloaded(object sender, RoutedEventArgs e)
         {
+            SettingsService.Current.Appearance.TabBarTransparencyChanged -= TabBarTransparencyChanged;
             //var viewModel = ViewModel;
             //if (viewModel != null)
             //{
@@ -1542,12 +1550,62 @@ namespace Khoilegram.Views
             var selecting = ChatsList.SelectionMode2 == ListViewSelectionMode.Multiple || FolderList?.SelectionMode2 == ListViewSelectionMode.Multiple;
             var showPrimaryChrome = !searching && !selecting && MasterDetail.CurrentState != MasterDetailState.Compact;
             PrimaryNavigation.Visibility = showPrimaryChrome ? Visibility.Visible : Visibility.Collapsed;
+            UpdateNavigationInsets();
             var showChatActions = !searching && !selecting && rpMasterTitlebar.SelectedIndex == 0;
             ChatsSearchShortcut.Visibility = showChatActions ? Visibility.Visible : Visibility.Collapsed;
             ChatsMenuShortcut.Visibility = showChatActions && !(ViewModel.Folder?.Items?.ChatList is ChatListArchive)
                 ? Visibility.Visible : Visibility.Collapsed;
             EditChatsMenuItem.Visibility = FolderPanel.Visibility == Visibility.Visible
                 ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        private void PrimaryNavigation_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            UpdateNavigationInsets();
+        }
+
+        private async void TabBarTransparencyChanged(object sender, EventArgs e)
+        {
+            if (Dispatcher.HasThreadAccess)
+            {
+                ApplyTabBarAppearance();
+            }
+            else
+            {
+                await Dispatcher.RunAsync(CoreDispatcherPriority.Normal, ApplyTabBarAppearance);
+            }
+        }
+
+        private void ApplyTabBarAppearance()
+        {
+            _useTransparentTabBars = SettingsService.Current.Appearance.ShowTransparentTabBars;
+            Grid.SetRow(PrimaryNavigation, _useTransparentTabBars ? 2 : 3);
+            PrimaryNavigation.Style = (Style)Application.Current.Resources[
+                _useTransparentTabBars ? "KhoilegramFloatingTabBarStyle" : "KhoilegramDockedTabBarStyle"];
+            UpdateNavigationInsets();
+        }
+
+        private void UpdateNavigationInsets()
+        {
+            if (PrimaryNavigation == null)
+            {
+                return;
+            }
+
+            var height = _useTransparentTabBars && PrimaryNavigation.Visibility == Visibility.Visible
+                ? Math.Max(PrimaryNavigation.ActualHeight, _compactLandscapeChrome ? 48 : 60) + PrimaryNavigation.Margin.Bottom + 6
+                : 0;
+            ChatsList?.SetNavigationInset(height);
+            FolderList?.SetNavigationInset(height);
+            SettingsView?.SetNavigationInset(height);
+            if (ContactsNavigationSpacer != null)
+            {
+                ContactsNavigationSpacer.Height = height;
+            }
+            if (CallsNavigationSpacer != null)
+            {
+                CallsNavigationSpacer.Height = height;
+            }
         }
 
         private void UpdateBackButtonVisibility()

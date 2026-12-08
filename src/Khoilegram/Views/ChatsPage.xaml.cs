@@ -21,6 +21,11 @@ namespace Khoilegram.Views
             InitializeComponent();
         }
 
+        internal void SetNavigationInset(double height)
+        {
+            NavigationSpacer.Height = height;
+        }
+
         public bool AllowSelection { get; set; }
 
         private void ChatsList_ChoosingItemContainer(ListViewBase sender, ChoosingItemContainerEventArgs args)

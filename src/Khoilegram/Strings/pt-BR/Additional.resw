@@ -273,4 +273,6 @@
     <value>Corrigir as palavras mal-escritas automaticamente</value>
     <comment>SettingsAppearancePage</comment>
   </data>
+  <data name="TransparentTabBars" xml:space="preserve"><value>Barras de abas translúcidas</value></data>
+  <data name="ReduceEffects" xml:space="preserve"><value>Reduzir efeitos</value></data>
 </root>

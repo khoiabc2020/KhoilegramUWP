@@ -713,23 +713,30 @@ namespace Khoilegram.ViewModels
 
             public IAsyncOperation<LoadMoreItemsResult> LoadMoreItemsAsync(uint count)
             {
-                return AsyncInfo.Run(token => LoadMoreItemsAsync());
+                return AsyncInfo.Run(token => LoadNextChatPageAsync(count));
             }
 
-            private async Task<LoadMoreItemsResult> LoadMoreItemsAsync()
+            private async Task<LoadMoreItemsResult> LoadNextChatPageAsync(uint requested)
             {
                 using (await _loadMoreLock.WaitAsync())
                 {
-                    //var response = await _protoService.SendAsync(new GetChats(_chatList, _internalOrder, _internalChatId, 20));
-                    var response = await _protoService.GetChatListAsync(_chatList, Count, 20);
+                    var reducedEffects = SettingsService.Current.Appearance.ReduceEffects;
+                    var minimum = reducedEffects ? 20u : 28u;
+                    var maximum = reducedEffects ? 24u : 40u;
+                    var pageSize = (int)Math.Max(minimum, Math.Min(requested, maximum));
+                    var response = await _protoService.GetChatListAsync(_chatList, Count, pageSize);
                     if (response is Telegram.Td.Api.Chats chats)
                     {
                         foreach (var id in chats.ChatIds)
                         {
                             var chat = _protoService.GetChat(id);
-                            var order = chat.GetOrder(_chatList);
+                            if (chat == null)
+                            {
+                                continue;
+                            }
 
-                            if (chat != null && order != 0)
+                            var order = chat.GetOrder(_chatList);
+                            if (order != 0)
                             {
                                 _internalChatId = chat.Id;
                                 _internalOrder = order;

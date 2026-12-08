@@ -45,6 +45,8 @@ namespace Khoilegram.Views
         private bool _updatingNotifications;
         private ChatSharedMediaView _sharedMedia;
         private NavigationEventArgs _profileNavigation;
+        private bool _mediaFocused;
+        private double _profileOffset;
 #if MODERN_TDLIB
         private BusinessInfo _businessInfo;
 #endif
@@ -53,6 +55,15 @@ namespace Khoilegram.Views
         {
             InitializeComponent();
             DataContext = TLContainer.Current.Resolve<ProfileViewModel, IProfileDelegate>(this);
+            ProfileActionHost.SizeChanged += (sender, args) => UpdateProfileActionLayout();
+            foreach (var button in ProfileActions.Children)
+            {
+                button.RegisterPropertyChangedCallback(VisibilityProperty, (sender, property) => UpdateProfileActionLayout());
+            }
+            foreach (var button in ProfileExtraActions.Children)
+            {
+                button.RegisterPropertyChangedCallback(VisibilityProperty, (sender, property) => UpdateProfileExtraActions());
+            }
 
             if (ApiInfo.CanAddContextRequestedEvent)
             {
@@ -61,15 +72,42 @@ namespace Khoilegram.Views
             }
         }
 
+        private void UpdateProfileActionLayout()
+        {
+            var columns = ProfileActions.Children.Count(button => button.Visibility == Visibility.Visible);
+            if (columns == 0 || ProfileActionHost.ActualWidth <= 0)
+            {
+                return;
+            }
+
+            var width = Math.Max(0, Math.Min(110, Math.Floor(ProfileActionHost.ActualWidth / columns) - 6));
+            foreach (var button in ProfileActions.Children.OfType<Button>())
+            {
+                button.Width = width;
+            }
+        }
+
+        private void UpdateProfileExtraActions()
+        {
+            ProfileExtraActionsCard.Visibility = ProfileExtraActions.Children.Any(button => button.Visibility == Visibility.Visible)
+                ? Visibility.Visible : Visibility.Collapsed;
+        }
+
         protected override void OnNavigatedTo(NavigationEventArgs e)
         {
             _profileNavigation = e;
-            _sharedMedia?.OnNavigatedTo(e);
+            if (_mediaFocused)
+            {
+                _sharedMedia?.OnNavigatedTo(e);
+            }
         }
 
         protected override void OnNavigatedFrom(NavigationEventArgs e)
         {
-            _sharedMedia?.OnNavigatedFrom(e);
+            if (_mediaFocused)
+            {
+                _sharedMedia?.OnNavigatedFrom(e);
+            }
             _profileNavigation = null;
         }
 
@@ -146,7 +184,10 @@ namespace Khoilegram.Views
         {
             if (_profileChatId != chat.Id)
             {
+                CloseSharedMedia();
                 _profileChatId = chat.Id;
+                _profileOffset = 0;
+                ScrollingHost.ChangeView(null, 0, null, true);
                 _memberTabChatId = 0;
                 _commonChatCount = 0;
                 UpdateSharedMediaTab();
@@ -164,6 +205,7 @@ namespace Khoilegram.Views
             UpdateChatPhoto(chat);
             GroupMembersShortcut.Visibility = Visibility.Collapsed;
             GroupTopicsShortcut.Visibility = Visibility.Collapsed;
+            GroupInvite.Visibility = Visibility.Collapsed;
 
             UpdateChatNotificationSettings(chat);
 
@@ -491,17 +533,11 @@ namespace Khoilegram.Views
                 _sharedMedia = new ChatSharedMediaView
                 {
                     DataContext = ViewModel.ChatSharedMedia,
-                    IsEmbedded = true,
-                    Height = Math.Max(0, ContentPanel.ActualHeight - 16)
+                    IsEmbedded = true
                 };
                 _sharedMedia.ViewModel.Delegate = _sharedMedia;
                 UpdateSharedMediaTab();
                 SharedMediaHost.Content = _sharedMedia;
-                _sharedMedia.ViewChanged += SharedMedia_ViewChanged;
-                if (_profileNavigation != null)
-                {
-                    _sharedMedia.OnNavigatedTo(_profileNavigation);
-                }
             }
 
             return _sharedMedia;
@@ -520,6 +556,13 @@ namespace Khoilegram.Views
             }
             else if (_commonChatCount > 0)
             {
+                if (_sharedMedia.Tab is UserCommonChatsView commonChats)
+                {
+                    commonChats.GroupInCommonCount = _commonChatCount;
+                    _sharedMedia.UpdateProfileTabCount(_commonChatCount);
+                    return;
+                }
+
                 _sharedMedia.Tab = new UserCommonChatsView
                 {
                     DataContext = ViewModel.UserCommonChats, IsEmbedded = true, GroupInCommonCount = _commonChatCount
@@ -924,22 +967,6 @@ namespace Khoilegram.Views
 
         #endregion
 
-        private double _profileOffset;
-        private bool _mediaFocused;
-        private ScrollViewer _activeMediaViewer;
-        private bool _mediaScrolled;
-
-        private void ScrollingHost_ViewChanged(object sender, ScrollViewerViewChangedEventArgs args)
-        {
-            var offset = ScrollingHost.VerticalOffset;
-            if (!_mediaFocused && offset > _profileOffset && offset >= ScrollingHost.ScrollableHeight - 1)
-            {
-                FocusSharedMedia();
-            }
-
-            _profileOffset = offset;
-        }
-
         private async void Stories_Click(object sender, RoutedEventArgs e)
         {
 #if MODERN_TDLIB
@@ -1082,8 +1109,9 @@ namespace Khoilegram.Views
 
         private void SharedMedia_Click(object sender, RoutedEventArgs e)
         {
-            GetSharedMedia().SelectMedia();
-            FocusSharedMedia();
+            var media = GetSharedMedia();
+            media.SelectMedia();
+            OpenSharedMedia();
         }
 
         private void GroupMembers_Click(object sender, RoutedEventArgs e)
@@ -1091,7 +1119,7 @@ namespace Khoilegram.Views
             if (_memberTabChatId != 0)
             {
                 GetSharedMedia().SelectProfileTab();
-                FocusSharedMedia();
+                OpenSharedMedia();
             }
             else
             {
@@ -1108,89 +1136,62 @@ namespace Khoilegram.Views
             }
         }
 
-        private void FocusSharedMedia()
+        private void OpenSharedMedia()
+        {
+            if (_mediaFocused)
+            {
+                return;
+            }
+
+            _profileOffset = ScrollingHost.VerticalOffset;
+            _mediaFocused = true;
+            ScrollingHost.Visibility = Visibility.Collapsed;
+            SharedMediaHost.Visibility = Visibility.Visible;
+            ScrollingInfo.Visibility = Visibility.Collapsed;
+            InfoPanel.Visibility = Visibility.Visible;
+            if (_profileNavigation != null)
+            {
+                _sharedMedia.OnNavigatedTo(_profileNavigation);
+            }
+        }
+
+        private void CloseSharedMedia()
         {
             if (!_mediaFocused)
             {
-                GetSharedMedia();
-                ScrollingHost.UpdateLayout();
-                SetMediaFocus(true);
+                return;
             }
-        }
 
-        private void SharedMedia_ViewChanged(object sender, ScrollViewerViewChangedEventArgs args)
-        {
-            var viewer = (ScrollViewer)sender;
-            if (_activeMediaViewer != viewer)
+            _mediaFocused = false;
+            if (_profileNavigation != null)
             {
-                _activeMediaViewer = viewer;
-                _mediaScrolled = false;
+                _sharedMedia.OnNavigatedFrom(_profileNavigation);
             }
+            SharedMediaHost.Visibility = Visibility.Collapsed;
+            ScrollingHost.Visibility = Visibility.Visible;
+            ScrollingInfo.Visibility = Visibility.Visible;
+            InfoPanel.Visibility = Visibility.Collapsed;
 
-            if (viewer.VerticalOffset > 12)
+            var chatId = _profileChatId;
+            _ = Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Low, () =>
             {
-                _mediaScrolled = true;
-            }
-            else if (_mediaScrolled && args.IsIntermediate && viewer.VerticalOffset <= 1)
-            {
-                SetMediaFocus(false, Math.Max(0, ScrollingHost.ScrollableHeight - 48));
-            }
-        }
-
-        private void SetMediaFocus(bool focus, double profileOffset = 0)
-        {
-            _mediaFocused = focus;
-            _activeMediaViewer = null;
-            _mediaScrolled = false;
-
-            if (focus)
-            {
-                ScrollingHost.ChangeView(null, ScrollingHost.ScrollableHeight, null, true);
-                ScrollingHost.VerticalScrollMode = ScrollMode.Disabled;
-                ScrollingHost.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
-                _sharedMedia.SetScrollMode(true);
-            }
-            else
-            {
-                _sharedMedia.SetScrollMode(false);
-                ScrollingHost.VerticalScrollMode = ScrollMode.Auto;
-                ScrollingHost.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
-                ScrollingHost.ChangeView(null, profileOffset, null, true);
-            }
-
-            ScrollingInfo.Visibility = focus ? Visibility.Collapsed : Visibility.Visible;
-            InfoPanel.Visibility = focus ? Visibility.Visible : Visibility.Collapsed;
-        }
-
-        private void OnLoaded(object sender, RoutedEventArgs e)
-        {
-            ScrollingHost.ViewChanged += ScrollingHost_ViewChanged;
-        }
-
-        private void OnUnloaded(object sender, RoutedEventArgs e)
-        {
-            ScrollingHost.ViewChanged -= ScrollingHost_ViewChanged;
-        }
-
-        private void OnSizeChanged(object sender, SizeChangedEventArgs e)
-        {
-            if (_sharedMedia != null)
-            {
-                _sharedMedia.Height = Math.Max(0, e.NewSize.Height - 16);
-            }
-            if (_mediaFocused)
-            {
-                // The media viewport stays anchored to the bottom as the profile reflows.
-                ScrollingHost.ChangeView(null, ScrollingHost.ScrollableHeight, null, true);
-            }
+                if (!_mediaFocused && _profileChatId == chatId)
+                {
+                    ScrollingHost.ChangeView(null, _profileOffset, null, true);
+                }
+            });
         }
 
         public void OnBackRequested(HandledRoutedEventArgs args)
         {
             if (_mediaFocused)
             {
-                SetMediaFocus(false);
-                args.Handled = true;
+                _sharedMedia.OnBackRequested(args);
+                if (!args.Handled)
+                {
+                    CloseSharedMedia();
+                    args.Handled = true;
+                }
             }
         }
     }

@@ -142,4 +142,6 @@
   <data name="ShowInFolder" xml:space="preserve">
     <value>Show in Folder</value>
   </data>
+  <data name="TransparentTabBars" xml:space="preserve"><value>Bilah tab tembus pandang</value></data>
+  <data name="ReduceEffects" xml:space="preserve"><value>Kurangi efek</value></data>
 </root>

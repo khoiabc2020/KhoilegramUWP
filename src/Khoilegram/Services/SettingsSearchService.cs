@@ -343,6 +343,8 @@ namespace Khoilegram.Services
                 new SettingsSearchPage(typeof(SettingsAppearancePage), Strings.Additional.ReplaceEmoji),
                 new SettingsSearchPage(typeof(SettingsAppearancePage), Strings.Resources.LargeEmoji),
 
+                new SettingsSearchPage(typeof(SettingsAppearancePage), LocaleService.Current.GetString("Additional.ReduceEffects")),
+                new SettingsSearchPage(typeof(SettingsAppearancePage), LocaleService.Current.GetString("Additional.TransparentTabBars")),
                 new SettingsSearchPage(typeof(SettingsAppearancePage), Strings.Additional.SettingIsTextFormattingVisible),
                 new SettingsSearchPage(typeof(SettingsAppearancePage), Strings.Resources.SendByEnter),
 
