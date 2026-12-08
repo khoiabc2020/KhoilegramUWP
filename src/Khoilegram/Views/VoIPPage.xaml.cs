@@ -530,6 +530,10 @@ namespace Khoilegram.Views
         private void Camera_Click(object sender, RoutedEventArgs e)
         {
         }
+
+        private void SelfPreview_Click(object sender, RoutedEventArgs e)
+        {
+        }
 #endif
 
         public void Connect(VoIPControllerWrapper controller)

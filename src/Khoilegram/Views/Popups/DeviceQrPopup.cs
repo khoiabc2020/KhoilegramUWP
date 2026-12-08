@@ -11,15 +11,21 @@ using Windows.Graphics.Imaging;
 using Windows.Media;
 using Windows.Media.Capture;
 using Windows.Media.MediaProperties;
+using Windows.UI;
 using Windows.UI.Core;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Media;
 using ZXing;
 
 namespace Khoilegram.Views.Popups
 {
-    public sealed partial class DeviceQrPopup : ContentPopup
+    public sealed class DeviceQrPopup : ContentPopup
     {
+        private readonly Grid _previewPanel;
+        private readonly CaptureElement _preview;
+        private readonly ProgressRing _loading;
+        private readonly TextBlock _status;
         private readonly CancellationTokenSource _closed = new CancellationTokenSource();
         private Task _scan = Task.CompletedTask;
         private string _link;
@@ -27,7 +33,39 @@ namespace Khoilegram.Views.Popups
 
         public DeviceQrPopup()
         {
-            InitializeComponent();
+            Title = LocaleService.Current.GetString("Additional.DeviceQrScan");
+            PrimaryButtonText = Strings.Resources.Close;
+            FocusPrimaryButton = false;
+
+            _preview = new CaptureElement { Stretch = Stretch.UniformToFill };
+            _loading = new ProgressRing
+            {
+                IsActive = true,
+                Foreground = new SolidColorBrush(Colors.White),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            _previewPanel = new Grid { Height = 206, Background = new SolidColorBrush(Colors.Black) };
+            _previewPanel.Children.Add(_preview);
+            _previewPanel.Children.Add(new Border
+            {
+                BorderBrush = new SolidColorBrush(Color.FromArgb(204, 255, 255, 255)),
+                BorderThickness = new Thickness(2),
+                CornerRadius = new CornerRadius(10),
+                Width = 116,
+                Height = 116,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                IsHitTestVisible = false
+            });
+            _previewPanel.Children.Add(_loading);
+            _status = new TextBlock
+            {
+                Text = LocaleService.Current.GetString("Additional.DeviceQrHint"),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 10, 0, 0)
+            };
+            Content = new StackPanel { Children = { _previewPanel, _status } };
             Opened += OnOpened;
             Closed += OnClosed;
         }
@@ -54,7 +92,8 @@ namespace Khoilegram.Views.Popups
         private void OnOpened(ContentDialog sender, ContentDialogOpenedEventArgs args)
         {
             _isOpen = true;
-            PreviewPanel.Height = Math.Max(120, Math.Min(206, Window.Current.Bounds.Height - 184));
+            Logs.PushDiagnostics.Write("device.qr", "stage=popup_opened");
+            _previewPanel.Height = Math.Max(120, Math.Min(206, Window.Current.Bounds.Height - 184));
             _scan = ScanCameraAsync(_closed.Token);
         }
 
@@ -77,6 +116,7 @@ namespace Khoilegram.Views.Popups
             using (var camera = new MediaCapture())
             {
                 var previewStarted = false;
+                var stage = "enumerate_camera";
                 try
                 {
                     var cameras = await DeviceInformation.FindAllAsync(DeviceClass.VideoCapture);
@@ -85,45 +125,52 @@ namespace Khoilegram.Views.Popups
                         ?? cameras.FirstOrDefault();
                     if (device == null)
                     {
-                        Status.Text = LocaleService.Current.GetString("Additional.DeviceQrCameraUnavailable");
+                        Logs.PushDiagnostics.Write("device.qr", "stage=enumerate_camera;result=no_device");
+                        _status.Text = LocaleService.Current.GetString("Additional.DeviceQrCameraUnavailable");
                         return;
                     }
 
+                    stage = "initialize_camera";
                     await camera.InitializeAsync(new MediaCaptureInitializationSettings
                     {
                         VideoDeviceId = device.Id,
                         StreamingCaptureMode = StreamingCaptureMode.Video
                     });
                     cancellationToken.ThrowIfCancellationRequested();
-                    Preview.Source = camera;
+                    stage = "start_preview";
+                    _preview.Source = camera;
                     await camera.StartPreviewAsync();
                     previewStarted = true;
                     cancellationToken.ThrowIfCancellationRequested();
-                    Loading.IsActive = false;
+                    _loading.IsActive = false;
+                    Logs.PushDiagnostics.Write("device.qr", "stage=start_preview;result=ready");
 
+                    stage = "scan_frames";
                     await DecodePreviewAsync(camera, cancellationToken);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
                 }
-                catch (UnauthorizedAccessException)
+                catch (UnauthorizedAccessException error)
                 {
                     if (!cancellationToken.IsCancellationRequested)
                     {
-                        Status.Text = Strings.Resources.QRCodePermissionNoCamera;
+                        Logs.PushDiagnostics.Write("device.qr", $"stage={stage};result=access_denied;hresult=0x{error.HResult:X8}");
+                        _status.Text = Strings.Resources.QRCodePermissionNoCamera;
                     }
                 }
-                catch (Exception)
+                catch (Exception error)
                 {
                     if (!cancellationToken.IsCancellationRequested)
                     {
-                        Status.Text = LocaleService.Current.GetString("Additional.DeviceQrCameraUnavailable");
+                        Logs.PushDiagnostics.Write("device.qr", $"stage={stage};result=failed;hresult=0x{error.HResult:X8}");
+                        _status.Text = LocaleService.Current.GetString("Additional.DeviceQrCameraUnavailable");
                     }
                 }
                 finally
                 {
-                    Loading.IsActive = false;
-                    Preview.Source = null;
+                    _loading.IsActive = false;
+                    _preview.Source = null;
                     if (previewStarted)
                     {
                         try
@@ -183,7 +230,7 @@ namespace Khoilegram.Views.Popups
 
                     if (!string.IsNullOrEmpty(code))
                     {
-                        Status.Text = LocaleService.Current.GetString("Additional.DeviceQrWrongCode");
+                        _status.Text = LocaleService.Current.GetString("Additional.DeviceQrWrongCode");
                     }
 
                     await Task.Delay(300, cancellationToken);

@@ -1,4 +1,5 @@
 ﻿using System.Linq;
+using System;
 using Telegram.Td.Api;
 using Khoilegram.Controls;
 using Khoilegram.Controls.Cells;
@@ -33,6 +34,7 @@ namespace Khoilegram.Views.Settings
             button.IsEnabled = false;
             try
             {
+                Logs.PushDiagnostics.Write("device.qr", "stage=open_requested");
                 var code = await new DeviceQrPopup().ScanAsync();
                 if (code == null || !IsLoaded)
                 {
@@ -50,6 +52,15 @@ namespace Khoilegram.Views.Settings
                         await MessagePopup.ShowAsync(locale.GetString(success ? "Additional.DeviceQrLinked" : "Additional.DeviceQrFailed"),
                             Strings.Resources.Devices, Strings.Resources.OK);
                     }
+                }
+            }
+            catch (Exception error)
+            {
+                Logs.PushDiagnostics.Write("device.qr", $"stage=show_dialog;result=failed;hresult=0x{error.HResult:X8}");
+                if (IsLoaded)
+                {
+                    await MessagePopup.ShowAsync(LocaleService.Current.GetString("Additional.DeviceQrCameraUnavailable"),
+                        Strings.Resources.Devices, Strings.Resources.OK);
                 }
             }
             finally

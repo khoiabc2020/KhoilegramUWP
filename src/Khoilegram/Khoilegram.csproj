@@ -971,9 +971,7 @@
     <Compile Include="Views\Popups\ProxyPopup.xaml.cs">
       <DependentUpon>ProxyPopup.xaml</DependentUpon>
     </Compile>
-    <Compile Include="Views\Popups\DeviceQrPopup.xaml.cs">
-      <DependentUpon>DeviceQrPopup.xaml</DependentUpon>
-    </Compile>
+    <Compile Include="Views\Popups\DeviceQrPopup.cs" />
     <Compile Include="Views\Popups\RoundVideoPopup.xaml.cs">
       <DependentUpon>RoundVideoPopup.xaml</DependentUpon>
     </Compile>
@@ -2422,10 +2420,6 @@
       <SubType>Designer</SubType>
     </Page>
     <Page Include="Views\Popups\ProxyPopup.xaml">
-      <Generator>MSBuild:Compile</Generator>
-      <SubType>Designer</SubType>
-    </Page>
-    <Page Include="Views\Popups\DeviceQrPopup.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
