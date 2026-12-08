@@ -616,4 +616,12 @@
   <data name="ForumCloseTopic" xml:space="preserve"><value>Đóng chủ đề</value></data>
   <data name="ForumReopenTopic" xml:space="preserve"><value>Mở lại chủ đề</value></data>
   <data name="ForumTopicClosed" xml:space="preserve"><value>Chủ đề đã đóng</value></data>
+  <data name="DeviceQrScan" xml:space="preserve"><value>Quét mã QR</value></data>
+  <data name="DeviceQrHint" xml:space="preserve"><value>Hướng camera vào mã đăng nhập Telegram trên thiết bị kia.</value></data>
+  <data name="DeviceQrCameraUnavailable" xml:space="preserve"><value>Không mở được camera. Hãy đóng ứng dụng khác đang dùng camera rồi thử lại.</value></data>
+  <data name="DeviceQrWrongCode" xml:space="preserve"><value>Hãy quét mã đăng nhập Telegram.</value></data>
+  <data name="DeviceQrConfirm" xml:space="preserve"><value>Liên kết tài khoản này với thiết bị đang hiển thị mã?</value></data>
+  <data name="DeviceQrLink" xml:space="preserve"><value>Liên kết thiết bị</value></data>
+  <data name="DeviceQrLinked" xml:space="preserve"><value>Đã liên kết thiết bị.</value></data>
+  <data name="DeviceQrFailed" xml:space="preserve"><value>Chưa liên kết được thiết bị. Hãy mở mã đăng nhập mới rồi quét lại.</value></data>
 </root>

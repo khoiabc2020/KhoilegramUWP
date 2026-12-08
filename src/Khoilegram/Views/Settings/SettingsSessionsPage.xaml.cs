@@ -1,7 +1,10 @@
 ﻿using System.Linq;
 using Telegram.Td.Api;
+using Khoilegram.Controls;
 using Khoilegram.Controls.Cells;
+using Khoilegram.Services;
 using Khoilegram.ViewModels.Settings;
+using Khoilegram.Views.Popups;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Controls.Primitives;
@@ -22,6 +25,37 @@ namespace Khoilegram.Views.Settings
         private void ListView_ItemClick(object sender, ItemClickEventArgs e)
         {
             ViewModel.TerminateCommand.Execute(e.ClickedItem);
+        }
+
+        private async void ScanDeviceQr_Click(object sender, RoutedEventArgs e)
+        {
+            var button = (Button)sender;
+            button.IsEnabled = false;
+            try
+            {
+                var code = await new DeviceQrPopup().ScanAsync();
+                if (code == null || !IsLoaded)
+                {
+                    return;
+                }
+
+                var locale = LocaleService.Current;
+                var result = await MessagePopup.ShowAsync(locale.GetString("Additional.DeviceQrConfirm"),
+                    Strings.Resources.Devices, locale.GetString("Additional.DeviceQrLink"), Strings.Resources.Cancel);
+                if (result == ContentDialogResult.Primary && IsLoaded)
+                {
+                    var success = await ViewModel.LinkDeviceAsync(code);
+                    if (IsLoaded)
+                    {
+                        await MessagePopup.ShowAsync(locale.GetString(success ? "Additional.DeviceQrLinked" : "Additional.DeviceQrFailed"),
+                            Strings.Resources.Devices, Strings.Resources.OK);
+                    }
+                }
+            }
+            finally
+            {
+                button.IsEnabled = true;
+            }
         }
 
         private void OnContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)

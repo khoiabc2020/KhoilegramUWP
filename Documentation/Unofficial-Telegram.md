@@ -12,7 +12,7 @@ heading hide in compact, search, and multi-select layouts.
 | Chats, Contacts, Calls, Settings | Bottom navigation starts with Chats and shows the unmuted unread count. Settings opens the signed-in user's profile. |
 | Compose | New private message via Contacts, group, secret chat, channel, and Saved Messages. |
 | Checklists | Display incoming checklists and task status. TDLib applies task changes when the account can edit them. Checklist creation is pending. |
-| Telegram sign-in | The upstream phone, QR, and password paths remain available. The same verification screen handles email address and code when TDLib requests them. Live account verification requires an application API ID and hash. |
+| Telegram sign-in | Sign in by phone, QR, password, or email as requested by Telegram. From an already signed-in account, open Settings → Devices → Scan QR code to link a device. The scanner uses the local camera and asks for confirmation before TDLib creates a session. |
 | Calls and notifications | Uses the upstream ARM TgCalls bridge and TDLib. Windows push when the app is closed requires a Store-associated package and server-side WNS credentials for this app's Telegram API ID. |
 | Current Telegram features | Stories, passkeys, Mini Apps, full forum topics, rich text parity, and sponsored channel messages need separate implementation or verification. |
 
@@ -87,6 +87,13 @@ namespace Khoilegram
 [TDLib 1.8.66 VSIX]: https://github.com/ZuneTracks/UnigramMobileUWP/releases/tag/tdlib-1.8.66-uwp-arm-1
 [ARM TgCalls bridge ZIP]: https://github.com/ZuneTracks/UnigramMobileUWP/releases/tag/tgcalls-m123-uwp-arm-1
 [Telegram API development tools]: https://my.telegram.org/apps
+
+## Media viewer and QR scanner
+
+The media viewer keeps its Back control visible when other controls are hidden. Share and Save As follow the permissions of the selected media. QR decoding uses [ZXing.Net] and device linking uses [TDLib's QR confirmation API].
+
+[ZXing.Net]: https://www.nuget.org/packages/ZXing.Net/0.16.11
+[TDLib's QR confirmation API]: https://core.telegram.org/tdlib/docs/classtd_1_1td__api_1_1confirm_qr_code_authentication.html
 
 ## Windows push when the app is closed
 

@@ -40,7 +40,8 @@
         </Style>
     </Control.Resources>
 
-    <local:GalleryTransportControls x:Name="Transport" Switch="Transport_Switch" RequestedTheme="Dark">
+    <Grid RequestedTheme="Dark">
+    <local:GalleryTransportControls x:Name="Transport" Switch="Transport_Switch">
         <local:GalleryTransportControls.Content>
             <Grid>
                 <Border x:Name="Layer" Margin="0,-32,0,0" Background="Black"/>
@@ -86,19 +87,6 @@
                     VerticalAlignment="Center"
                     HorizontalAlignment="Center"
                     Grid.ColumnSpan="4"/>
-
-                <controls:GlyphButton
-                    Glyph="&#xE72B;" IconUri="ms-appx:///Assets/TelegramIos/NavBack.png"
-                    Click="BackButton_Click"
-                    Height="{ThemeResource AppBarThemeCompactHeight}"
-                    FontSize="15"
-                    Width="40"
-                    Margin="0,0,-12,0"
-                    AutomationProperties.Name="{CustomResource AccDescrGoBack}"
-                    ToolTipService.ToolTip="{CustomResource AccDescrGoBack}"
-                    HorizontalAlignment="Left"
-                    VerticalAlignment="Top"/>
-
 
                 <controls:GlyphButton Command="{x:Bind ViewModel.StickersCommand}"
                                       Visibility="{x:Bind (Visibility)ViewModel.SelectedItem.HasStickers, Mode=OneWay}"
@@ -163,9 +151,28 @@
                     Visibility="{x:Bind (Visibility)ViewModel.SelectedItem.CanShare, Mode=OneWay}"
                     Click="{x:Bind ViewModel.SelectedItem.Share, Mode=OneWay}"
                     Glyph="&#xE72D;" IconUri="ms-appx:///Assets/TelegramIos/ActionShare.png"
+                    AutomationProperties.Name="{CustomResource ShareFile}"
+                    ToolTipService.ToolTip="{CustomResource ShareFile}"
                     Grid.Column="1"
+                    Grid.Row="2"/>
+                <controls:GlyphButton
+                    Visibility="{x:Bind (Visibility)ViewModel.SelectedItem.CanSave, Mode=OneWay}"
+                    Command="{x:Bind ViewModel.SaveCommand}"
+                    Glyph="&#xE74E;" IconUri="ms-appx:///Assets/TelegramIos/ActionDownload.png"
+                    AutomationProperties.Name="{CustomResource Additional.SaveAs}"
+                    ToolTipService.ToolTip="{CustomResource Additional.SaveAs}"
+                    Grid.Column="2"
                     Grid.Row="2"/>
             </Grid>
         </local:GalleryTransportControls.Footer>
     </local:GalleryTransportControls>
+        <Button Click="BackButton_Click" Width="44" Height="44" Margin="6,4,0,0"
+                Padding="0" Style="{StaticResource KhoilegramPillButtonStyle}"
+                Background="#B3081119" Foreground="White"
+                HorizontalAlignment="Left" VerticalAlignment="Top"
+                AutomationProperties.Name="{CustomResource AccDescrGoBack}"
+                ToolTipService.ToolTip="{CustomResource AccDescrGoBack}">
+            <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/NavBack.png" Width="20" Height="20"/>
+        </Button>
+    </Grid>
 </controls:OverlayPage>

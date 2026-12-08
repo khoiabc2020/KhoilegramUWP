@@ -790,4 +790,12 @@
   <data name="ForumCloseTopic" xml:space="preserve"><value>Close topic</value></data>
   <data name="ForumReopenTopic" xml:space="preserve"><value>Reopen topic</value></data>
   <data name="ForumTopicClosed" xml:space="preserve"><value>Closed topic</value></data>
+  <data name="DeviceQrScan" xml:space="preserve"><value>Scan QR code</value></data>
+  <data name="DeviceQrHint" xml:space="preserve"><value>Point the camera at the Telegram login code on your other device.</value></data>
+  <data name="DeviceQrCameraUnavailable" xml:space="preserve"><value>Could not start the camera. Close other apps using it and try again.</value></data>
+  <data name="DeviceQrWrongCode" xml:space="preserve"><value>Scan a Telegram login code.</value></data>
+  <data name="DeviceQrConfirm" xml:space="preserve"><value>Link this account to the device showing the code?</value></data>
+  <data name="DeviceQrLink" xml:space="preserve"><value>Link device</value></data>
+  <data name="DeviceQrLinked" xml:space="preserve"><value>Device linked.</value></data>
+  <data name="DeviceQrFailed" xml:space="preserve"><value>Could not link this device. Show a fresh login code and try again.</value></data>
 </root>

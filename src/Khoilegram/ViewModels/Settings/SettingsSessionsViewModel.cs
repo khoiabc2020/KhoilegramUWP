@@ -37,6 +37,18 @@ namespace Khoilegram.ViewModels.Settings
         //    });
         //}
 
+        public async Task<bool> LinkDeviceAsync(string code)
+        {
+            var result = await ProtoService.SendAsync(new ConfirmQrCodeAuthentication(code));
+            if (result is Session)
+            {
+                UpdateSessions();
+                return true;
+            }
+
+            return false;
+        }
+
         private void UpdateSessions()
         {
             ProtoService.Send(new GetActiveSessions(), result =>
