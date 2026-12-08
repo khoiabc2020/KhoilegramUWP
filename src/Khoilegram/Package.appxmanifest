@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3" xmlns:uap4="http://schemas.microsoft.com/appx/manifest/uap/windows10/4" xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5" IgnorableNamespaces="uap uap3 uap4 uap5 mp">
-  <Identity Name="Khoi.UnofficialTelegram" Publisher="CN=Face10Dev" Version="26.11.6369.0" />
+  <Identity Name="Khoi.UnofficialTelegram" Publisher="CN=Face10Dev" Version="26.11.6370.0" />
   <mp:PhoneIdentity PhoneProductId="8a11fb92-e7b7-4e31-919c-668f63b4bd85" PhonePublisherId="00000000-0000-0000-0000-000000000000" />
   <Properties>
     <DisplayName>Khoilegram</DisplayName>

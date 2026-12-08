@@ -20,6 +20,7 @@
     xmlns:triggers="using:Khoilegram.Triggers"
     mc:Ignorable="d"
     Loaded="OnLoaded"
+    SizeChanged="OnPageSizeChanged"
     Unloaded="OnUnloaded">
 
     <Page.Transitions>

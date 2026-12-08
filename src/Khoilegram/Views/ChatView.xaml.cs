@@ -3896,8 +3896,36 @@ namespace Khoilegram.Views
             //}
         }
 
+        private bool _compactLandscapeChrome;
+
+        private void UpdateLandscapeChrome()
+        {
+            var bounds = Window.Current.Bounds;
+            var compact = bounds.Height > 0 && bounds.Width > bounds.Height;
+            if (compact == _compactLandscapeChrome || TextRoot == null)
+            {
+                return;
+            }
+
+            _compactLandscapeChrome = compact;
+            Header.Height = compact ? 46 : 56;
+            Title.FontSize = compact ? 16 : 18;
+            Subtitle.FontSize = ChatActionLabel.FontSize = compact ? 12 : 13;
+            Photo.Width = Photo.Height = compact ? 32 : 36;
+
+            var toolbarHeight = compact ? 44 : 48;
+            TextRoot.MinHeight = TextField.MinHeight = toolbarHeight;
+            ButtonAttach.Height = ButtonBotMenu.Height = ButtonScheduled.Height = ButtonSilent.Height =
+                ButtonTimer.Height = ButtonCommands.Height = ButtonMarkup.Height = ContextMenu.Height =
+                ButtonStickers.Height = btnVoiceMessage.Height = btnSendMessage.Height = btnEdit.Height =
+                ButtonAction.Height = toolbarHeight;
+            UpdateTextAreaRadius();
+        }
+
         private void OnSizeChanged(object sender, SizeChangedEventArgs e)
         {
+            UpdateLandscapeChrome();
+
             if (e.NewSize.Width > e.PreviousSize.Width && e.NewSize.Width >= SIDEBAR_MIN_WIDTH && e.PreviousSize.Width < SIDEBAR_MIN_WIDTH)
             {
                 if (_stickersModeWide == StickersPanelMode.Sidebar)
@@ -4917,7 +4945,9 @@ namespace Khoilegram.Views
             {
                 TextArea.MaxWidth = ChatFooter.MaxWidth = InlinePanel.MaxWidth = Separator.MaxWidth =
                     SettingsService.Current.IsAdaptiveWideEnabled ? 640 : double.PositiveInfinity;
-                TextArea.Margin = ChatFooter.Margin = new Thickness(12, 0, 12, 8);
+                TextArea.Margin = ChatFooter.Margin = _compactLandscapeChrome
+                    ? new Thickness(8, 0, 8, 4)
+                    : new Thickness(12, 0, 12, 8);
                 InlinePanel.Margin = new Thickness(12, 0, 12, -radius);
             }
             else

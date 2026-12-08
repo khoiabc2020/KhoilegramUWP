@@ -81,6 +81,27 @@ namespace Khoilegram.Views
         private readonly ICacheService _cacheService;
 
         private bool _unloaded;
+        private bool _compactLandscapeChrome;
+
+        private void OnPageSizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            var compact = e.NewSize.Height > 0 && e.NewSize.Width > e.NewSize.Height;
+            if (compact == _compactLandscapeChrome || PrimaryNavigation == null)
+            {
+                return;
+            }
+
+            _compactLandscapeChrome = compact;
+            PageHeader.Height = compact ? 44 : 54;
+            PrimaryHeading.FontSize = compact ? 21 : 26;
+            Separator.Margin = new Thickness(0, -PageHeader.Height, 0, 0);
+
+            PrimaryNavigation.Margin = compact ? new Thickness(8, 2, 8, 4) : new Thickness(12, 4, 12, 8);
+            PrimaryNavigation.Padding = new Thickness(compact ? 1 : 3);
+            PrimaryNavigation.CornerRadius = new CornerRadius(compact ? 18 : 24);
+            ChatsDestination.MinHeight = ContactsDestination.MinHeight =
+                CallsDestination.MinHeight = SettingsDestination.MinHeight = compact ? 44 : 52;
+        }
 
         public MainPage()
         {

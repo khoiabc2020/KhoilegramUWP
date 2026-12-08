@@ -57,7 +57,7 @@ folder. Extract the calls bridge into a separate folder.
 msbuild src\Khoilegram.Mobile.sln /restore /m /p:Configuration=Release /p:Platform=ARM `
   /p:PlatformToolset=v143 /p:TargetPlatformVersion=10.0.19041.0 `
   /p:WindowsTargetPlatformVersion=10.0.19041.0 /p:RestorePackagesConfig=true `
-  /p:ModernTdlibRoot=C:\unigram-deps\tdlib /p:UseModernTgCalls=true `
+  /p:ModernTdlibRoot=C:\unigram-deps\tdlib /p:ModernTdlibPrebuilt=true /p:UseModernTgCalls=true `
   /p:ModernTgCallsBridgePrebuilt=true /p:ModernTgCallsBridgeRoot=C:\unigram-deps\calls `
   /p:GenerateAppxPackageOnBuild=false /p:AppxPackageSigningEnabled=false
 ```
