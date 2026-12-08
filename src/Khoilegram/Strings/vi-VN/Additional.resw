@@ -1,0 +1,619 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <data name="PlayGifPreview" xml:space="preserve">
+    <value>Phát ảnh GIF xem trước khi chọn</value>
+  </data>
+  <data name="AdaptiveWideSetting" xml:space="preserve">
+    <value>Bố cục thích ứng cho màn hình rộng</value>
+  </data>
+  <data name="CallSettingInput" xml:space="preserve">
+    <value>Thiết bị đầu vào</value>
+  </data>
+  <data name="CallSettingInputTitle" xml:space="preserve">
+    <value>Micrô</value>
+  </data>
+  <data name="CallSettingOutput" xml:space="preserve">
+    <value>Thiết bị đầu ra</value>
+  </data>
+  <data name="CallSettingOutputTitle" xml:space="preserve">
+    <value>Loa và tai nghe</value>
+  </data>
+  <data name="CallSettingsTitle" xml:space="preserve">
+    <value>Cài đặt cuộc gọi</value>
+  </data>
+  <data name="Chats" xml:space="preserve">
+    <value>Chat</value>
+  </data>
+  <data name="CopyImage" xml:space="preserve">
+    <value>Sao chép ảnh</value>
+  </data>
+  <data name="Cut" xml:space="preserve">
+    <value>Cắt</value>
+  </data>
+  <data name="DeletedMessage" xml:space="preserve">
+    <value>Tin nhắn đã xóa</value>
+  </data>
+  <data name="EditLink" xml:space="preserve">
+    <value>Sửa liên kết</value>
+  </data>
+  <data name="FormatBoldGlyph" xml:space="preserve">
+    <value></value>
+  </data>
+  <data name="FormatGlyphFontSize" xml:space="preserve">
+    <value>16</value>
+  </data>
+  <data name="FormatItalicGlyph" xml:space="preserve">
+    <value></value>
+  </data>
+  <data name="Formatting" xml:space="preserve">
+    <value>Định dạng</value>
+  </data>
+  <data name="FormattingHide" xml:space="preserve">
+    <value>Ẩn định dạng</value>
+  </data>
+  <data name="FormattingShow" xml:space="preserve">
+    <value>Hiện định dạng</value>
+  </data>
+  <data name="FormatUnderlineGlyph" xml:space="preserve">
+    <value></value>
+  </data>
+  <data name="InputVolume" xml:space="preserve">
+    <value>Âm lượng đầu vào</value>
+  </data>
+  <data name="IPv6ToggleSetting" xml:space="preserve">
+    <value>Thử kết nối qua IPv6</value>
+  </data>
+  <data name="News" xml:space="preserve">
+    <value>Tin tức</value>
+  </data>
+  <data name="OriginalMessage" xml:space="preserve">
+    <value>tin nhắn gốc</value>
+  </data>
+  <data name="OutputVolume" xml:space="preserve">
+    <value>Âm lượng đầu ra</value>
+  </data>
+  <data name="Paste" xml:space="preserve">
+    <value>Dán</value>
+  </data>
+  <data name="Redo" xml:space="preserve">
+    <value>Làm lại</value>
+  </data>
+  <data name="ReplaceEmoji" xml:space="preserve">
+    <value>Thay thế emoji</value>
+  </data>
+  <data name="SaveAs" xml:space="preserve">
+    <value>Lưu dưới dạng…</value>
+  </data>
+  <data name="Select" xml:space="preserve">
+    <value>Chọn</value>
+  </data>
+  <data name="SelectAll" xml:space="preserve">
+    <value>Chọn tất cả</value>
+  </data>
+  <data name="SettingsEmojiSet" xml:space="preserve">
+    <value>Bộ emoji</value>
+  </data>
+  <data name="SettingsEmojiSetPopup" xml:space="preserve">
+    <value>Chọn bộ emoji</value>
+  </data>
+  <data name="Thumbnails" xml:space="preserve">
+    <value>Ảnh thu nhỏ</value>
+  </data>
+  <data name="SettingsThumbnailsGif" xml:space="preserve">
+    <value>Xem trước ảnh GIF động</value>
+  </data>
+  <data name="SettingIsTextFormattingVisible" xml:space="preserve">
+    <value>Hiện nút định dạng văn bản</value>
+  </data>
+  <data name="ShowInFolder" xml:space="preserve">
+    <value>Hiện trong thư mục</value>
+  </data>
+  <data name="ThemeSystemTheme" xml:space="preserve">
+    <value>Giao diện hệ thống</value>
+  </data>
+  <data name="Undo" xml:space="preserve">
+    <value>Hoàn tác</value>
+  </data>
+  <data name="SettingPlayStickers" xml:space="preserve">
+    <value>Phát nhãn dán động</value>
+  </data>
+  <data name="SettingsKeyboard" xml:space="preserve">
+    <value>Nhập văn bản</value>
+  </data>
+  <data name="SettingsHighlightWords" xml:space="preserve">
+    <value>Đánh dấu từ sai chính tả</value>
+  </data>
+  <data name="SettingsAutocorrectWords" xml:space="preserve">
+    <value>Tự sửa lỗi chính tả</value>
+  </data>
+  <data name="SettingsFoldersTabsAtTheTop" xml:space="preserve">
+    <value>Thư mục ở trên cùng</value>
+  </data>
+  <data name="SettingsFoldersTabsOnTheLeft" xml:space="preserve">
+    <value>Thư mục ở bên trái</value>
+  </data>
+  <data name="SettingsFoldersTabView" xml:space="preserve">
+    <value>Cách hiển thị thư mục</value>
+  </data>
+  <data name="SettingsFoldersTabViewHint" xml:space="preserve">
+    <value>Nếu có nhiều thư mục, bạn có thể chuyển chúng sang bên trái.</value>
+  </data>
+  <data name="SettingsStorageOtherChats" xml:space="preserve">
+    <value>Các chat khác</value>
+  </data>
+  <data name="ShareRemoveCaptions" xml:space="preserve">
+    <value>Bỏ chú thích khi gửi bản sao</value>
+  </data>
+  <data name="ShareSendAsCopy" xml:space="preserve">
+    <value>Gửi dưới dạng bản sao</value>
+  </data>
+  <data name="SettingsFoldersLeftLayoutScale" xml:space="preserve">
+    <value>Kích thước thanh thư mục</value>
+  </data>
+  <data name="SelectColorSystemAccent" xml:space="preserve">
+    <value>Dùng màu nhấn của hệ thống</value>
+  </data>
+  <data name="ConnectWithoutProxy" xml:space="preserve">
+    <value>Kết nối trực tiếp</value>
+  </data>
+  <data name="LoadAllMedia" xml:space="preserve">
+    <value>Tải tất cả nội dung đa phương tiện</value>
+  </data>
+  <data name="AutoDownloadAudioTitle" xml:space="preserve">
+    <value>Tự tải tin nhắn thoại</value>
+  </data>
+  <data name="DoubleTapAction" xml:space="preserve">
+    <value>Chạm đúp vào tin nhắn</value>
+  </data>
+  <data name="DoubleTapActionNone" xml:space="preserve">
+    <value>Không làm gì</value>
+  </data>
+  <data name="DoubleTapActionReaction" xml:space="preserve">
+    <value>Thả cảm xúc nhanh</value>
+  </data>
+  <data name="MoreReactions" xml:space="preserve">
+    <value>Thêm biểu cảm</value>
+  </data>
+  <data name="ReportSelectMessages" xml:space="preserve">
+    <value>Chọn tin nhắn cần báo cáo, rồi nhấn Báo cáo.</value>
+  </data>
+  <data name="ReportSkip" xml:space="preserve">
+    <value>Bỏ qua</value>
+  </data>
+  <data name="SelectionForward" xml:space="preserve">
+    <value>Chuyển tiếp mục đã chọn</value>
+  </data>
+  <data name="SelectionDelete" xml:space="preserve">
+    <value>Xóa mục đã chọn</value>
+  </data>
+  <data name="SelectionClear" xml:space="preserve">
+    <value>Bỏ chọn</value>
+  </data>
+  <data name="EventLogAutoDeleteChanged" xml:space="preserve">
+    <value>un1 đặt tin nhắn tự xóa sau {0}</value>
+  </data>
+  <data name="EventLogAutoDeleteDisabled" xml:space="preserve">
+    <value>un1 đã tắt tự động xóa</value>
+  </data>
+  <data name="EventLogEditedInviteLink" xml:space="preserve">
+    <value>un1 đã sửa liên kết mời {0}</value>
+  </data>
+  <data name="EventLogRevokedInviteLink" xml:space="preserve">
+    <value>un1 đã thu hồi liên kết mời {0}</value>
+  </data>
+  <data name="EventLogDeletedInviteLink" xml:space="preserve">
+    <value>un1 đã xóa liên kết mời {0}</value>
+  </data>
+  <data name="EventLogStartedVideoChat" xml:space="preserve">
+    <value>un1 đã bắt đầu cuộc trò chuyện video</value>
+  </data>
+  <data name="UserAcceptedToGroupAction" xml:space="preserve">
+    <value>un1 đã được chấp nhận vào nhóm</value>
+  </data>
+  <data name="EventLogEndedVideoChat" xml:space="preserve">
+    <value>un1 đã kết thúc cuộc trò chuyện video</value>
+  </data>
+  <data name="EventLogVideoChatNewParticipantsMuted" xml:space="preserve">
+    <value>un1 đã tắt micrô của người mới tham gia</value>
+  </data>
+  <data name="EventLogVideoChatNewParticipantsCanSpeak" xml:space="preserve">
+    <value>un1 đã cho người mới tham gia phát biểu</value>
+  </data>
+  <data name="EventLogVideoChatMuted" xml:space="preserve">
+    <value>un1 đã tắt micrô của un2 trong cuộc trò chuyện video</value>
+  </data>
+  <data name="EventLogVideoChatUnmuted" xml:space="preserve">
+    <value>un1 đã bật micrô của un2 trong cuộc trò chuyện video</value>
+  </data>
+  <data name="EventLogVideoChatVolumeChanged" xml:space="preserve">
+    <value>un1 đã đổi âm lượng của un2 trong cuộc trò chuyện video thành {0}%</value>
+  </data>
+  <data name="PremiumTitle" xml:space="preserve">
+    <value>Telegram Premium</value>
+  </data>
+  <data name="PremiumAbout" xml:space="preserve">
+    <value>Giới thiệu Premium</value>
+  </data>
+  <data name="PremiumActive" xml:space="preserve">
+    <value>Tài khoản này đang dùng Premium.</value>
+  </data>
+  <data name="PremiumFree" xml:space="preserve">
+    <value>Tài khoản này đang dùng gói Telegram miễn phí.</value>
+  </data>
+  <data name="PremiumUnavailable" xml:space="preserve">
+    <value>Chưa tải được trạng thái tài khoản.</value>
+  </data>
+  <data name="PremiumEmojiStatus" xml:space="preserve">
+    <value>Trạng thái emoji</value>
+  </data>
+  <data name="PremiumChooseEmoji" xml:space="preserve">
+    <value>Chọn emoji</value>
+  </data>
+  <data name="PremiumApplyEmoji" xml:space="preserve">
+    <value>Đặt trạng thái</value>
+  </data>
+  <data name="PremiumClearEmoji" xml:space="preserve">
+    <value>Xóa trạng thái</value>
+  </data>
+  <data name="PremiumEmojiUnavailable" xml:space="preserve">
+    <value>Chưa tải được trạng thái để chọn. Hãy thử lại.</value>
+  </data>
+  <data name="PremiumEmojiSaved" xml:space="preserve">
+    <value>Đã cập nhật trạng thái emoji.</value>
+  </data>
+  <data name="PremiumEmojiCleared" xml:space="preserve">
+    <value>Đã xóa trạng thái emoji.</value>
+  </data>
+  <data name="PremiumStars" xml:space="preserve">
+    <value>Sao Telegram</value>
+  </data>
+  <data name="PremiumCheckStars" xml:space="preserve">
+    <value>Xem số dư Sao</value>
+  </data>
+  <data name="PremiumStarsBalance" xml:space="preserve">
+    <value>Số dư {0:0.#########} Sao</value>
+  </data>
+  <data name="PremiumBenefits" xml:space="preserve">
+    <value>Tính năng Premium và mức hỗ trợ trong app</value>
+  </data>
+  <data name="PremiumLimits" xml:space="preserve">
+    <value>Giới hạn tài khoản</value>
+  </data>
+  <data name="PremiumLimitValues" xml:space="preserve">
+    <value>Miễn phí {0:N0} · Premium {1:N0}</value>
+  </data>
+  <data name="PremiumTranscribe" xml:space="preserve">
+    <value>Chuyển thành văn bản</value>
+  </data>
+  <data name="PremiumViewTranscript" xml:space="preserve">
+    <value>Bản chép lời</value>
+  </data>
+  <data name="AccountLoadMore" xml:space="preserve">
+    <value>Tải thêm</value>
+  </data>
+  <data name="StarsHistory" xml:space="preserve">
+    <value>Lịch sử Sao</value>
+  </data>
+  <data name="StarsTransaction" xml:space="preserve">
+    <value>Giao dịch Sao</value>
+  </data>
+  <data name="StarsRefund" xml:space="preserve">
+    <value>Hoàn tiền</value>
+  </data>
+  <data name="StarsNoTransactions" xml:space="preserve">
+    <value>Chưa có giao dịch Sao.</value>
+  </data>
+  <data name="ProfileGift" xml:space="preserve">
+    <value>Quà tặng</value>
+  </data>
+  <data name="ProfileGifts" xml:space="preserve">
+    <value>Quà tặng</value>
+  </data>
+  <data name="ProfileNoGifts" xml:space="preserve">
+    <value>Hồ sơ này chưa có quà tặng.</value>
+  </data>
+  <data name="ProfileStories" xml:space="preserve">
+    <value>Tin</value>
+  </data>
+  <data name="ProfileNoStories" xml:space="preserve">
+    <value>Không có tin đang hiển thị.</value>
+  </data>
+  <data name="StoryPrevious" xml:space="preserve">
+    <value>Tin trước</value>
+  </data>
+  <data name="StoryNext" xml:space="preserve">
+    <value>Tin tiếp theo</value>
+  </data>
+  <data name="StoryUnsupported" xml:space="preserve">
+    <value>Định dạng tin này cần một ứng dụng Telegram khác.</value>
+  </data>
+  <data name="ProfileBoosts" xml:space="preserve">
+    <value>Lượt tăng cấp</value>
+  </data>
+  <data name="ProfileBoostSummary" xml:space="preserve">
+    <value>Cấp {0} · {1} lượt tăng cấp</value>
+  </data>
+  <data name="ProfileBoostNext" xml:space="preserve">
+    <value>Cần thêm {0} lượt để lên cấp.</value>
+  </data>
+  <data name="MessageTranslate" xml:space="preserve">
+    <value>Dịch</value>
+  </data>
+  <data name="ProfileApplyBoost" xml:space="preserve">
+    <value>Tăng cấp</value>
+  </data>
+  <data name="ProfileApplyBoostPrompt" xml:space="preserve">
+    <value>Dùng một lượt tăng cấp còn trống cho {0}?</value>
+  </data>
+  <data name="ProfileBoostApplied" xml:space="preserve">
+    <value>Đã dùng lượt tăng cấp.</value>
+  </data>
+  <data name="ProfileBusiness" xml:space="preserve">
+    <value>Doanh nghiệp</value>
+  </data>
+  <data name="BusinessLocalTime" xml:space="preserve">
+    <value>giờ địa phương</value>
+  </data>
+  <data name="BusinessHours" xml:space="preserve">
+    <value>Giờ mở cửa ({0})</value>
+  </data>
+  <data name="MediaSelect" xml:space="preserve">
+    <value>Chọn ảnh hoặc video</value>
+  </data>
+  <data name="MediaAlbumLimit" xml:space="preserve">
+    <value>Chọn tối đa 10 mục để gửi album, hoặc gửi dưới dạng tệp.</value>
+  </data>
+  <data name="LanguageSearch" xml:space="preserve">
+    <value>Tìm ngôn ngữ</value>
+  </data>
+  <data name="LanguageDownloaded" xml:space="preserve">
+    <value>Ngôn ngữ đã tải</value>
+  </data>
+  <data name="LanguageCurrent" xml:space="preserve">
+    <value>Ngôn ngữ đang dùng</value>
+  </data>
+  <data name="LanguageCommunity" xml:space="preserve">
+    <value>Cộng đồng</value>
+  </data>
+  <data name="LanguageOffline" xml:space="preserve">
+    <value>Đang hiển thị ngôn ngữ đã lưu. Hãy thử lại để cập nhật danh sách.</value>
+  </data>
+  <data name="LanguageLoadFailed" xml:space="preserve">
+    <value>Không tải được danh sách ngôn ngữ. Hãy thử lại.</value>
+  </data>
+  <data name="LanguageChangeFailed" xml:space="preserve">
+    <value>Không đổi được ngôn ngữ. Hãy thử lại.</value>
+  </data>
+  <data name="StorageCachedMedia" xml:space="preserve">
+    <value>Nội dung đã lưu đệm trên máy</value>
+  </data>
+  <data name="StorageUnavailable" xml:space="preserve">
+    <value>Không cập nhật được dung lượng. Hãy thử lại.</value>
+  </data>
+  <data name="StorageRefresh" xml:space="preserve">
+    <value>Cập nhật dung lượng</value>
+  </data>
+  <data name="StorageByChat" xml:space="preserve">
+    <value>Xem dung lượng theo chat</value>
+  </data>
+  <data name="SettingsNavigationBar" xml:space="preserve">
+    <value>Ẩn thanh điều hướng Windows</value>
+  </data>
+  <data name="SettingsPlaybackUnavailable" xml:space="preserve">
+    <value>Bản này chưa hỗ trợ tự phát video.</value>
+  </data>
+  <data name="PremiumRequiresClient" xml:space="preserve">
+    <value>Tính năng này cần một ứng dụng Telegram khác.</value>
+  </data>
+  <data name="NetworkNoStats" xml:space="preserve">
+    <value>Chưa có dữ liệu sử dụng mạng.</value>
+  </data>
+  <data name="PremiumFeatureIncreasedLimits" xml:space="preserve">
+    <value>Giới hạn cao hơn</value>
+  </data>
+  <data name="PremiumFeatureIncreasedLimitsDescription" xml:space="preserve">
+    <value>So sánh các giới hạn của tài khoản ở bên dưới.</value>
+  </data>
+  <data name="PremiumFeatureIncreasedUploadFileSize" xml:space="preserve">
+    <value>Tải tệp lớn hơn</value>
+  </data>
+  <data name="PremiumFeatureIncreasedUploadFileSizeDescription" xml:space="preserve">
+    <value>Quyền lợi của tài khoản Telegram. Tải tệp lớn trên x3 vẫn cần kiểm tra.</value>
+  </data>
+  <data name="PremiumFeatureImprovedDownloadSpeed" xml:space="preserve">
+    <value>Tải xuống nhanh hơn</value>
+  </data>
+  <data name="PremiumFeatureImprovedDownloadSpeedDescription" xml:space="preserve">
+    <value>Tốc độ phụ thuộc vào Telegram, mạng và thiết bị.</value>
+  </data>
+  <data name="PremiumFeatureVoiceRecognition" xml:space="preserve">
+    <value>Chép lời tin nhắn thoại và video</value>
+  </data>
+  <data name="PremiumFeatureVoiceRecognitionDescription" xml:space="preserve">
+    <value>Mở menu tin nhắn để chuyển thành văn bản hoặc xem bản chép lời.</value>
+  </data>
+  <data name="PremiumFeatureDisabledAds" xml:space="preserve">
+    <value>Tin nhắn được tài trợ</value>
+  </data>
+  <data name="PremiumFeatureDisabledAdsDescription" xml:space="preserve">
+    <value>Khoilegram chưa có phần xử lý riêng cho tin nhắn được tài trợ.</value>
+  </data>
+  <data name="PremiumFeatureUniqueReactions" xml:space="preserve">
+    <value>Biểu cảm Premium</value>
+  </data>
+  <data name="PremiumFeatureUniqueReactionsDescription" xml:space="preserve">
+    <value>Bộ chọn hiển thị biểu cảm thường và tùy chỉnh mà Telegram cung cấp cho tin nhắn.</value>
+  </data>
+  <data name="PremiumFeatureUniqueStickers" xml:space="preserve">
+    <value>Nhãn dán Premium</value>
+  </data>
+  <data name="PremiumFeatureUniqueStickersDescription" xml:space="preserve">
+    <value>Bạn có thể xem nhãn dán. Danh mục và hiệu ứng Premium vẫn cần phát triển.</value>
+  </data>
+  <data name="PremiumFeatureCustomEmoji" xml:space="preserve">
+    <value>Emoji tùy chỉnh</value>
+  </data>
+  <data name="PremiumFeatureCustomEmojiDescription" xml:space="preserve">
+    <value>Có thể chọn emoji làm trạng thái. Một số kiểu emoji trong tin nhắn vẫn cần phát triển.</value>
+  </data>
+  <data name="PremiumFeatureAdvancedChatManagement" xml:space="preserve">
+    <value>Quản lý chat nâng cao</value>
+  </data>
+  <data name="PremiumFeatureProfileBadge" xml:space="preserve">
+    <value>Huy hiệu Premium</value>
+  </data>
+  <data name="PremiumFeatureProfileBadgeDescription" xml:space="preserve">
+    <value>Hiện trên hồ sơ, danh sách chat và trang tài khoản.</value>
+  </data>
+  <data name="PremiumFeatureEmojiStatus" xml:space="preserve">
+    <value>Trạng thái emoji</value>
+  </data>
+  <data name="PremiumFeatureEmojiStatusDescription" xml:space="preserve">
+    <value>Chọn hoặc xóa trạng thái emoji ở trên.</value>
+  </data>
+  <data name="PremiumFeatureAnimatedProfilePhoto" xml:space="preserve">
+    <value>Ảnh đại diện động</value>
+  </data>
+  <data name="PremiumFeatureForumTopicIcon" xml:space="preserve">
+    <value>Icon chủ đề tùy chỉnh</value>
+  </data>
+  <data name="PremiumFeatureForumTopicIconDescription" xml:space="preserve">
+    <value>Danh sách chủ đề hiển thị ảnh tĩnh của emoji mà Telegram cung cấp.</value>
+  </data>
+  <data name="PremiumFeatureAppIcons" xml:space="preserve">
+    <value>Icon ứng dụng</value>
+  </data>
+  <data name="PremiumFeatureRealTimeChatTranslation" xml:space="preserve">
+    <value>Dịch chat theo thời gian thực</value>
+  </data>
+  <data name="PremiumFeatureRealTimeChatTranslationDescription" xml:space="preserve">
+    <value>Có thể dịch từng tin bằng menu tin nhắn. Dịch tự động cả chat vẫn cần phát triển.</value>
+  </data>
+  <data name="PremiumFeatureUpgradedStories" xml:space="preserve">
+    <value>Tính năng nâng cao cho Tin</value>
+  </data>
+  <data name="PremiumFeatureUpgradedStoriesDescription" xml:space="preserve">
+    <value>Mở hồ sơ để xem tin ảnh hoặc video đang hoạt động. Tính năng đăng tin vẫn cần phát triển.</value>
+  </data>
+  <data name="PremiumFeatureChatBoost" xml:space="preserve">
+    <value>Tăng cấp nhóm và kênh</value>
+  </data>
+  <data name="PremiumFeatureChatBoostDescription" xml:space="preserve">
+    <value>Xem trạng thái và dùng lượt tăng cấp còn trống từ hồ sơ nhóm hoặc kênh.</value>
+  </data>
+  <data name="PremiumFeatureAccentColor" xml:space="preserve">
+    <value>Màu hồ sơ</value>
+  </data>
+  <data name="PremiumFeatureBackgroundForBoth" xml:space="preserve">
+    <value>Hình nền chat dùng chung</value>
+  </data>
+  <data name="PremiumFeatureSavedMessagesTags" xml:space="preserve">
+    <value>Thẻ trong Tin nhắn đã lưu</value>
+  </data>
+  <data name="PremiumFeatureMessagePrivacy" xml:space="preserve">
+    <value>Quyền riêng tư tin nhắn</value>
+  </data>
+  <data name="PremiumFeatureLastSeenTimes" xml:space="preserve">
+    <value>Giờ hoạt động và giờ đọc</value>
+  </data>
+  <data name="PremiumFeatureBusiness" xml:space="preserve">
+    <value>Telegram Business</value>
+  </data>
+  <data name="PremiumFeatureBusinessDescription" xml:space="preserve">
+    <value>Hồ sơ hiển thị thông tin doanh nghiệp đã công bố. Cài đặt doanh nghiệp vẫn cần phát triển.</value>
+  </data>
+  <data name="PremiumFeatureMessageEffects" xml:space="preserve">
+    <value>Hiệu ứng tin nhắn</value>
+  </data>
+  <data name="PremiumFeatureChecklists" xml:space="preserve">
+    <value>Danh sách việc cần làm</value>
+  </data>
+  <data name="PremiumFeatureChecklistsDescription" xml:space="preserve">
+    <value>Xem và đánh dấu việc khi có quyền. Tính năng tạo danh sách vẫn cần phát triển.</value>
+  </data>
+  <data name="PremiumFeaturePaidMessages" xml:space="preserve">
+    <value>Tin nhắn trả phí</value>
+  </data>
+  <data name="PremiumFeatureProtectPrivateChatContent" xml:space="preserve">
+    <value>Bảo vệ nội dung chat riêng</value>
+  </data>
+  <data name="PremiumFeatureTextComposition" xml:space="preserve">
+    <value>Kiểu soạn thảo văn bản</value>
+  </data>
+  <data name="PremiumFeatureRichMessages" xml:space="preserve">
+    <value>Tin nhắn có định dạng nâng cao</value>
+  </data>
+  <data name="PremiumCountSupergroupCount" xml:space="preserve">
+    <value>Số kênh và nhóm đã tham gia</value>
+  </data>
+  <data name="PremiumCountPinnedChatCount" xml:space="preserve">
+    <value>Số chat đã ghim</value>
+  </data>
+  <data name="PremiumCountCreatedPublicChatCount" xml:space="preserve">
+    <value>Số chat công khai đã tạo</value>
+  </data>
+  <data name="PremiumCountSavedAnimationCount" xml:space="preserve">
+    <value>Số ảnh GIF đã lưu</value>
+  </data>
+  <data name="PremiumCountFavoriteStickerCount" xml:space="preserve">
+    <value>Số nhãn dán yêu thích</value>
+  </data>
+  <data name="PremiumCountChatFolderCount" xml:space="preserve">
+    <value>Số thư mục chat</value>
+  </data>
+  <data name="PremiumCountChatFolderChosenChatCount" xml:space="preserve">
+    <value>Số chat mỗi thư mục</value>
+  </data>
+  <data name="PremiumCountPinnedArchivedChatCount" xml:space="preserve">
+    <value>Số chat ghim trong kho lưu trữ</value>
+  </data>
+  <data name="PremiumCountPinnedSavedMessagesTopicCount" xml:space="preserve">
+    <value>Số chủ đề ghim trong Tin nhắn đã lưu</value>
+  </data>
+  <data name="PremiumCountMessageTextLength" xml:space="preserve">
+    <value>Độ dài tin nhắn</value>
+  </data>
+  <data name="PremiumCountCaptionLength" xml:space="preserve">
+    <value>Độ dài chú thích</value>
+  </data>
+  <data name="PremiumCountBioLength" xml:space="preserve">
+    <value>Độ dài tiểu sử</value>
+  </data>
+  <data name="PremiumCountChatFolderInviteLinkCount" xml:space="preserve">
+    <value>Số liên kết mời vào thư mục</value>
+  </data>
+  <data name="PremiumCountShareableChatFolderCount" xml:space="preserve">
+    <value>Số thư mục có thể chia sẻ</value>
+  </data>
+  <data name="PremiumCountActiveStoryCount" xml:space="preserve">
+    <value>Số tin đang hoạt động</value>
+  </data>
+  <data name="PremiumCountWeeklyPostedStoryCount" xml:space="preserve">
+    <value>Số tin mỗi tuần</value>
+  </data>
+  <data name="PremiumCountMonthlyPostedStoryCount" xml:space="preserve">
+    <value>Số tin mỗi tháng</value>
+  </data>
+  <data name="PremiumCountStoryCaptionLength" xml:space="preserve">
+    <value>Độ dài chú thích của tin</value>
+  </data>
+  <data name="PremiumCountStorySuggestedReactionAreaCount" xml:space="preserve">
+    <value>Số biểu cảm gợi ý mỗi tin</value>
+  </data>
+  <data name="PremiumCountSimilarChatCount" xml:space="preserve">
+    <value>Số chat tương tự</value>
+  </data>
+  <data name="PremiumCountOwnedBotCount" xml:space="preserve">
+    <value>Số bot sở hữu</value>
+  </data>
+  <data name="PremiumCountCustomTextCompositionStyleCount" xml:space="preserve">
+    <value>Số kiểu soạn thảo</value>
+  </data>
+  <data name="ForumNewTopic" xml:space="preserve"><value>Tạo chủ đề</value></data>
+  <data name="ForumRenameTopic" xml:space="preserve"><value>Đổi tên chủ đề</value></data>
+  <data name="ForumTopicName" xml:space="preserve"><value>Tên chủ đề</value></data>
+  <data name="ForumTopicNameRequired" xml:space="preserve"><value>Nhập tên chủ đề.</value></data>
+  <data name="ForumCloseTopic" xml:space="preserve"><value>Đóng chủ đề</value></data>
+  <data name="ForumReopenTopic" xml:space="preserve"><value>Mở lại chủ đề</value></data>
+  <data name="ForumTopicClosed" xml:space="preserve"><value>Chủ đề đã đóng</value></data>
+</root>

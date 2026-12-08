@@ -1,0 +1,67 @@
+<local:HostedPage
+    x:Class="Khoilegram.Views.Users.UserCreatePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Khoilegram.Views"
+    xmlns:models="using:Khoilegram.Entities"
+    xmlns:controls="using:Khoilegram.Controls"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <local:HostedPage.Header>
+        <controls:ButtonPageHeader
+            Command="{x:Bind ViewModel.SendCommand}"
+            Text="{CustomResource AddContactTitle}"
+            Glyph="&#xE10B;"/>
+    </local:HostedPage.Header>
+    
+    <Grid Background="{ThemeResource PageBackgroundDarkBrush}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel MaxWidth="440" Padding="14,18,14,24">
+                <Border Background="{ThemeResource KhoilegramSurfaceBrush}" CornerRadius="16" Padding="12">
+                    <StackPanel>
+                        <controls:ProfilePicture x:Name="Photo"
+                            Source="{x:Bind ConvertPhoto(ViewModel.FirstName, ViewModel.LastName), Mode=OneWay}"
+                            Width="68" Height="68" HorizontalAlignment="Center" Margin="0,2,0,12"/>
+                        <TextBox x:Name="FirstName" FontSize="16"
+                                 Text="{x:Bind ViewModel.FirstName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                 MaxLength="{StaticResource UserFirstNameMaxLength}"
+                                 PlaceholderText="{CustomResource FirstName}" AutomationProperties.Name="{CustomResource FirstName}"
+                                 Loaded="FirstName_Loaded" MinHeight="44" Background="{ThemeResource KhoilegramControlBrush}"/>
+                        <TextBox Text="{x:Bind ViewModel.LastName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" FontSize="16"
+                                 MaxLength="{StaticResource UserLastNameMaxLength}"
+                                 PlaceholderText="{CustomResource LastName}" AutomationProperties.Name="{CustomResource LastName}"
+                                 Margin="0,8,0,0" MinHeight="44" Background="{ThemeResource KhoilegramControlBrush}"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Background="{ThemeResource KhoilegramSurfaceBrush}" CornerRadius="16" Padding="12" Margin="0,12,0,0">
+                    <StackPanel>
+                        <ComboBox ItemsSource="{x:Bind ViewModel.Countries}"
+                                  SelectedItem="{x:Bind ViewModel.SelectedCountry, Mode=TwoWay}"
+                                  PlaceholderText="{CustomResource ChooseCountry}"
+                                  AutomationProperties.Name="{CustomResource ChooseCountry}"
+                                  MinHeight="44" HorizontalAlignment="Stretch" Background="{ThemeResource KhoilegramControlBrush}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="models:Country">
+                                    <TextBlock Style="{StaticResource BodyTextBlockStyle}" TextTrimming="CharacterEllipsis">
+                                        <Run Text="{x:Bind DisplayName}"/>
+                                        <Run Text="+" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}"/><Run Text="{x:Bind PhoneCode}" Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}"/>
+                                    </TextBlock>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+
+                        <controls:PhoneTextBox x:Name="PrimaryInput"
+                            Text="{x:Bind ViewModel.PhoneNumber, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            Country="{x:Bind ViewModel.SelectedCountry, Mode=TwoWay}"
+                            AutomationProperties.Name="{CustomResource Phone}"
+                            MinHeight="44" FontSize="16" InputScope="TelephoneNumber" IsTextPredictionEnabled="False"
+                            Background="{ThemeResource KhoilegramControlBrush}" Margin="0,8,0,0"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</local:HostedPage>

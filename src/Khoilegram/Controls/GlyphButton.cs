@@ -1,0 +1,53 @@
+﻿using System;
+using Windows.UI.Xaml;
+
+namespace Khoilegram.Controls
+{
+    public class GlyphButton : SimpleButton
+    {
+        public GlyphButton()
+        {
+            DefaultStyleKey = typeof(GlyphButton);
+        }
+
+        public Uri IconUri
+        {
+            get => (Uri)GetValue(IconUriProperty);
+            set => SetValue(IconUriProperty, value);
+        }
+
+        public static readonly DependencyProperty IconUriProperty =
+            DependencyProperty.Register(nameof(IconUri), typeof(Uri), typeof(GlyphButton), new PropertyMetadata(null));
+
+        #region Glyph
+        public string Glyph
+        {
+            get { return (string)GetValue(GlyphProperty); }
+            set { SetValue(GlyphProperty, value); }
+        }
+
+        public static readonly DependencyProperty GlyphProperty =
+            DependencyProperty.Register("Glyph", typeof(string), typeof(GlyphButton), new PropertyMetadata(null));
+        #endregion
+    }
+
+    public class GlyphHyperlinkButton : SimpleHyperlinkButton
+    {
+        public GlyphHyperlinkButton()
+        {
+            DefaultStyleKey = typeof(GlyphHyperlinkButton);
+        }
+
+        #region Glyph
+        public string Glyph
+        {
+            get { return (string)GetValue(GlyphProperty); }
+            set { SetValue(GlyphProperty, value); }
+        }
+
+        public static readonly DependencyProperty GlyphProperty =
+            DependencyProperty.Register("Glyph", typeof(string), typeof(GlyphHyperlinkButton), new PropertyMetadata(null));
+        #endregion
+    }
+
+}

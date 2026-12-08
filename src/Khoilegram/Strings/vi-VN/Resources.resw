@@ -1,0 +1,828 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <data name="AbortPasswordMenu" xml:space="preserve">
+    <value>Hủy thiết lập</value>
+  </data>
+  <data name="AccDescrChangeProfilePicture" xml:space="preserve">
+    <value>Đổi ảnh đại diện</value>
+  </data>
+  <data name="AccDescrMoreOptions" xml:space="preserve">
+    <value>Tùy chọn khác</value>
+  </data>
+  <data name="AccDescrProfilePicture" xml:space="preserve">
+    <value>Ảnh đại diện</value>
+  </data>
+  <data name="Account" xml:space="preserve">
+    <value>Tài khoản</value>
+  </data>
+  <data name="AddExceptions" xml:space="preserve">
+    <value>Thêm ngoại lệ</value>
+  </data>
+  <data name="AddProxy" xml:space="preserve">
+    <value>Thêm proxy</value>
+  </data>
+  <data name="Alert" xml:space="preserve">
+    <value>Hiện thông báo</value>
+  </data>
+  <data name="AllAccounts" xml:space="preserve">
+    <value>Tất cả tài khoản</value>
+  </data>
+  <data name="AlwaysAllow" xml:space="preserve">
+    <value>Luôn cho phép</value>
+  </data>
+  <data name="AlwaysShareWith" xml:space="preserve">
+    <value>Luôn chia sẻ với</value>
+  </data>
+  <data name="Appearance" xml:space="preserve">
+    <value>Giao diện</value>
+  </data>
+  <data name="ArchiveAndMute" xml:space="preserve">
+    <value>Lưu trữ và tắt âm</value>
+  </data>
+  <data name="ArchiveAndMuteInfo" xml:space="preserve">
+    <value>Tự động lưu trữ và tắt âm chat, nhóm và kênh mới từ người ngoài danh bạ.</value>
+  </data>
+  <data name="ArchivedMasks" xml:space="preserve">
+    <value>Mặt nạ đã lưu trữ</value>
+  </data>
+  <data name="ArchivedMasksInfo" xml:space="preserve">
+    <value>Bạn có thể dùng tối đa 200 bộ mặt nạ. Các bộ ít dùng được lưu trữ khi bạn thêm bộ mới.</value>
+  </data>
+  <data name="ArchivedStickers" xml:space="preserve">
+    <value>Nhãn dán đã lưu trữ</value>
+  </data>
+  <data name="ArchivedStickersInfo" xml:space="preserve">
+    <value>Bạn có thể dùng tối đa 200 bộ nhãn dán. Các bộ ít dùng được lưu trữ khi bạn thêm bộ mới.</value>
+  </data>
+  <data name="AskAQuestion" xml:space="preserve">
+    <value>Đặt câu hỏi</value>
+  </data>
+  <data name="AudioAutodownload" xml:space="preserve">
+    <value>Tin nhắn thoại</value>
+  </data>
+  <data name="AutoDownloadFiles" xml:space="preserve">
+    <value>Tệp</value>
+  </data>
+  <data name="AutoDownloadMaxFileSize" xml:space="preserve">
+    <value>Kích thước tệp tối đa</value>
+  </data>
+  <data name="AutoDownloadMedia" xml:space="preserve">
+    <value>Tự tải nội dung đa phương tiện</value>
+  </data>
+  <data name="AutoDownloadPhotos" xml:space="preserve">
+    <value>Ảnh</value>
+  </data>
+  <data name="AutoDownloadVideos" xml:space="preserve">
+    <value>Video</value>
+  </data>
+  <data name="AutoLock" xml:space="preserve">
+    <value>Tự khóa</value>
+  </data>
+  <data name="AutoLockInfo" xml:space="preserve">
+    <value>Yêu cầu mã khóa nếu bạn rời app trong một khoảng thời gian.</value>
+  </data>
+  <data name="AutoNightAutomatic" xml:space="preserve">
+    <value>Tự động</value>
+  </data>
+  <data name="AutoNightBrightness" xml:space="preserve">
+    <value>Ngưỡng độ sáng</value>
+  </data>
+  <data name="AutoNightDisabled" xml:space="preserve">
+    <value>Đã tắt</value>
+  </data>
+  <data name="AutoNightFrom" xml:space="preserve">
+    <value>Từ</value>
+  </data>
+  <data name="AutoNightLocation" xml:space="preserve">
+    <value>Theo giờ mặt trời mọc và lặn tại địa phương</value>
+  </data>
+  <data name="AutoNightSchedule" xml:space="preserve">
+    <value>Lịch</value>
+  </data>
+  <data name="AutoNightScheduled" xml:space="preserve">
+    <value>Theo lịch</value>
+  </data>
+  <data name="AutoNightTheme" xml:space="preserve">
+    <value>Chế độ tối tự động</value>
+  </data>
+  <data name="AutoNightTo" xml:space="preserve">
+    <value>Đến</value>
+  </data>
+  <data name="AutoNightUpdateLocation" xml:space="preserve">
+    <value>Cập nhật vị trí</value>
+  </data>
+  <data name="AutodownloadChannels" xml:space="preserve">
+    <value>Kênh</value>
+  </data>
+  <data name="AutodownloadContacts" xml:space="preserve">
+    <value>Danh bạ</value>
+  </data>
+  <data name="AutodownloadGroupChats" xml:space="preserve">
+    <value>Chat nhóm</value>
+  </data>
+  <data name="AutodownloadPrivateChats" xml:space="preserve">
+    <value>Chat riêng</value>
+  </data>
+  <data name="AutomaticMediaDownload" xml:space="preserve">
+    <value>Tự động tải nội dung đa phương tiện</value>
+  </data>
+  <data name="AutoplayGIF" xml:space="preserve">
+    <value>Ảnh GIF</value>
+  </data>
+  <data name="AutoplayMedia" xml:space="preserve">
+    <value>Tự động phát</value>
+  </data>
+  <data name="AutoplayVideo" xml:space="preserve">
+    <value>Video</value>
+  </data>
+  <data name="BackgroundSync" xml:space="preserve">
+    <value>Kiểm tra trong nền</value>
+  </data>
+  <data name="BackgroundSyncEnabled" xml:space="preserve">
+    <value>Kiểm tra tin nhắn mới mỗi 15 phút</value>
+  </data>
+  <data name="BackgroundSyncInfo" xml:space="preserve">
+    <value>Dùng khi thông báo đẩy tức thì chưa hoạt động. Windows quyết định thời điểm kiểm tra, nên thông báo có thể chậm từ 15 phút trở lên và dùng thêm pin, dữ liệu. App tự dừng kiểm tra khi nhận được thông báo đẩy tức thì.</value>
+  </data>
+  <data name="BadgeNumber" xml:space="preserve">
+    <value>Số trên huy hiệu</value>
+  </data>
+  <data name="BadgeNumberMutedChats" xml:space="preserve">
+    <value>Tính cả chat đã tắt âm</value>
+  </data>
+  <data name="BadgeNumberUnread" xml:space="preserve">
+    <value>Đếm tin nhắn chưa đọc</value>
+  </data>
+  <data name="BlockedUsers" xml:space="preserve">
+    <value>Người dùng đã chặn</value>
+  </data>
+  <data name="BlockedUsersInfo" xml:space="preserve">
+    <value>Người dùng bị chặn không thể liên hệ với bạn hoặc xem thời gian bạn hoạt động lần cuối.</value>
+  </data>
+  <data name="BubbleRadius" xml:space="preserve">
+    <value>Bo góc tin nhắn</value>
+  </data>
+  <data name="BuiltInThemes" xml:space="preserve">
+    <value>Giao diện tích hợp</value>
+  </data>
+  <data name="BytesReceived" xml:space="preserve">
+    <value>Dữ liệu đã nhận</value>
+  </data>
+  <data name="BytesSent" xml:space="preserve">
+    <value>Dữ liệu đã gửi</value>
+  </data>
+  <data name="CacheClear" xml:space="preserve">
+    <value>Xóa bộ nhớ đệm</value>
+  </data>
+  <data name="CacheEmpty" xml:space="preserve">
+    <value>Bộ nhớ đệm trống.</value>
+  </data>
+  <data name="CacheWasCleared" xml:space="preserve">
+    <value>Đã xóa bộ nhớ đệm.</value>
+  </data>
+  <data name="Calls" xml:space="preserve">
+    <value>Cuộc gọi</value>
+  </data>
+  <data name="CallsDataUsage" xml:space="preserve">
+    <value>Cuộc gọi</value>
+  </data>
+  <data name="CallsTotalTime" xml:space="preserve">
+    <value>Tổng thời gian</value>
+  </data>
+  <data name="Cancel" xml:space="preserve">
+    <value>Hủy</value>
+  </data>
+  <data name="ChangePasscode" xml:space="preserve">
+    <value>Đổi mã khóa</value>
+  </data>
+  <data name="ChangePasscodeInfo" xml:space="preserve">
+    <value>Khi đặt mã khóa, biểu tượng ổ khóa sẽ xuất hiện ở trang Chat. Chạm vào để khóa hoặc mở khóa app. Nếu quên mã, bạn cần cài lại app và sẽ mất các chat bí mật trên máy này.</value>
+  </data>
+  <data name="ChangePassword" xml:space="preserve">
+    <value>Đổi mật khẩu</value>
+  </data>
+  <data name="ChangePhoneHelp" xml:space="preserve">
+    <value>Chúng tôi sẽ gửi mã xác nhận qua SMS đến số mới của bạn.</value>
+  </data>
+  <data name="ChangePhoneNewNumber" xml:space="preserve">
+    <value>Số mới</value>
+  </data>
+  <data name="ChangeRecoveryEmail" xml:space="preserve">
+    <value>Đổi email khôi phục</value>
+  </data>
+  <data name="ChatBackground" xml:space="preserve">
+    <value>Hình nền chat</value>
+  </data>
+  <data name="ChatCamera" xml:space="preserve">
+    <value>Máy ảnh</value>
+  </data>
+  <data name="ChatList" xml:space="preserve">
+    <value>Cách hiển thị danh sách chat</value>
+  </data>
+  <data name="ChatListDefault" xml:space="preserve">
+    <value>Hai dòng</value>
+  </data>
+  <data name="ChatListExpanded" xml:space="preserve">
+    <value>Ba dòng</value>
+  </data>
+  <data name="ChatSettings" xml:space="preserve">
+    <value>Cài đặt chat</value>
+  </data>
+  <data name="ChooseCountry" xml:space="preserve">
+    <value>Chọn quốc gia</value>
+  </data>
+  <data name="ClearCache" xml:space="preserve">
+    <value>Xóa bộ nhớ đệm</value>
+  </data>
+  <data name="ClearCacheInfo" xml:space="preserve">
+    <value>Bạn có thể tải lại nội dung từ Telegram khi cần.</value>
+  </data>
+  <data name="ClearMediaCache" xml:space="preserve">
+    <value>Xóa bộ nhớ đệm</value>
+  </data>
+  <data name="ClearOtherSessionsHelp" xml:space="preserve">
+    <value>Đăng xuất khỏi mọi thiết bị khác, trừ thiết bị này.</value>
+  </data>
+  <data name="ClearOtherWebSessionsHelp" xml:space="preserve">
+    <value>Bạn có thể dùng Telegram để đăng nhập ở các trang web có hỗ trợ.</value>
+  </data>
+  <data name="Close" xml:space="preserve">
+    <value>Đóng</value>
+  </data>
+  <data name="Code" xml:space="preserve">
+    <value>Mã</value>
+  </data>
+  <data name="ColorTheme" xml:space="preserve">
+    <value>Màu giao diện</value>
+  </data>
+  <data name="ColorThemes" xml:space="preserve">
+    <value>Màu giao diện</value>
+  </data>
+  <data name="ContactJoined" xml:space="preserve">
+    <value>Liên hệ tham gia Telegram</value>
+  </data>
+  <data name="Contacts" xml:space="preserve">
+    <value>Danh bạ</value>
+  </data>
+  <data name="Continue" xml:space="preserve">
+    <value>Tiếp tục</value>
+  </data>
+  <data name="CreateNewThemeMenu" xml:space="preserve">
+    <value>Tạo giao diện mới</value>
+  </data>
+  <data name="CurrentSession" xml:space="preserve">
+    <value>Phiên hiện tại</value>
+  </data>
+  <data name="CustomCallInfo" xml:space="preserve">
+    <value>Những người này được phép hoặc bị chặn gọi cho bạn theo ngoại lệ.</value>
+  </data>
+  <data name="CustomHelp" xml:space="preserve">
+    <value>Nếu không chia sẻ giờ hoạt động của mình với một người, bạn chỉ thấy khoảng thời gian họ hoạt động gần nhất.</value>
+  </data>
+  <data name="CustomP2PInfo" xml:space="preserve">
+    <value>Các cuộc gọi với những người này áp dụng ngoại lệ kết nối trực tiếp.</value>
+  </data>
+  <data name="CustomShareInfo" xml:space="preserve">
+    <value>Những người này được phép hoặc bị chặn thêm bạn vào nhóm hay kênh theo ngoại lệ.</value>
+  </data>
+  <data name="CustomShareSettingsHelp" xml:space="preserve">
+    <value>Thêm người dùng hoặc cả nhóm để áp dụng ngoại lệ cho các cài đặt phía trên.</value>
+  </data>
+  <data name="CustomThemes" xml:space="preserve">
+    <value>Giao diện tùy chỉnh</value>
+  </data>
+  <data name="DataSettings" xml:space="preserve">
+    <value>Dữ liệu và dung lượng</value>
+  </data>
+  <data name="DataUsage" xml:space="preserve">
+    <value>Dung lượng và mức dùng dữ liệu</value>
+  </data>
+  <data name="DaysOther" xml:space="preserve">
+    <value>{0} ngày</value>
+  </data>
+  <data name="Delete" xml:space="preserve">
+    <value>Xóa</value>
+  </data>
+  <data name="DeleteAccountHelp" xml:space="preserve">
+    <value>Nếu bạn không đăng nhập trong khoảng thời gian này, Telegram sẽ xóa tài khoản, tin nhắn và danh bạ của bạn.</value>
+  </data>
+  <data name="DeleteAccountIfAwayFor2" xml:space="preserve">
+    <value>Xóa tài khoản nếu vắng mặt trong</value>
+  </data>
+  <data name="DeleteLocalization" xml:space="preserve">
+    <value>Bạn có muốn xóa gói ngôn ngữ đã tải?</value>
+  </data>
+  <data name="Devices" xml:space="preserve">
+    <value>Thiết bị</value>
+  </data>
+  <data name="DidNotGetTheCode" xml:space="preserve">
+    <value>Chưa nhận được mã?</value>
+  </data>
+  <data name="DistanceUnits" xml:space="preserve">
+    <value>Đơn vị khoảng cách</value>
+  </data>
+  <data name="Done" xml:space="preserve">
+    <value>Xong</value>
+  </data>
+  <data name="EditName" xml:space="preserve">
+    <value>Sửa tên</value>
+  </data>
+  <data name="EmailPasswordConfirmText2" xml:space="preserve">
+    <value>Để hoàn tất xác minh hai bước, nhập mã vừa được gửi đến email của bạn. Hãy kiểm tra cả thư rác.</value>
+  </data>
+  <data name="EnableAllStreamingInfo" xml:space="preserve">
+    <value>Một số video cũ có thể cần tải xuống trước khi phát.</value>
+  </data>
+  <data name="EnableStreaming" xml:space="preserve">
+    <value>Phát video và âm thanh khi đang tải</value>
+  </data>
+  <data name="EnabledPasswordText" xml:space="preserve">
+    <value>Bạn đã bật xác minh hai bước. Mật khẩu này sẽ được yêu cầu khi đăng nhập Telegram.</value>
+  </data>
+  <data name="ErrorOccurred" xml:space="preserve">
+    <value>Đã xảy ra lỗi.</value>
+  </data>
+  <data name="Events" xml:space="preserve">
+    <value>Sự kiện</value>
+  </data>
+  <data name="FeaturedStickers" xml:space="preserve">
+    <value>Nhãn dán thịnh hành</value>
+  </data>
+  <data name="FeaturedStickersInfo" xml:space="preserve">
+    <value>Các nhãn dán đang thịnh hành trên Telegram. Bạn có thể thêm nhãn dán của mình bằng bot @stickers.</value>
+  </data>
+  <data name="Filters" xml:space="preserve">
+    <value>Thư mục</value>
+  </data>
+  <data name="ForgotPassword" xml:space="preserve">
+    <value>Quên mật khẩu?</value>
+  </data>
+  <data name="FromCamera" xml:space="preserve">
+    <value>Chụp ảnh</value>
+  </data>
+  <data name="FromGalley" xml:space="preserve">
+    <value>Từ thư viện</value>
+  </data>
+  <data name="GroupsAndChannels" xml:space="preserve">
+    <value>Nhóm và kênh</value>
+  </data>
+  <data name="GroupsAndChannelsHelp" xml:space="preserve">
+    <value>Chọn ai có thể thêm bạn vào nhóm và kênh.</value>
+  </data>
+  <data name="HideSystemNavigationBar" xml:space="preserve">
+    <value>Ẩn thanh điều hướng hệ thống</value>
+  </data>
+  <data name="InAppNotifications" xml:space="preserve">
+    <value>Thông báo trong app</value>
+  </data>
+  <data name="InAppPreview" xml:space="preserve">
+    <value>Xem trước trong app</value>
+  </data>
+  <data name="InAppSounds" xml:space="preserve">
+    <value>Âm thanh trong app</value>
+  </data>
+  <data name="InAppVibrate" xml:space="preserve">
+    <value>Rung trong app</value>
+  </data>
+  <data name="KeepMedia" xml:space="preserve">
+    <value>Thời gian giữ nội dung</value>
+  </data>
+  <data name="KeepMediaForever" xml:space="preserve">
+    <value>Luôn giữ</value>
+  </data>
+  <data name="KeepMediaInfo" xml:space="preserve">
+    <value>Ảnh, video và tệp trong chat đám mây sẽ được dọn khỏi bộ nhớ đệm nếu bạn không mở trong thời gian này. Bạn có thể tải lại từ Telegram khi cần.</value>
+  </data>
+  <data name="Language" xml:space="preserve">
+    <value>Ngôn ngữ</value>
+  </data>
+  <data name="LanguageName" xml:space="preserve">
+    <value>Tiếng Việt</value>
+  </data>
+  <data name="LanguageNameInEnglish" xml:space="preserve">
+    <value>Vietnamese</value>
+  </data>
+  <data name="LargeEmoji" xml:space="preserve">
+    <value>Emoji lớn</value>
+  </data>
+  <data name="LastSeenContacts" xml:space="preserve">
+    <value>Danh bạ của tôi</value>
+  </data>
+  <data name="LastSeenEverybody" xml:space="preserve">
+    <value>Mọi người</value>
+  </data>
+  <data name="LastSeenNobody" xml:space="preserve">
+    <value>Không ai</value>
+  </data>
+  <data name="LastSeenTitle" xml:space="preserve">
+    <value>Ai có thể xem giờ bạn hoạt động lần cuối?</value>
+  </data>
+  <data name="Loading" xml:space="preserve">
+    <value>Đang tải…</value>
+  </data>
+  <data name="LocalDatabase" xml:space="preserve">
+    <value>Cơ sở dữ liệu trên máy</value>
+  </data>
+  <data name="LoopAnimatedStickers" xml:space="preserve">
+    <value>Lặp lại nhãn dán động</value>
+  </data>
+  <data name="LoopAnimatedStickersInfo" xml:space="preserve">
+    <value>Nhãn dán động sẽ phát lặp trong chat.</value>
+  </data>
+  <data name="Masks" xml:space="preserve">
+    <value>Mặt nạ</value>
+  </data>
+  <data name="MasksInfo" xml:space="preserve">
+    <value>Bạn có thể thêm mặt nạ vào ảnh trong trình chỉnh sửa trước khi gửi.</value>
+  </data>
+  <data name="MessagePreview" xml:space="preserve">
+    <value>Xem trước tin nhắn</value>
+  </data>
+  <data name="MonthsOther" xml:space="preserve">
+    <value>{0} tháng</value>
+  </data>
+  <data name="NetworkUsage" xml:space="preserve">
+    <value>Mức dùng dữ liệu</value>
+  </data>
+  <data name="NeverAllow" xml:space="preserve">
+    <value>Không bao giờ cho phép</value>
+  </data>
+  <data name="NeverShareWith" xml:space="preserve">
+    <value>Không bao giờ chia sẻ với</value>
+  </data>
+  <data name="NewChatsFromNonContacts" xml:space="preserve">
+    <value>Chat mới từ người ngoài danh bạ</value>
+  </data>
+  <data name="NoResult" xml:space="preserve">
+    <value>Không có kết quả</value>
+  </data>
+  <data name="NotificationsAndSounds" xml:space="preserve">
+    <value>Thông báo và âm thanh</value>
+  </data>
+  <data name="NotificationsExceptions" xml:space="preserve">
+    <value>Ngoại lệ</value>
+  </data>
+  <data name="NotificationsForChannels" xml:space="preserve">
+    <value>Thông báo kênh</value>
+  </data>
+  <data name="NotificationsForGroups" xml:space="preserve">
+    <value>Thông báo nhóm</value>
+  </data>
+  <data name="NotificationsForPrivateChats" xml:space="preserve">
+    <value>Thông báo chat riêng</value>
+  </data>
+  <data name="OK" xml:space="preserve">
+    <value>Đồng ý</value>
+  </data>
+  <data name="Online" xml:space="preserve">
+    <value>đang hoạt động</value>
+  </data>
+  <data name="OtherWebSessions" xml:space="preserve">
+    <value>Trang web đã kết nối</value>
+  </data>
+  <data name="P2PEnabledWith" xml:space="preserve">
+    <value>Dùng kết nối trực tiếp với</value>
+  </data>
+  <data name="Passcode" xml:space="preserve">
+    <value>Mã khóa ứng dụng</value>
+  </data>
+  <data name="PasswordHint" xml:space="preserve">
+    <value>Gợi ý mật khẩu</value>
+  </data>
+  <data name="PasswordHintPlaceholder" xml:space="preserve">
+    <value>Gợi ý</value>
+  </data>
+  <data name="PasswordHintText" xml:space="preserve">
+    <value>Tạo gợi ý cho mật khẩu</value>
+  </data>
+  <data name="PhoneNumberChange" xml:space="preserve">
+    <value>Đổi số điện thoại</value>
+  </data>
+  <data name="PhoneNumberHelp" xml:space="preserve">
+    <value>Bạn có thể đổi số điện thoại Telegram. Tài khoản và dữ liệu trên đám mây sẽ chuyển sang số mới.</value>
+  </data>
+  <data name="PinnedMessages" xml:space="preserve">
+    <value>Tin nhắn đã ghim</value>
+  </data>
+  <data name="PleaseEnterFirstPassword" xml:space="preserve">
+    <value>Nhập mật khẩu</value>
+  </data>
+  <data name="PleaseReEnterPassword" xml:space="preserve">
+    <value>Nhập lại mật khẩu</value>
+  </data>
+  <data name="PrivacyAdvanced" xml:space="preserve">
+    <value>Nâng cao</value>
+  </data>
+  <data name="PrivacyBots" xml:space="preserve">
+    <value>Bot và trang web</value>
+  </data>
+  <data name="PrivacyBotsInfo" xml:space="preserve">
+    <value>Các trang web mà bạn đã dùng Telegram để đăng nhập.</value>
+  </data>
+  <data name="PrivacyCallsP2PHelp" xml:space="preserve">
+    <value>Khi tắt kết nối trực tiếp, cuộc gọi đi qua máy chủ Telegram để ẩn địa chỉ IP của bạn. Chất lượng âm thanh hoặc video có thể giảm.</value>
+  </data>
+  <data name="PrivacyDeleteCloudDrafts" xml:space="preserve">
+    <value>Xóa mọi bản nháp trên đám mây</value>
+  </data>
+  <data name="PrivacyForwards" xml:space="preserve">
+    <value>Tin nhắn chuyển tiếp</value>
+  </data>
+  <data name="PrivacyForwardsInfo" xml:space="preserve">
+    <value>Khi người khác chuyển tiếp tin nhắn của bạn, tin nhắn có thể ẩn liên kết đến tài khoản của bạn.</value>
+  </data>
+  <data name="PrivacyForwardsInfo2" xml:space="preserve">
+    <value>Thêm người dùng hoặc cả nhóm để áp dụng ngoại lệ cho các cài đặt phía trên.</value>
+  </data>
+  <data name="PrivacyForwardsTitle" xml:space="preserve">
+    <value>Ai có thể đính kèm liên kết tài khoản của tôi khi chuyển tiếp tin nhắn?</value>
+  </data>
+  <data name="PrivacyLastSeen" xml:space="preserve">
+    <value>Hoạt động gần đây và trực tuyến</value>
+  </data>
+  <data name="PrivacyP2P" xml:space="preserve">
+    <value>Kết nối trực tiếp khi gọi</value>
+  </data>
+  <data name="PrivacyP2P2" xml:space="preserve">
+    <value>Dùng kết nối trực tiếp với</value>
+  </data>
+  <data name="PrivacyP2PHeader" xml:space="preserve">
+    <value>Kết nối trực tiếp</value>
+  </data>
+  <data name="PrivacyPaymentsClear" xml:space="preserve">
+    <value>Xóa thông tin thanh toán và giao hàng</value>
+  </data>
+  <data name="PrivacyPhone" xml:space="preserve">
+    <value>Số điện thoại</value>
+  </data>
+  <data name="PrivacyPhoneInfo" xml:space="preserve">
+    <value>Những người đã lưu số của bạn trong danh bạ cũng thấy số đó trên Telegram.</value>
+  </data>
+  <data name="PrivacyPhoneInfo2" xml:space="preserve">
+    <value>Thêm người dùng hoặc cả nhóm để áp dụng ngoại lệ cho các cài đặt phía trên.</value>
+  </data>
+  <data name="PrivacyPhoneTitle" xml:space="preserve">
+    <value>Ai có thể xem số điện thoại của tôi?</value>
+  </data>
+  <data name="PrivacyPhoneTitle2" xml:space="preserve">
+    <value>Ai có thể tìm tôi bằng số điện thoại?</value>
+  </data>
+  <data name="PrivacyPolicy" xml:space="preserve">
+    <value>Chính sách quyền riêng tư</value>
+  </data>
+  <data name="PrivacyProfilePhoto" xml:space="preserve">
+    <value>Ảnh đại diện</value>
+  </data>
+  <data name="PrivacyProfilePhotoInfo" xml:space="preserve">
+    <value>Bạn có thể chọn ai được xem ảnh đại diện của mình.</value>
+  </data>
+  <data name="PrivacyProfilePhotoInfo2" xml:space="preserve">
+    <value>Thêm người dùng hoặc cả nhóm để áp dụng ngoại lệ cho các cài đặt phía trên.</value>
+  </data>
+  <data name="PrivacyProfilePhotoTitle" xml:space="preserve">
+    <value>Ai có thể xem ảnh đại diện của tôi?</value>
+  </data>
+  <data name="PrivacySettings" xml:space="preserve">
+    <value>Quyền riêng tư và bảo mật</value>
+  </data>
+  <data name="PrivacyTitle" xml:space="preserve">
+    <value>Quyền riêng tư</value>
+  </data>
+  <data name="Proxy" xml:space="preserve">
+    <value>Proxy</value>
+  </data>
+  <data name="ProxyConnections" xml:space="preserve">
+    <value>Kết nối</value>
+  </data>
+  <data name="ProxySettings" xml:space="preserve">
+    <value>Cài đặt proxy</value>
+  </data>
+  <data name="RecentFiles" xml:space="preserve">
+    <value>Tệp gần đây</value>
+  </data>
+  <data name="RecoveryEmail" xml:space="preserve">
+    <value>Email khôi phục</value>
+  </data>
+  <data name="RecoveryEmailTitle" xml:space="preserve">
+    <value>Email khôi phục</value>
+  </data>
+  <data name="ResendCode" xml:space="preserve">
+    <value>Gửi lại mã</value>
+  </data>
+  <data name="ResetAllNotifications" xml:space="preserve">
+    <value>Đặt lại toàn bộ thông báo</value>
+  </data>
+  <data name="ResetAutomaticMediaDownload" xml:space="preserve">
+    <value>Đặt lại cài đặt tự tải</value>
+  </data>
+  <data name="ResetChatBackgrounds" xml:space="preserve">
+    <value>Đặt lại hình nền chat</value>
+  </data>
+  <data name="ResetChatBackgroundsInfo" xml:space="preserve">
+    <value>Xóa hình nền đã tải lên và khôi phục hình nền có sẵn.</value>
+  </data>
+  <data name="ResetStatistics" xml:space="preserve">
+    <value>Đặt lại thống kê</value>
+  </data>
+  <data name="Retry" xml:space="preserve">
+    <value>Thử lại</value>
+  </data>
+  <data name="SETTINGS" xml:space="preserve">
+    <value>Cài đặt</value>
+  </data>
+  <data name="SaveToGallery" xml:space="preserve">
+    <value>Lưu vào thư viện</value>
+  </data>
+  <data name="Search" xml:space="preserve">
+    <value>Tìm kiếm</value>
+  </data>
+  <data name="SecretChat" xml:space="preserve">
+    <value>Chat bí mật</value>
+  </data>
+  <data name="SecretChatLiveTile" xml:space="preserve">
+    <value>Hiện thông báo chat bí mật trên ô động</value>
+  </data>
+  <data name="SecretWebPage" xml:space="preserve">
+    <value>Xem trước liên kết</value>
+  </data>
+  <data name="SecretWebPageInfo" xml:space="preserve">
+    <value>Máy chủ Telegram tạo bản xem trước. Telegram không lưu dữ liệu về các liên kết bạn gửi.</value>
+  </data>
+  <data name="SecurityTitle" xml:space="preserve">
+    <value>Bảo mật</value>
+  </data>
+  <data name="SelectFromGallery" xml:space="preserve">
+    <value>Chọn từ thư viện</value>
+  </data>
+  <data name="SendByEnter" xml:space="preserve">
+    <value>Nhấn Enter để gửi</value>
+  </data>
+  <data name="SessionsInfo" xml:space="preserve">
+    <value>Quản lý phiên đăng nhập trên thiết bị khác.</value>
+  </data>
+  <data name="SessionsTitle" xml:space="preserve">
+    <value>Phiên đang hoạt động</value>
+  </data>
+  <data name="SetAdditionalPassword" xml:space="preserve">
+    <value>Đặt mật khẩu bổ sung</value>
+  </data>
+  <data name="SetAdditionalPasswordInfo" xml:space="preserve">
+    <value>Khi đăng nhập trên thiết bị mới, bạn cần nhập mật khẩu này cùng mã xác minh.</value>
+  </data>
+  <data name="SetColor" xml:space="preserve">
+    <value>Chọn màu</value>
+  </data>
+  <data name="Settings" xml:space="preserve">
+    <value>Cài đặt</value>
+  </data>
+  <data name="SettingsHelp" xml:space="preserve">
+    <value>Trợ giúp</value>
+  </data>
+  <data name="ShowAllThemes" xml:space="preserve">
+    <value>Hiện mọi giao diện</value>
+  </data>
+  <data name="ShowInChat" xml:space="preserve">
+    <value>Hiện trong chat</value>
+  </data>
+  <data name="ShowNotificationsFor" xml:space="preserve">
+    <value>Hiện thông báo cho</value>
+  </data>
+  <data name="ShowNotificationsForInfo" xml:space="preserve">
+    <value>Tắt để chỉ nhận thông báo từ tài khoản đang dùng.</value>
+  </data>
+  <data name="Sound" xml:space="preserve">
+    <value>Âm thanh</value>
+  </data>
+  <data name="SoundDefault" xml:space="preserve">
+    <value>Mặc định</value>
+  </data>
+  <data name="StickersAndMasks" xml:space="preserve">
+    <value>Nhãn dán và mặt nạ</value>
+  </data>
+  <data name="StickersBotInfo" xml:space="preserve">
+    <value>Bạn có thể thêm bộ nhãn dán của mình bằng bot @stickers.</value>
+  </data>
+  <data name="StickersName" xml:space="preserve">
+    <value>Nhãn dán và mặt nạ</value>
+  </data>
+  <data name="StorageUsage" xml:space="preserve">
+    <value>Dung lượng lưu trữ</value>
+  </data>
+  <data name="Streaming" xml:space="preserve">
+    <value>Phát trực tuyến</value>
+  </data>
+  <data name="SuggestContacts" xml:space="preserve">
+    <value>Gợi ý liên hệ thường xuyên</value>
+  </data>
+  <data name="SuggestContactsInfo" xml:space="preserve">
+    <value>Hiện người bạn thường nhắn tin ở đầu màn hình tìm kiếm.</value>
+  </data>
+  <data name="SuggestStickers" xml:space="preserve">
+    <value>Gợi ý nhãn dán theo emoji</value>
+  </data>
+  <data name="SyncContacts" xml:space="preserve">
+    <value>Đồng bộ danh bạ</value>
+  </data>
+  <data name="SyncContactsDelete" xml:space="preserve">
+    <value>Xóa danh bạ đã đồng bộ</value>
+  </data>
+  <data name="TapToChangePhone" xml:space="preserve">
+    <value>Chạm để đổi số điện thoại</value>
+  </data>
+  <data name="TelegramFAQ" xml:space="preserve">
+    <value>Câu hỏi thường gặp về Telegram</value>
+  </data>
+  <data name="TerminateAllSessions" xml:space="preserve">
+    <value>Kết thúc mọi phiên khác</value>
+  </data>
+  <data name="TerminateAllWebSessions" xml:space="preserve">
+    <value>Ngắt kết nối mọi trang web</value>
+  </data>
+  <data name="TerminateSessionInfo" xml:space="preserve">
+    <value>Chạm vào một phiên để kết thúc phiên đó.</value>
+  </data>
+  <data name="TerminateWebSessionInfo" xml:space="preserve">
+    <value>Chạm để ngắt kết nối trang web khỏi tài khoản Telegram.</value>
+  </data>
+  <data name="TextSizeHeader" xml:space="preserve">
+    <value>Cỡ chữ tin nhắn</value>
+  </data>
+  <data name="TurnPasswordOff" xml:space="preserve">
+    <value>Tắt mật khẩu</value>
+  </data>
+  <data name="TwoStepVerification" xml:space="preserve">
+    <value>Xác minh hai bước</value>
+  </data>
+  <data name="TwoStepVerificationPasswordReturnSettings" xml:space="preserve">
+    <value>Quay lại Cài đặt</value>
+  </data>
+  <data name="TwoStepVerificationPasswordSet" xml:space="preserve">
+    <value>Đã đặt mật khẩu</value>
+  </data>
+  <data name="TwoStepVerificationPasswordSetInfo" xml:space="preserve">
+    <value>Khi đăng nhập trên thiết bị mới, bạn cần nhập mật khẩu này cùng mã xác minh.</value>
+  </data>
+  <data name="UnblockText" xml:space="preserve">
+    <value>Nhấn giữ người dùng để bỏ chặn.</value>
+  </data>
+  <data name="UndoAllCustom" xml:space="preserve">
+    <value>Khôi phục mặc định cho mọi thông báo của liên hệ, nhóm và kênh.</value>
+  </data>
+  <data name="UseProxyForCalls" xml:space="preserve">
+    <value>Dùng proxy cho cuộc gọi</value>
+  </data>
+  <data name="UseProxyForCallsInfo" xml:space="preserve">
+    <value>Máy chủ proxy có thể làm giảm chất lượng cuộc gọi.</value>
+  </data>
+  <data name="UserBio" xml:space="preserve">
+    <value>Tiểu sử</value>
+  </data>
+  <data name="Username" xml:space="preserve">
+    <value>Tên người dùng</value>
+  </data>
+  <data name="UsernameChecking" xml:space="preserve">
+    <value>Đang kiểm tra tên người dùng…</value>
+  </data>
+  <data name="UsernameHelp" xml:space="preserve">
+    <value>Bạn có thể chọn một tên người dùng trên **Telegram** để mọi người tìm và liên hệ với bạn qua tên. Tên dài ít nhất **5** ký tự, dùng **a–z**, **0–9** và dấu gạch dưới.</value>
+  </data>
+  <data name="UsernamePlaceholder" xml:space="preserve">
+    <value>Tên người dùng của bạn</value>
+  </data>
+  <data name="VerificationCode" xml:space="preserve">
+    <value>Mã xác minh</value>
+  </data>
+  <data name="VoipUseLessData" xml:space="preserve">
+    <value>Tiết kiệm dữ liệu khi gọi</value>
+  </data>
+  <data name="WebSessionsTitle" xml:space="preserve">
+    <value>Đã đăng nhập bằng Telegram</value>
+  </data>
+  <data name="WeeksOther" xml:space="preserve">
+    <value>{0} tuần</value>
+  </data>
+  <data name="WhoCanAddMe" xml:space="preserve">
+    <value>Ai có thể thêm tôi vào nhóm?</value>
+  </data>
+  <data name="WhoCanAddMeInfo" xml:space="preserve">
+    <value>Bạn có thể giới hạn ai được thêm bạn vào nhóm và kênh.</value>
+  </data>
+  <data name="WhoCanCallMe" xml:space="preserve">
+    <value>Ai có thể gọi cho tôi?</value>
+  </data>
+  <data name="WhoCanCallMeInfo" xml:space="preserve">
+    <value>Bạn có thể giới hạn ai được gọi cho mình.</value>
+  </data>
+  <data name="YourCode" xml:space="preserve">
+    <value>Xác minh số điện thoại</value>
+  </data>
+  <data name="YourEmail" xml:space="preserve">
+    <value>Email của bạn</value>
+  </data>
+  <data name="YourEmailInfo" xml:space="preserve">
+    <value>Thêm địa chỉ email bạn còn sử dụng để có thể khôi phục mật khẩu.</value>
+  </data>
+  <data name="YourEmailSkip" xml:space="preserve">
+    <value>Bỏ qua</value>
+  </data>
+</root>

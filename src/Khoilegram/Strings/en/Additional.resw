@@ -1,0 +1,793 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- 
+    Microsoft ResX Schema 
+    
+    Version 2.0
+    
+    The primary goals of this format is to allow a simple XML format 
+    that is mostly human readable. The generation and parsing of the 
+    various data types are done through the TypeConverter classes 
+    associated with the data types.
+    
+    Example:
+    
+    ... ado.net/XML headers & schema ...
+    <resheader name="resmimetype">text/microsoft-resx</resheader>
+    <resheader name="version">2.0</resheader>
+    <resheader name="reader">System.Resources.ResXResourceReader, System.Windows.Forms, ...</resheader>
+    <resheader name="writer">System.Resources.ResXResourceWriter, System.Windows.Forms, ...</resheader>
+    <data name="Name1"><value>this is my long string</value><comment>this is a comment</comment></data>
+    <data name="Color1" type="System.Drawing.Color, System.Drawing">Blue</data>
+    <data name="Bitmap1" mimetype="application/x-microsoft.net.object.binary.base64">
+        <value>[base64 mime encoded serialized .NET Framework object]</value>
+    </data>
+    <data name="Icon1" type="System.Drawing.Icon, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
+        <value>[base64 mime encoded string representing a byte array form of the .NET Framework object]</value>
+        <comment>This is a comment</comment>
+    </data>
+                
+    There are any number of "resheader" rows that contain simple 
+    name/value pairs.
+    
+    Each data row contains a name, and value. The row also contains a 
+    type or mimetype. Type corresponds to a .NET class that support 
+    text/value conversion through the TypeConverter architecture. 
+    Classes that don't support this are serialized and stored with the 
+    mimetype set.
+    
+    The mimetype is used for serialized objects, and tells the 
+    ResXResourceReader how to depersist the object. This is currently not 
+    extensible. For a given mimetype the value must be set accordingly:
+    
+    Note - application/x-microsoft.net.object.binary.base64 is the format 
+    that the ResXResourceWriter will generate, however the reader can 
+    read any of the formats listed below.
+    
+    mimetype: application/x-microsoft.net.object.binary.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Binary.BinaryFormatter
+            : and then encoded with base64 encoding.
+    
+    mimetype: application/x-microsoft.net.object.soap.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Soap.SoapFormatter
+            : and then encoded with base64 encoding.
+
+    mimetype: application/x-microsoft.net.object.bytearray.base64
+    value   : The object must be serialized into a byte array 
+            : using a System.ComponentModel.TypeConverter
+            : and then encoded with base64 encoding.
+    -->
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="PlayGifPreview" xml:space="preserve">
+    <value>Play GIF previews on GIF selection</value>
+    <comment>DiagnosticsPage</comment>
+  </data>
+  <data name="AdaptiveWideSetting" xml:space="preserve">
+    <value>Adaptive Layout for Wide Screens</value>
+    <comment>SettingsAdvancedPage</comment>
+  </data>
+  <data name="CallSettingInput" xml:space="preserve">
+    <value>Input device</value>
+    <comment>SettingsVoIPPage</comment>
+  </data>
+  <data name="CallSettingInputTitle" xml:space="preserve">
+    <value>Microphone</value>
+    <comment>SettingsVoIPPage</comment>
+  </data>
+  <data name="CallSettingOutput" xml:space="preserve">
+    <value>Output device</value>
+    <comment>SettingsVoIPPage</comment>
+  </data>
+  <data name="CallSettingOutputTitle" xml:space="preserve">
+    <value>Speakers and headphones</value>
+    <comment>SettingsVoIPPage</comment>
+  </data>
+  <data name="CallSettingsTitle" xml:space="preserve">
+    <value>Call Settings</value>
+    <comment>SettingsAdvancedPage</comment>
+  </data>
+  <data name="Chats" xml:space="preserve">
+    <value>Chats</value>
+  </data>
+  <data name="CopyImage" xml:space="preserve">
+    <value>Copy Image</value>
+  </data>
+  <data name="Cut" xml:space="preserve">
+    <value>Cut</value>
+  </data>
+  <data name="DeletedMessage" xml:space="preserve">
+    <value>Deleted message</value>
+  </data>
+  <data name="EditLink" xml:space="preserve">
+    <value>Edit Link</value>
+  </data>
+  <data name="FormatBoldGlyph" xml:space="preserve">
+    <value></value>
+  </data>
+  <data name="FormatGlyphFontSize" xml:space="preserve">
+    <value>16</value>
+    <comment>Font Size corresponding chosen Symbol</comment>
+  </data>
+  <data name="FormatItalicGlyph" xml:space="preserve">
+    <value></value>
+  </data>
+  <data name="Formatting" xml:space="preserve">
+    <value>Formatting</value>
+  </data>
+  <data name="FormattingHide" xml:space="preserve">
+    <value>Hide Formatting</value>
+  </data>
+  <data name="FormattingShow" xml:space="preserve">
+    <value>Show Formatting</value>
+  </data>
+  <data name="FormatUnderlineGlyph" xml:space="preserve">
+    <value></value>
+  </data>
+  <data name="InputVolume" xml:space="preserve">
+    <value>Input volume</value>
+    <comment>SettingsVoIPPage</comment>
+  </data>
+  <data name="IPv6ToggleSetting" xml:space="preserve">
+    <value>Try connecting through IPv6</value>
+    <comment>SettingsAdvancedPage</comment>
+  </data>
+  <data name="News" xml:space="preserve">
+    <value>News</value>
+  </data>
+  <data name="OriginalMessage" xml:space="preserve">
+    <value>original</value>
+    <comment>Original message date and time</comment>
+  </data>
+  <data name="OutputVolume" xml:space="preserve">
+    <value>Output volume</value>
+    <comment>SettingsVoIPPage</comment>
+  </data>
+  <data name="Paste" xml:space="preserve">
+    <value>Paste</value>
+  </data>
+  <data name="Redo" xml:space="preserve">
+    <value>Redo</value>
+  </data>
+  <data name="ReplaceEmoji" xml:space="preserve">
+    <value>Replace Emoji</value>
+    <comment>SettingsAppearancePage</comment>
+  </data>
+  <data name="SaveAs" xml:space="preserve">
+    <value>Save as...</value>
+  </data>
+  <data name="Select" xml:space="preserve">
+    <value>Select</value>
+  </data>
+  <data name="SelectAll" xml:space="preserve">
+    <value>Select All</value>
+  </data>
+  <data name="SettingsEmojiSet" xml:space="preserve">
+    <value>Emoji Set</value>
+    <comment>SettingsAppearancePage</comment>
+  </data>
+  <data name="SettingsEmojiSetPopup" xml:space="preserve">
+    <value>Choose Emoji Set</value>
+    <comment>SettingsAppearancePage</comment>
+  </data>
+  <data name="Thumbnails" xml:space="preserve">
+    <value>Thumbnails</value>
+    <comment>SettingsDataAndStoragePage</comment>
+  </data>
+  <data name="SettingsThumbnailsGif" xml:space="preserve">
+    <value>Preview GIF animations</value>
+    <comment>SettingsDataAndStoragePage</comment>
+  </data>
+  <data name="SettingIsTextFormattingVisible" xml:space="preserve">
+    <value>Show Formatting Buttons</value>
+    <comment>SettingsAppearancePage</comment>
+  </data>
+  <data name="ShowInFolder" xml:space="preserve">
+    <value>Show in Folder</value>
+  </data>
+  <data name="ThemeSystemTheme" xml:space="preserve">
+    <value>System Theme</value>
+    <comment>SettingsAppearancePage</comment>
+  </data>
+  <data name="Undo" xml:space="preserve">
+    <value>Undo</value>
+  </data>
+  <data name="SettingPlayStickers" xml:space="preserve">
+    <value>Play animated stickers</value>
+    <comment>SettingStickersPage</comment>
+  </data>
+  <data name="SettingsKeyboard" xml:space="preserve">
+    <value>Typing</value>
+    <comment>SettingsAppearancePage</comment>
+  </data>
+  <data name="SettingsHighlightWords" xml:space="preserve">
+    <value>Highlight misspelled words</value>
+    <comment>SettingsAppearancePage</comment>
+  </data>
+  <data name="SettingsAutocorrectWords" xml:space="preserve">
+    <value>Autocorrect misspelled words</value>
+    <comment>SettingsAppearancePage</comment>
+  </data>
+  <data name="SettingsFoldersTabsAtTheTop" xml:space="preserve">
+    <value>Folders at the top</value>
+    <comment>FoldersPage</comment>
+  </data>
+  <data name="SettingsFoldersTabsOnTheLeft" xml:space="preserve">
+    <value>Folders on the left</value>
+    <comment>FoldersPage</comment>
+  </data>
+  <data name="SettingsFoldersTabView" xml:space="preserve">
+    <value>Folders view</value>
+    <comment>FoldersPage</comment>
+  </data>
+  <data name="SettingsFoldersTabViewHint" xml:space="preserve">
+    <value>If you have many folders, try moving them to the left.</value>
+    <comment>FoldersPage</comment>
+  </data>
+  <data name="SettingsStorageOtherChats" xml:space="preserve">
+    <value>Other Chats</value>
+    <comment>SettingsStoragePage</comment>
+  </data>
+  <data name="ShareRemoveCaptions" xml:space="preserve">
+    <value>Remove media captions in copies</value>
+    <comment>SharePopup</comment>
+  </data>
+  <data name="ShareSendAsCopy" xml:space="preserve">
+    <value>Send as copy</value>
+    <comment>SharePopup</comment>
+  </data>
+  <data name="SettingsFoldersLeftLayoutScale" xml:space="preserve">
+    <value>Size of the folders menu</value>
+    <comment>FoldersPage</comment>
+  </data>
+  <data name="SelectColorSystemAccent" xml:space="preserve">
+    <value>Use system accent color</value>
+    <comment>SelectColorPopup</comment>
+  </data>
+  <data name="ConnectWithoutProxy" xml:space="preserve">
+    <value>Without Proxy</value>
+    <comment>SettingsProxiesPage</comment>
+  </data>
+  <data name="LoadAllMedia" xml:space="preserve">
+    <value>Load all media</value>
+    <comment>ChatSharedMediaView</comment>
+  </data>
+  <data name="AutoDownloadAudioTitle" xml:space="preserve">
+    <value>Auto-download voice messages</value>
+    <comment>SettingsDataAutoView</comment>
+  </data>
+  <data name="DoubleTapAction" xml:space="preserve">
+    <value>Double-tap on message</value>
+    <comment>SettingsAppearanceView</comment>
+  </data>
+  <data name="DoubleTapActionNone" xml:space="preserve">
+    <value>Nothing</value>
+    <comment>SettingsAppearanceView</comment>
+  </data>
+  <data name="DoubleTapActionReaction" xml:space="preserve">
+    <value>Quick reaction</value>
+    <comment>SettingsAppearanceView</comment>
+  </data>
+  <data name="MoreReactions" xml:space="preserve">
+    <value>More reactions</value>
+    <comment>ChatView</comment>
+  </data>
+  <data name="ReportSelectMessages" xml:space="preserve">
+    <value>Select the messages you want to report, then choose Report.</value>
+    <comment>ChatView</comment>
+  </data>
+  <data name="ReportSkip" xml:space="preserve">
+    <value>Skip</value>
+    <comment>ChatView</comment>
+  </data>
+  <data name="SelectionForward" xml:space="preserve">
+    <value>Forward Selected</value>
+    <comment>Context menu if multiple messages are selected</comment>
+  </data>
+  <data name="SelectionDelete" xml:space="preserve">
+    <value>Delete Selected</value>
+    <comment>Context menu if multiple messages are selected</comment>
+  </data>
+  <data name="SelectionClear" xml:space="preserve">
+    <value>Clear Selection</value>
+    <comment>Context menu if multiple messages are selected</comment>
+  </data>
+  <data name="EventLogAutoDeleteChanged" xml:space="preserve">
+    <value>un1 set messages to auto-delete after {0}</value>
+    <comment>Recent actions</comment>
+  </data>
+  <data name="EventLogAutoDeleteDisabled" xml:space="preserve">
+    <value>un1 disabled auto-delete</value>
+    <comment>Recent actions</comment>
+  </data>
+  <data name="EventLogEditedInviteLink" xml:space="preserve">
+    <value>un1 edited invite link {0}</value>
+    <comment>Recent actions</comment>
+  </data>
+  <data name="EventLogRevokedInviteLink" xml:space="preserve">
+    <value>un1 revoked invite link {0}</value>
+    <comment>Recent actions</comment>
+  </data>
+  <data name="EventLogDeletedInviteLink" xml:space="preserve">
+    <value>un1 deleted invite link {0}</value>
+    <comment>Recent actions</comment>
+  </data>
+  <data name="EventLogStartedVideoChat" xml:space="preserve">
+    <value>un1 started a video chat</value>
+    <comment>Recent actions</comment>
+  </data>
+  <data name="UserAcceptedToGroupAction" xml:space="preserve">
+    <value>un1 was accepted into the group</value>
+    <comment>Service message when a join request is approved</comment>
+  </data>
+  <data name="EventLogEndedVideoChat" xml:space="preserve">
+    <value>un1 ended the video chat</value>
+    <comment>Recent actions</comment>
+  </data>
+  <data name="EventLogVideoChatNewParticipantsMuted" xml:space="preserve">
+    <value>un1 muted new video chat participants</value>
+    <comment>Recent actions</comment>
+  </data>
+  <data name="EventLogVideoChatNewParticipantsCanSpeak" xml:space="preserve">
+    <value>un1 allowed new video chat participants to speak</value>
+    <comment>Recent actions</comment>
+  </data>
+  <data name="EventLogVideoChatMuted" xml:space="preserve">
+    <value>un1 muted un2 in the video chat</value>
+    <comment>Recent actions</comment>
+  </data>
+  <data name="EventLogVideoChatUnmuted" xml:space="preserve">
+    <value>un1 unmuted un2 in the video chat</value>
+    <comment>Recent actions</comment>
+  </data>
+  <data name="EventLogVideoChatVolumeChanged" xml:space="preserve">
+    <value>un1 changed the video chat volume of un2 to {0}%</value>
+    <comment>Recent actions</comment>
+  </data>
+  <data name="PremiumTitle" xml:space="preserve">
+    <value>Telegram Premium</value>
+  </data>
+  <data name="PremiumAbout" xml:space="preserve">
+    <value>About Premium</value>
+  </data>
+  <data name="PremiumActive" xml:space="preserve">
+    <value>Premium is active for this account.</value>
+  </data>
+  <data name="PremiumFree" xml:space="preserve">
+    <value>This account uses Telegram's free plan.</value>
+  </data>
+  <data name="PremiumUnavailable" xml:space="preserve">
+    <value>Account status is unavailable.</value>
+  </data>
+  <data name="PremiumEmojiStatus" xml:space="preserve">
+    <value>Emoji status</value>
+  </data>
+  <data name="PremiumChooseEmoji" xml:space="preserve">
+    <value>Choose an emoji</value>
+  </data>
+  <data name="PremiumApplyEmoji" xml:space="preserve">
+    <value>Set status</value>
+  </data>
+  <data name="PremiumClearEmoji" xml:space="preserve">
+    <value>Clear status</value>
+  </data>
+  <data name="PremiumEmojiUnavailable" xml:space="preserve">
+    <value>Status choices are unavailable. Try again.</value>
+  </data>
+  <data name="PremiumEmojiSaved" xml:space="preserve">
+    <value>Emoji status updated.</value>
+  </data>
+  <data name="PremiumEmojiCleared" xml:space="preserve">
+    <value>Emoji status cleared.</value>
+  </data>
+  <data name="PremiumStars" xml:space="preserve">
+    <value>Telegram Stars</value>
+  </data>
+  <data name="PremiumCheckStars" xml:space="preserve">
+    <value>Check Stars balance</value>
+  </data>
+  <data name="PremiumStarsBalance" xml:space="preserve">
+    <value>Balance  {0:0.#########} Stars</value>
+  </data>
+  <data name="PremiumBenefits" xml:space="preserve">
+    <value>Premium features and client support</value>
+  </data>
+  <data name="PremiumLimits" xml:space="preserve">
+    <value>Account limits</value>
+  </data>
+  <data name="PremiumLimitValues" xml:space="preserve">
+    <value>Free {0:N0}  ?  Premium {1:N0}</value>
+  </data>
+  <data name="PremiumTranscribe" xml:space="preserve">
+    <value>Transcribe</value>
+  </data>
+  <data name="PremiumViewTranscript" xml:space="preserve">
+    <value>Transcript</value>
+  </data>
+  <data name="AccountLoadMore" xml:space="preserve">
+    <value>Load more</value>
+  </data>
+  <data name="StarsHistory" xml:space="preserve">
+    <value>Stars history</value>
+  </data>
+  <data name="StarsTransaction" xml:space="preserve">
+    <value>Stars transaction</value>
+  </data>
+  <data name="StarsRefund" xml:space="preserve">
+    <value>Refund</value>
+  </data>
+  <data name="StarsNoTransactions" xml:space="preserve">
+    <value>No Stars transactions yet.</value>
+  </data>
+  <data name="ProfileGift" xml:space="preserve">
+    <value>Gift</value>
+  </data>
+  <data name="ProfileGifts" xml:space="preserve">
+    <value>Gifts</value>
+  </data>
+  <data name="ProfileNoGifts" xml:space="preserve">
+    <value>No gifts on this profile.</value>
+  </data>
+  <data name="ProfileStories" xml:space="preserve">
+    <value>Stories</value>
+  </data>
+  <data name="ProfileNoStories" xml:space="preserve">
+    <value>No active stories.</value>
+  </data>
+  <data name="StoryPrevious" xml:space="preserve">
+    <value>Previous story</value>
+  </data>
+  <data name="StoryNext" xml:space="preserve">
+    <value>Next story</value>
+  </data>
+  <data name="StoryUnsupported" xml:space="preserve">
+    <value>This story format needs another Telegram client.</value>
+  </data>
+  <data name="ProfileBoosts" xml:space="preserve">
+    <value>Boosts</value>
+  </data>
+  <data name="ProfileBoostSummary" xml:space="preserve">
+    <value>Level {0}  ?  {1} boosts</value>
+  </data>
+  <data name="ProfileBoostNext" xml:space="preserve">
+    <value>{0} more boosts for the next level.</value>
+  </data>
+  <data name="MessageTranslate" xml:space="preserve">
+    <value>Translate</value>
+  </data>
+  <data name="ProfileApplyBoost" xml:space="preserve">
+    <value>Apply boost</value>
+  </data>
+  <data name="ProfileApplyBoostPrompt" xml:space="preserve">
+    <value>Use one available boost for {0}?</value>
+  </data>
+  <data name="ProfileBoostApplied" xml:space="preserve">
+    <value>Boost applied.</value>
+  </data>
+  <data name="ProfileBusiness" xml:space="preserve">
+    <value>Business</value>
+  </data>
+  <data name="BusinessLocalTime" xml:space="preserve">
+    <value>local time</value>
+  </data>
+  <data name="BusinessHours" xml:space="preserve">
+    <value>Opening hours ({0})</value>
+  </data>
+  <data name="MediaSelect" xml:space="preserve">
+    <value>Select media</value>
+  </data>
+  <data name="MediaAlbumLimit" xml:space="preserve">
+    <value>Select up to 10 for an album, or send them as files.</value>
+  </data>
+  <data name="LanguageSearch" xml:space="preserve">
+    <value>Search languages</value>
+  </data>
+  <data name="LanguageDownloaded" xml:space="preserve">
+    <value>Downloaded languages</value>
+  </data>
+  <data name="LanguageCurrent" xml:space="preserve">
+    <value>Current language</value>
+  </data>
+  <data name="LanguageCommunity" xml:space="preserve">
+    <value>Community</value>
+  </data>
+  <data name="LanguageOffline" xml:space="preserve">
+    <value>Showing saved languages. Retry to refresh the list.</value>
+  </data>
+  <data name="LanguageLoadFailed" xml:space="preserve">
+    <value>Could not load languages. Try again.</value>
+  </data>
+  <data name="LanguageChangeFailed" xml:space="preserve">
+    <value>Could not switch languages. Try again.</value>
+  </data>
+  <data name="StorageCachedMedia" xml:space="preserve">
+    <value>Cached media on this device</value>
+  </data>
+  <data name="StorageUnavailable" xml:space="preserve">
+    <value>Could not refresh storage usage. Try again.</value>
+  </data>
+  <data name="StorageRefresh" xml:space="preserve">
+    <value>Refresh storage usage</value>
+  </data>
+  <data name="StorageByChat" xml:space="preserve">
+    <value>Show storage by chat</value>
+  </data>
+  <data name="SettingsNavigationBar" xml:space="preserve">
+    <value>Hide Windows navigation bar</value>
+  </data>
+  <data name="SettingsPlaybackUnavailable" xml:space="preserve">
+    <value>Video autoplay is unavailable in this build.</value>
+  </data>
+  <data name="PremiumRequiresClient" xml:space="preserve">
+    <value>Requires another Telegram client.</value>
+  </data>
+  <data name="NetworkNoStats" xml:space="preserve">
+    <value>No network activity to display.</value>
+  </data>
+  <data name="PremiumFeatureIncreasedLimits" xml:space="preserve">
+    <value>Higher limits</value>
+  </data>
+  <data name="PremiumFeatureIncreasedLimitsDescription" xml:space="preserve">
+    <value>Compare your account limits below.</value>
+  </data>
+  <data name="PremiumFeatureIncreasedUploadFileSize" xml:space="preserve">
+    <value>Larger uploads</value>
+  </data>
+  <data name="PremiumFeatureIncreasedUploadFileSizeDescription" xml:space="preserve">
+    <value>Telegram account entitlement. Large uploads on x3 still need testing.</value>
+  </data>
+  <data name="PremiumFeatureImprovedDownloadSpeed" xml:space="preserve">
+    <value>Faster downloads</value>
+  </data>
+  <data name="PremiumFeatureImprovedDownloadSpeedDescription" xml:space="preserve">
+    <value>Speed depends on Telegram, your connection and the device.</value>
+  </data>
+  <data name="PremiumFeatureVoiceRecognition" xml:space="preserve">
+    <value>Voice and video to text</value>
+  </data>
+  <data name="PremiumFeatureVoiceRecognitionDescription" xml:space="preserve">
+    <value>Open the message menu to request or view a transcript.</value>
+  </data>
+  <data name="PremiumFeatureDisabledAds" xml:space="preserve">
+    <value>Sponsored messages</value>
+  </data>
+  <data name="PremiumFeatureDisabledAdsDescription" xml:space="preserve">
+    <value>Sponsored message handling needs a separate client implementation.</value>
+  </data>
+  <data name="PremiumFeatureUniqueReactions" xml:space="preserve">
+    <value>Premium reactions</value>
+  </data>
+  <data name="PremiumFeatureUniqueReactionsDescription" xml:space="preserve">
+    <value>The picker offers the standard and custom reactions Telegram returns for each message.</value>
+  </data>
+  <data name="PremiumFeatureUniqueStickers" xml:space="preserve">
+    <value>Premium stickers</value>
+  </data>
+  <data name="PremiumFeatureUniqueStickersDescription" xml:space="preserve">
+    <value>Sticker display is available. The Premium catalog and effects need dedicated screens.</value>
+  </data>
+  <data name="PremiumFeatureCustomEmoji" xml:space="preserve">
+    <value>Custom emoji</value>
+  </data>
+  <data name="PremiumFeatureCustomEmojiDescription" xml:space="preserve">
+    <value>Custom emoji can be selected for your status. Rich emoji use in messages needs more work.</value>
+  </data>
+  <data name="PremiumFeatureAdvancedChatManagement" xml:space="preserve">
+    <value>Advanced chat management</value>
+  </data>
+  <data name="PremiumFeatureProfileBadge" xml:space="preserve">
+    <value>Premium badge</value>
+  </data>
+  <data name="PremiumFeatureProfileBadgeDescription" xml:space="preserve">
+    <value>Shown on subscriber profiles, chat rows and your account in Settings.</value>
+  </data>
+  <data name="PremiumFeatureEmojiStatus" xml:space="preserve">
+    <value>Emoji status</value>
+  </data>
+  <data name="PremiumFeatureEmojiStatusDescription" xml:space="preserve">
+    <value>Choose or clear an emoji status above.</value>
+  </data>
+  <data name="PremiumFeatureAnimatedProfilePhoto" xml:space="preserve">
+    <value>Animated profile photos</value>
+  </data>
+  <data name="PremiumFeatureForumTopicIcon" xml:space="preserve">
+    <value>Custom forum icons</value>
+  </data>
+  <data name="PremiumFeatureForumTopicIconDescription" xml:space="preserve">
+    <value>The topic list shows a static thumbnail for the custom emoji that Telegram supplies.</value>
+  </data>
+  <data name="PremiumFeatureAppIcons" xml:space="preserve">
+    <value>App icons</value>
+  </data>
+  <data name="PremiumFeatureRealTimeChatTranslation" xml:space="preserve">
+    <value>Realtime chat translation</value>
+  </data>
+  <data name="PremiumFeatureRealTimeChatTranslationDescription" xml:space="preserve">
+    <value>Use the message menu to translate individual messages. Realtime translation needs a separate chat mode.</value>
+  </data>
+  <data name="PremiumFeatureUpgradedStories" xml:space="preserve">
+    <value>Stories upgrades</value>
+  </data>
+  <data name="PremiumFeatureUpgradedStoriesDescription" xml:space="preserve">
+    <value>Open active photo and video Stories from profiles. Publishing needs a separate composer.</value>
+  </data>
+  <data name="PremiumFeatureChatBoost" xml:space="preserve">
+    <value>Channel boosts</value>
+  </data>
+  <data name="PremiumFeatureChatBoostDescription" xml:space="preserve">
+    <value>View boost status and apply an unused slot from the group or channel profile.</value>
+  </data>
+  <data name="PremiumFeatureAccentColor" xml:space="preserve">
+    <value>Profile colors</value>
+  </data>
+  <data name="PremiumFeatureBackgroundForBoth" xml:space="preserve">
+    <value>Shared chat wallpapers</value>
+  </data>
+  <data name="PremiumFeatureSavedMessagesTags" xml:space="preserve">
+    <value>Saved Messages tags</value>
+  </data>
+  <data name="PremiumFeatureMessagePrivacy" xml:space="preserve">
+    <value>Message privacy</value>
+  </data>
+  <data name="PremiumFeatureLastSeenTimes" xml:space="preserve">
+    <value>Last seen and read times</value>
+  </data>
+  <data name="PremiumFeatureBusiness" xml:space="preserve">
+    <value>Telegram Business</value>
+  </data>
+  <data name="PremiumFeatureBusinessDescription" xml:space="preserve">
+    <value>View published business details on profiles. Editing Business settings needs separate controls.</value>
+  </data>
+  <data name="PremiumFeatureMessageEffects" xml:space="preserve">
+    <value>Message effects</value>
+  </data>
+  <data name="PremiumFeatureChecklists" xml:space="preserve">
+    <value>Checklists</value>
+  </data>
+  <data name="PremiumFeatureChecklistsDescription" xml:space="preserve">
+    <value>Existing checklists can be viewed and checked when allowed. Creation still needs a composer.</value>
+  </data>
+  <data name="PremiumFeaturePaidMessages" xml:space="preserve">
+    <value>Paid messages</value>
+  </data>
+  <data name="PremiumFeatureProtectPrivateChatContent" xml:space="preserve">
+    <value>Private chat content protection</value>
+  </data>
+  <data name="PremiumFeatureTextComposition" xml:space="preserve">
+    <value>Text composition styles</value>
+  </data>
+  <data name="PremiumFeatureRichMessages" xml:space="preserve">
+    <value>Rich messages</value>
+  </data>
+  <data name="PremiumCountSupergroupCount" xml:space="preserve">
+    <value>Joined channels and groups</value>
+  </data>
+  <data name="PremiumCountPinnedChatCount" xml:space="preserve">
+    <value>Pinned chats</value>
+  </data>
+  <data name="PremiumCountCreatedPublicChatCount" xml:space="preserve">
+    <value>Created public chats</value>
+  </data>
+  <data name="PremiumCountSavedAnimationCount" xml:space="preserve">
+    <value>Saved GIFs</value>
+  </data>
+  <data name="PremiumCountFavoriteStickerCount" xml:space="preserve">
+    <value>Favorite stickers</value>
+  </data>
+  <data name="PremiumCountChatFolderCount" xml:space="preserve">
+    <value>Chat folders</value>
+  </data>
+  <data name="PremiumCountChatFolderChosenChatCount" xml:space="preserve">
+    <value>Chats per folder</value>
+  </data>
+  <data name="PremiumCountPinnedArchivedChatCount" xml:space="preserve">
+    <value>Pinned archived chats</value>
+  </data>
+  <data name="PremiumCountPinnedSavedMessagesTopicCount" xml:space="preserve">
+    <value>Pinned Saved Messages topics</value>
+  </data>
+  <data name="PremiumCountMessageTextLength" xml:space="preserve">
+    <value>Message length</value>
+  </data>
+  <data name="PremiumCountCaptionLength" xml:space="preserve">
+    <value>Caption length</value>
+  </data>
+  <data name="PremiumCountBioLength" xml:space="preserve">
+    <value>Bio length</value>
+  </data>
+  <data name="PremiumCountChatFolderInviteLinkCount" xml:space="preserve">
+    <value>Folder invite links</value>
+  </data>
+  <data name="PremiumCountShareableChatFolderCount" xml:space="preserve">
+    <value>Shareable folders</value>
+  </data>
+  <data name="PremiumCountActiveStoryCount" xml:space="preserve">
+    <value>Active Stories</value>
+  </data>
+  <data name="PremiumCountWeeklyPostedStoryCount" xml:space="preserve">
+    <value>Stories per week</value>
+  </data>
+  <data name="PremiumCountMonthlyPostedStoryCount" xml:space="preserve">
+    <value>Stories per month</value>
+  </data>
+  <data name="PremiumCountStoryCaptionLength" xml:space="preserve">
+    <value>Story caption length</value>
+  </data>
+  <data name="PremiumCountStorySuggestedReactionAreaCount" xml:space="preserve">
+    <value>Suggested reactions per Story</value>
+  </data>
+  <data name="PremiumCountSimilarChatCount" xml:space="preserve">
+    <value>Similar chats</value>
+  </data>
+  <data name="PremiumCountOwnedBotCount" xml:space="preserve">
+    <value>Owned bots</value>
+  </data>
+  <data name="PremiumCountCustomTextCompositionStyleCount" xml:space="preserve">
+    <value>Text composition styles</value>
+  </data>
+  <data name="ForumNewTopic" xml:space="preserve"><value>New topic</value></data>
+  <data name="ForumRenameTopic" xml:space="preserve"><value>Rename topic</value></data>
+  <data name="ForumTopicName" xml:space="preserve"><value>Topic name</value></data>
+  <data name="ForumTopicNameRequired" xml:space="preserve"><value>Enter a topic name.</value></data>
+  <data name="ForumCloseTopic" xml:space="preserve"><value>Close topic</value></data>
+  <data name="ForumReopenTopic" xml:space="preserve"><value>Reopen topic</value></data>
+  <data name="ForumTopicClosed" xml:space="preserve"><value>Closed topic</value></data>
+</root>

@@ -1,0 +1,262 @@
+<controls:OverlayPage
+    x:Class="Khoilegram.Views.Popups.EditMediaPopup"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Khoilegram.Views.Popups"
+    xmlns:controls="using:Khoilegram.Controls"
+    xmlns:xaml="using:Microsoft.Graphics.Canvas.UI.Xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    VerticalAlignment="Stretch"
+    HorizontalAlignment="Stretch"
+    Background="{x:Null}"
+    OverlayBrush="#CC000000"
+    RequestedTheme="Dark">
+    
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition/>
+            <RowDefinition Height="32"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition x:Name="KeyboardPlaceholder" Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <controls:ImageCropper x:Name="Cropper" Padding="12,32,12,8" IsCropEnabled="False">
+            <Grid>
+                <MediaPlayerElement
+                    x:Name="Media"/>
+                <controls:PencilCanvas
+                    x:Name="Canvas"
+                    StrokesChanged="Canvas_StrokesChanged"
+                    IsEnabled="False"/>
+            </Grid>
+        </controls:ImageCropper>
+
+        <controls:FormattedTextBox
+            x:Name="CaptionInput"
+            Loaded="OnLoaded"
+            Unloaded="OnUnloaded"
+            InputScope="Chat"
+            FontFamily="{ThemeResource EmojiThemeFontFamily}"
+            PlaceholderText="{CustomResource AddCaption}"
+            Margin="12,0,12,0"
+            Padding="5,6,6,5"
+            MaxWidth="400"
+            Grid.Row="1"/>
+
+        <controls:ColorSlider
+            x:Name="DrawSlider"
+            x:Load="False"
+            StrokeChanged="DrawSlider_StrokeChanged"
+            Margin="14,0,14,0"
+            MaxWidth="400"
+            Grid.Row="1"/>
+
+        <Grid x:Name="Commands"
+              Background="{ThemeResource SystemControlChromeMediumLowAcrylicElementMediumBrush}"
+              HorizontalAlignment="Center"
+              Margin="8,8,8,2"
+              CornerRadius="15"
+              Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <controls:GlyphButton
+                Click="Cancel_Click"
+                Glyph="&#xE10A;" IconUri="ms-appx:///Assets/TelegramIos/NavClose.png"
+                Radius="13,4,4,13"
+                AutomationProperties.Name="{CustomResource Close}"
+                ToolTipService.ToolTip="{CustomResource Close}"/>
+
+            <Rectangle
+                x:Name="SeparatorLeft"
+                Fill="{ThemeResource SystemControlForegroundBaseMediumLowBrush}"
+                Margin="4,12,4,12"
+                Width="{ThemeResource MenuFlyoutSeparatorThemeHeight}"
+                Grid.Column="1"/>
+
+            <!--<controls:GlyphButton Glyph="&#xE7A8;" IsEnabled="False" Grid.Column="2"/>-->
+            <Grid x:Name="BasicToolbar" Grid.Column="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <controls:GlyphToggleButton
+                    x:Name="Mute"
+                    Click="Mute_Click"
+                    IconUri="ms-appx:///Assets/TelegramIos/EditorSound.png"
+                    CheckedIconUri="ms-appx:///Assets/TelegramIos/EditorSoundOff.png"
+                    CheckedForeground="{ThemeResource TelegramBackgroundAccentBrush}"
+                    FontFamily="{StaticResource TelegramThemeFontFamily}"
+                    FontSize="18"/>
+
+                <controls:GlyphToggleButton
+                    x:Name="Crop"
+                    Click="Crop_Click"
+                    IconUri="ms-appx:///Assets/TelegramIos/EditorCrop.png"
+                    CheckedIconUri="ms-appx:///Assets/TelegramIos/EditorCrop.png"
+                    CheckedForeground="{ThemeResource TelegramBackgroundAccentBrush}"
+                    FontSize="{StaticResource GlyphButtonFontSize}"
+                    AutomationProperties.Name="{CustomResource CropImage}"
+                    ToolTipService.ToolTip="{CustomResource CropImage}"
+                    Grid.Column="1"/>
+
+                <controls:GlyphToggleButton
+                    x:Name="Draw"
+                    Click="Draw_Click"
+                    IconUri="ms-appx:///Assets/TelegramIos/EditorDraw.png"
+                    CheckedIconUri="ms-appx:///Assets/TelegramIos/EditorDraw.png"
+                    CheckedForeground="{ThemeResource TelegramBackgroundAccentBrush}"
+                    FontSize="{StaticResource GlyphButtonFontSize}"
+                    AutomationProperties.Name="{CustomResource AccDescrPhotoEditor}"
+                    ToolTipService.ToolTip="{CustomResource AccDescrPhotoEditor}"
+                    Grid.Column="2"/>
+
+                <controls:GlyphToggleButton 
+                    x:Name="Compress"
+                    Click="Compress_Click"
+                    Glyph="&#xE900;"
+                    CheckedGlyph="&#xE900;"
+                    FontFamily="ms-appx:///Assets/Fonts/VideoResolution.ttf#VideoResolution"
+                    FontSize="{StaticResource GlyphButtonFontSize}"
+                    CheckedForeground="{ThemeResource TelegramBackgroundAccentBrush}"
+                    AutomationProperties.Name="{CustomResource AccDescrVideoQuality}"
+                    ToolTipService.ToolTip="{CustomResource AccDescrVideoQuality}"
+                    Grid.Column="2"/>
+
+                <controls:GlyphToggleButton
+                    x:Name="Ttl"
+                    Click="Ttl_Click"
+                    IconUri="ms-appx:///Assets/TelegramIos/ActionTimer.png"
+                    CheckedIconUri="ms-appx:///Assets/TelegramIos/ActionTimer.png"
+                    CheckedForeground="{ThemeResource TelegramBackgroundAccentBrush}"
+                    FontSize="{StaticResource GlyphButtonFontSize}"
+                    AutomationProperties.Name="{CustomResource SetTimer}"
+                    ToolTipService.ToolTip="{CustomResource SetTimer}"
+                    Grid.Column="3"/>
+            </Grid>
+            
+            <Grid x:Name="CropToolbar" x:Load="False" Grid.Column="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <controls:GlyphToggleButton
+                    x:Name="Rotate"
+                    Click="Rotate_Click"
+                    IconUri="ms-appx:///Assets/TelegramIos/ActionRotate.png"
+                    CheckedIconUri="ms-appx:///Assets/TelegramIos/ActionRotate.png"
+                    CheckedForeground="{ThemeResource TelegramBackgroundAccentBrush}"
+                    FontFamily="{StaticResource TelegramThemeFontFamily}"
+                    AutomationProperties.Name="{CustomResource AccDescrRotate}"
+                    ToolTipService.ToolTip="{CustomResource AccDescrRotate}"/>
+
+                <controls:GlyphToggleButton
+                    x:Name="Flip"
+                    Click="Flip_Click"
+                    IconUri="ms-appx:///Assets/TelegramIos/EditorFlip.png"
+                    CheckedIconUri="ms-appx:///Assets/TelegramIos/EditorFlip.png"
+                    CheckedForeground="{ThemeResource TelegramBackgroundAccentBrush}"
+                    FontFamily="{StaticResource TelegramThemeFontFamily}"
+                    Grid.Column="1"/>
+                <!--
+                <controls:GlyphButton
+                    x:Name="Draw"
+                    Click="Draw_Click"
+                    Glyph="&#xEE56;" IconUri="ms-appx:///Assets/TelegramIos/EditorDraw.png"
+                    AutomationProperties.Name="{CustomResource AccDescrPhotoEditor}"
+                    ToolTipService.ToolTip="{CustomResource AccDescrPhotoEditor}"
+                    Grid.Column="2"/>
+                -->
+                <controls:GlyphToggleButton
+                    x:Name="Proportions"
+                    Click="Proportions_Click"
+                    IconUri="ms-appx:///Assets/TelegramIos/EditorAspectRatio.png"
+                    CheckedIconUri="ms-appx:///Assets/TelegramIos/EditorAspectRatio.png"
+                    CheckedForeground="{ThemeResource TelegramBackgroundAccentBrush}"
+                    FontFamily="{StaticResource TelegramThemeFontFamily}"
+                    AutomationProperties.Name="{CustomResource AccDescrAspectRatio}"
+                    ToolTipService.ToolTip="{CustomResource AccDescrAspectRatio}"
+                    Grid.Column="3"/>
+            </Grid>
+
+            <Grid x:Name="DrawToolbar" x:Load="False" Grid.Column="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <controls:GlyphButton
+                    x:Name="Undo"
+                    Click="Undo_Click"
+                    Glyph="&#xE7A7;" IconUri="ms-appx:///Assets/TelegramIos/ActionUndo.png"/>
+
+                <controls:GlyphButton
+                    x:Name="Redo"
+                    Click="Redo_Click"
+                    Glyph="&#xE7A6;" IconUri="ms-appx:///Assets/TelegramIos/ActionRedo.png"
+                    Grid.Column="1"/>
+
+                <controls:GlyphToggleButton
+                    x:Name="Brush"
+                    Click="Brush_Click"
+                    IconUri="ms-appx:///Assets/TelegramIos/EditorDraw.png"
+                    CheckedIconUri="ms-appx:///Assets/TelegramIos/EditorDraw.png"
+                    CheckedForeground="{ThemeResource TelegramBackgroundAccentBrush}"
+                    Grid.Column="2"/>
+
+                <controls:GlyphToggleButton
+                    x:Name="Erase"
+                    Click="Erase_Click"
+                    IconUri="ms-appx:///Assets/TelegramIos/EditorEraser.png"
+                    CheckedIconUri="ms-appx:///Assets/TelegramIos/EditorEraser.png"
+                    CheckedForeground="{ThemeResource TelegramBackgroundAccentBrush}"
+                    Grid.Column="3"/>
+            </Grid>
+
+            <Grid x:Name="TrimToolbar" x:Load="False" Grid.Column="2">
+                <StackPanel
+                    x:Name="TrimThumbnails"
+                    Orientation="Horizontal"
+                    Width="280"
+                    CornerRadius="4"/>
+                <controls:VideoRangeSlider
+                    x:Name="TrimRange"
+                    MinimumChanged="TrimRange_MinimumChanged"
+                    MaximumChanged="TrimRange_MaximumChanged"
+                    Height="40"
+                    Width="280"/>
+            </Grid>
+            
+            <Rectangle
+                x:Name="SeparatorRight"
+                Fill="{ThemeResource SystemControlForegroundBaseMediumLowBrush}"
+                Margin="4,12,4,12"
+                Width="{ThemeResource MenuFlyoutSeparatorThemeHeight}"
+                Grid.Column="3"/>
+
+            <controls:GlyphButton
+                Click="Accept_Click"
+                Glyph="&#xE10B;" IconUri="ms-appx:///Assets/TelegramIos/ActionConfirm.png"
+                AllowFocusOnInteraction="False"
+                Foreground="{ThemeResource TelegramBackgroundAccentBrush}"
+                HorizontalAlignment="Right"
+                Radius="4,13,13,4"
+                AutomationProperties.Name="{CustomResource Done}"
+                ToolTipService.ToolTip="{CustomResource Done}"                
+                Grid.Column="4"/>
+
+        </Grid>
+    </Grid>
+</controls:OverlayPage>

@@ -1,0 +1,81 @@
+﻿using System;
+using Telegram.Td.Api;
+using Khoilegram.Common;
+using Khoilegram.ViewModels;
+using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Media.Imaging;
+
+// The User Control item template is documented at https://go.microsoft.com/fwlink/?LinkId=234236
+
+namespace Khoilegram.Controls.Messages.Content
+{
+    public sealed partial class InvoicePhotoContent : StackPanel, IContentWithFile
+    {
+        private MessageViewModel _message;
+        public MessageViewModel Message => _message;
+
+        public InvoicePhotoContent(MessageViewModel message)
+        {
+            InitializeComponent();
+            UpdateMessage(message);
+        }
+
+        public void UpdateMessage(MessageViewModel message)
+        {
+            _message = message;
+
+            var invoice = message.Content as MessageInvoice;
+            if (invoice == null)
+            {
+                return;
+            }
+
+            Title.Text = invoice.GetTitle();
+            Description.Text = invoice.GetDescription();
+            Photo.Constraint = invoice.GetPhoto();
+            Texture.Source = null;
+
+            Footer.UpdateMessage(message);
+
+            var small = invoice.GetPhoto().GetSmall();
+            if (small != null)
+            {
+                UpdateThumbnail(message, small.Photo);
+            }
+        }
+
+        public void UpdateMessageContentOpened(MessageViewModel message) { }
+
+        public void UpdateFile(MessageViewModel message, File file)
+        {
+            var invoice = message.Content as MessageInvoice;
+            if (invoice == null)
+            {
+                return;
+            }
+
+            var small = invoice.GetPhoto().GetSmall();
+            if (small != null && small.Photo.Id == file.Id)
+            {
+                UpdateThumbnail(message, file);
+            }
+        }
+
+        private void UpdateThumbnail(MessageViewModel message, File file)
+        {
+            if (file.Local.IsDownloadingCompleted)
+            {
+                Texture.Source = new BitmapImage(new Uri("file:///" + file.Local.Path));
+            }
+            else if (file.Local.CanBeDownloaded && !file.Local.IsDownloadingActive)
+            {
+                message.ProtoService.DownloadFile(file.Id, 1);
+            }
+        }
+
+        public bool IsValid(MessageContent content, bool primary)
+        {
+            return content is MessageInvoice invoice && invoice.GetPhoto() != null;
+        }
+    }
+}

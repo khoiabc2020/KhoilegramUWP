@@ -1,0 +1,108 @@
+<UserControl
+    x:Class="Khoilegram.Controls.AttachPickerFlyout"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Khoilegram.Controls"
+    xmlns:models="using:Khoilegram.Entities"
+    xmlns:selectors="using:Khoilegram.Selectors"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    d:DesignHeight="300"
+    d:DesignWidth="400"
+    Loaded="OnLoaded" Unloaded="OnUnloaded">
+
+    <UserControl.Resources>
+        <Style x:Key="GallerySelectionStyle" TargetType="CheckBox">
+            <Setter Property="MinWidth" Value="40"/>
+            <Setter Property="MinHeight" Value="40"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Grid Background="Transparent">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CheckStates">
+                                    <VisualState x:Name="Unchecked"/>
+                                    <VisualState x:Name="Checked">
+                                        <VisualState.Setters>
+                                            <Setter Target="Badge.Background" Value="{ThemeResource KhoilegramAccentBrush}"/>
+                                            <Setter Target="Badge.BorderThickness" Value="0"/>
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Indeterminate"/>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                            <Border x:Name="Badge" Margin="0,5,5,0" Width="24" Height="24" CornerRadius="12"
+                                    Background="#60000000" BorderBrush="White" BorderThickness="2"
+                                    HorizontalAlignment="Right" VerticalAlignment="Top">
+                                <TextBlock Text="{TemplateBinding Content}" Foreground="White" FontSize="13" FontWeight="SemiBold"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+    <Grid>
+        <TextBlock x:Name="EmptyLabel" Text="{CustomResource NoPhotos}" Visibility="Collapsed"
+                   Foreground="{ThemeResource PageHeaderDisabledBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   IsHitTestVisible="False" Margin="10"/>
+        <GridView x:Name="Library"
+              SizeChanged="Library_SizeChanged"
+              ItemClick="Library_ItemClick"
+              IsItemClickEnabled="True"
+              SelectionMode="None"
+              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+              ScrollViewer.VerticalScrollBarVisibility="Auto">
+        <GridView.ItemsPanel>
+            <ItemsPanelTemplate>
+                <ItemsWrapGrid Orientation="Horizontal" MaximumRowsOrColumns="3"/>
+            </ItemsPanelTemplate>
+        </GridView.ItemsPanel>
+        <GridView.ItemContainerStyle>
+            <Style TargetType="GridViewItem">
+                <Setter Property="MinWidth" Value="0"/>
+                <Setter Property="MinHeight" Value="0"/>
+                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+                <Setter Property="Margin" Value="0"/>
+                <Setter Property="Padding" Value="0"/>
+            </Style>
+        </GridView.ItemContainerStyle>
+        <GridView.ItemTemplateSelector>
+            <selectors:StorageMediaTemplateSelector>
+                <selectors:StorageMediaTemplateSelector.PhotoTemplate>
+                    <DataTemplate x:DataType="models:StoragePhoto">
+                        <Grid Background="{ThemeResource KhoilegramControlBrush}" Margin="1">
+                            <Image Source="{x:Bind Thumbnail, Mode=OneWay}" Stretch="UniformToFill"/>
+                            <Border BorderBrush="#26000000" BorderThickness="1"/>
+                            <CheckBox x:Name="PickCheck" HorizontalAlignment="Right" VerticalAlignment="Top" RequestedTheme="Dark"
+                                      Style="{StaticResource GallerySelectionStyle}" AutomationProperties.Name="{CustomResource Additional.MediaSelect}"
+                                      Unchecked="CheckBox_Unchecked" Checked="CheckBox_Checked" Loaded="CheckBox_Loaded" DataContextChanged="CheckBox_ContextChanged"/>
+                        </Grid>
+                    </DataTemplate>
+                </selectors:StorageMediaTemplateSelector.PhotoTemplate>
+                <selectors:StorageMediaTemplateSelector.VideoTemplate>
+                    <DataTemplate x:DataType="models:StorageVideo">
+                        <Grid Background="{ThemeResource KhoilegramControlBrush}" Margin="1">
+                            <Image Source="{x:Bind Thumbnail, Mode=OneWay}" Stretch="UniformToFill"/>
+                            
+                            <Grid Background="{ThemeResource MessageOverlayBackgroundBrush}" VerticalAlignment="Bottom" Padding="4,4,8,4">
+                                <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/MediaPlay.png" Foreground="White"
+                                            HorizontalAlignment="Left" Width="12" Height="12"/>
+                                <TextBlock Text="{x:Bind Duration}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="White" TextAlignment="Right"/>
+                            </Grid>
+
+                            <Border BorderBrush="#26000000" BorderThickness="1"/>
+                            <CheckBox x:Name="PickCheck" HorizontalAlignment="Right" VerticalAlignment="Top" RequestedTheme="Dark"
+                                      Style="{StaticResource GallerySelectionStyle}" AutomationProperties.Name="{CustomResource Additional.MediaSelect}"
+                                      Unchecked="CheckBox_Unchecked" Checked="CheckBox_Checked" Loaded="CheckBox_Loaded" DataContextChanged="CheckBox_ContextChanged"/>
+                        </Grid>
+                    </DataTemplate>
+                </selectors:StorageMediaTemplateSelector.VideoTemplate>
+            </selectors:StorageMediaTemplateSelector>
+        </GridView.ItemTemplateSelector>
+        </GridView>
+    </Grid>
+</UserControl>

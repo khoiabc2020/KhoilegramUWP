@@ -1,0 +1,454 @@
+﻿using System;
+using System.Collections.Generic;
+using System;
+using System.Globalization;
+using System.Threading.Tasks;
+using Telegram.Td.Api;
+using Khoilegram.Common;
+using Khoilegram.Converters;
+using Khoilegram.Views;
+using Khoilegram.Views.Folders;
+using Khoilegram.Views.Settings;
+using Khoilegram.Views.Settings.Privacy;
+
+namespace Khoilegram.Services
+{
+    public interface ISettingsSearchService
+    {
+        IEnumerable<SettingsSearchEntry> Search(string query);
+    }
+
+    public class SettingsSearchService : ISettingsSearchService
+    {
+        private readonly IProtoService _protoService;
+        private List<SettingsSearchEntry> _searchIndex;
+        private string _indexLanguage;
+
+        public SettingsSearchService(IProtoService protoService)
+        {
+            _protoService = protoService;
+        }
+
+        public IEnumerable<SettingsSearchEntry> Search(string query)
+        {
+            var results = new List<SettingsSearchEntry>();
+            if (string.IsNullOrWhiteSpace(query))
+            {
+                return results;
+            }
+
+            var language = LocaleService.Current.Language;
+            if (_searchIndex == null || !string.Equals(_indexLanguage, language, StringComparison.OrdinalIgnoreCase))
+            {
+                BuildSearchIndex(language);
+            }
+            query = query.Trim();
+            var comparison = CultureInfo.CurrentCulture.CompareInfo;
+            foreach (var item in _searchIndex)
+            {
+                var first = true;
+                Search(query, item, comparison, results, ref first);
+            }
+
+            return results;
+        }
+
+        private static void Search(string query, SettingsSearchEntry entry, CompareInfo comparison,
+            List<SettingsSearchEntry> results, ref bool first)
+        {
+            if (entry.IsValid && comparison.IndexOf(entry.Text ?? string.Empty, query,
+                CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0)
+            {
+                var clone = entry.Clone();
+                if (first)
+                {
+                    first = false;
+                }
+                else
+                {
+                    clone.Glyph = null;
+                }
+
+                results.Add(clone);
+            }
+
+            if (entry is SettingsSearchPage page && page.Items != null)
+            {
+                foreach (var item in page.Items)
+                {
+                    Search(query, item, comparison, results, ref first);
+                }
+            }
+
+        }
+
+        private void BuildSearchIndex(string language)
+        {
+            _indexLanguage = language;
+            _searchIndex = new List<SettingsSearchEntry>
+            {
+                BuildNotificationsAndSounds(),
+                BuildPrivacyAndSecurity(),
+                BuildDataAndStorage(),
+                BuildAppearance(),
+#if MODERN_TDLIB
+                new SettingsSearchPage(typeof(SettingsPremiumPage), LocaleService.Current.GetString("Additional.PremiumTitle"), Icons.Favorite),
+#endif
+                new SettingsSearchPage(typeof(SettingsSessionsPage), Strings.Resources.Devices, "\uEA6C"),
+                new SettingsSearchPage(typeof(SettingsLanguagePage), Strings.Resources.Language, "\uE164", new SettingsSearchEntry[]
+                {
+                    new SettingsSearchPage(typeof(SettingsLanguagePage), LocaleService.Current.GetString("Additional.LanguageDownloaded")),
+                    new SettingsSearchPage(typeof(SettingsLanguagePage), "Tiếng Việt"),
+                    new SettingsSearchPage(typeof(SettingsLanguagePage), "English")
+                }),
+                new SettingsSearchPage(typeof(SettingsAdvancedPage), Strings.Resources.PrivacyAdvanced, "\uE713", new SettingsSearchEntry[]
+                {
+                    new SettingsSearchPage(typeof(SettingsVoIPPage), Strings.Additional.CallSettingsTitle),
+                    new SettingsSearchPage(typeof(SettingsAdvancedPage), Strings.Resources.RecentFiles),
+                    new SettingsSearchPage(typeof(SettingsAdvancedPage), Strings.Additional.IPv6ToggleSetting)
+                }),
+                new SettingsSearchPage(typeof(FoldersPage), Strings.Resources.Filters, "\uF12B", new SettingsSearchEntry[]
+                {
+                    new SettingsSearchPage(typeof(FoldersPage), Strings.Additional.SettingsFoldersTabView)
+                })
+            };
+            _ = AddFaqAsync(_searchIndex);
+        }
+
+        private async Task AddFaqAsync(List<SettingsSearchEntry> index)
+        {
+            var response = await _protoService.SendAsync(new GetWebPageInstantView(Strings.Resources.TelegramFaqUrl, true));
+            if (ReferenceEquals(index, _searchIndex) && response is WebPageInstantView webPage)
+            {
+                var title = string.Empty;
+                var cicci = new List<SettingsSearchEntry>();
+
+                foreach (var block in webPage.GetPageBlocks())
+                {
+                    if (block is PageBlockList list)
+                    {
+                        var items = new List<SettingsSearchEntry>();
+
+                        foreach (var item in list.Items)
+                        {
+                            if (item.GetPageBlocks().Count == 1 && item.GetPageBlocks()[0] is PageBlockParagraph paragraph && paragraph.Text is RichTextUrl url)
+                            {
+                                items.Add(new SettingsSearchFaq(url.Url, url.ToPlainText()));
+                            }
+                        }
+
+                        if (!string.IsNullOrEmpty(title) && items.Count > 0)
+                        {
+                            cicci.Add(new SettingsSearchPage(null, title, "\uE783", items.ToArray()));
+                        }
+                    }
+                    else if (block is PageBlockParagraph para)
+                    {
+                        title = para.Text.ToPlainText();
+                    }
+                    else if (block is PageBlockDivider)
+                    {
+                        break;
+                    }
+                }
+
+                index.Add(new SettingsSearchPage(typeof(InstantPage), Strings.Resources.SettingsSearchFaq, "\uE783", cicci.ToArray()));
+            }
+        }
+
+        private SettingsSearchEntry BuildNotificationsAndSounds()
+        {
+            return new SettingsSearchPage(typeof(SettingsNotificationsPage), Strings.Resources.NotificationsAndSounds, "\uEC42", new SettingsSearchEntry[]
+            {
+                // Notifications for private chats
+                new SettingsSearchPage(null, Strings.Resources.NotificationsForPrivateChats, "\uEC42", new SettingsSearchEntry[]
+                {
+                    new SettingsSearchPage(typeof(SettingsNotificationsPage), Strings.Resources.MessagePreview),
+                    new SettingsSearchPage(typeof(SettingsNotificationsPage), Strings.Resources.Sound)
+                }),
+
+                // Notifications for groups
+                new SettingsSearchPage(null, Strings.Resources.NotificationsForGroups, "\uEC42", new SettingsSearchEntry[]
+                {
+                    new SettingsSearchPage(typeof(SettingsNotificationsPage), Strings.Resources.MessagePreview),
+                    new SettingsSearchPage(typeof(SettingsNotificationsPage), Strings.Resources.Sound)
+                }),
+
+                // Notifications for channels
+                new SettingsSearchPage(null, Strings.Resources.NotificationsForChannels, "\uEC42", new SettingsSearchEntry[]
+                {
+                    new SettingsSearchPage(typeof(SettingsNotificationsPage), Strings.Resources.MessagePreview),
+                    new SettingsSearchPage(typeof(SettingsNotificationsPage), Strings.Resources.Sound)
+                }),
+
+                // In-app notifications
+                new SettingsSearchPage(null, Strings.Resources.InAppNotifications, "\uEC42", new SettingsSearchEntry[]
+                {
+                    new SettingsSearchPage(typeof(SettingsNotificationsPage), Strings.Resources.InAppSounds),
+                    new SettingsSearchPage(typeof(SettingsNotificationsPage), Strings.Resources.InAppVibrate),
+                    new SettingsSearchPage(typeof(SettingsNotificationsPage), Strings.Resources.InAppPreview)
+                }),
+
+                // Events
+                new SettingsSearchPage(null, Strings.Resources.Events, "\uEC42", new SettingsSearchEntry[]
+                {
+                    new SettingsSearchPage(typeof(SettingsNotificationsPage), Strings.Resources.ContactJoined),
+                    new SettingsSearchPage(typeof(SettingsNotificationsPage), Strings.Resources.PinnedMessages)
+                }),
+
+                // Badge Counter
+                new SettingsSearchPage(null, Strings.Resources.BadgeNumber, "\uEC42", new SettingsSearchEntry[]
+                {
+                    new SettingsSearchPage(typeof(SettingsNotificationsPage), Strings.Resources.BadgeNumberShow),
+                    new SettingsSearchPage(typeof(SettingsNotificationsPage), Strings.Resources.BadgeNumberMutedChats),
+                    new SettingsSearchPage(typeof(SettingsNotificationsPage), Strings.Resources.BadgeNumberUnread)
+                }),
+
+                // Secret Chats
+                new SettingsSearchPage(typeof(SettingsNotificationsPage), Strings.Resources.SecretChatLiveTile),
+
+                // Background Check
+                new SettingsSearchPage(typeof(SettingsNotificationsPage), Strings.Resources.BackgroundSyncEnabled),
+
+                // Reset All Notifications
+                new SettingsSearchPage(typeof(SettingsNotificationsPage), Strings.Resources.ResetAllNotifications)
+            });
+        }
+
+        private SettingsSearchEntry BuildPrivacyAndSecurity()
+        {
+            return new SettingsSearchPage(typeof(SettingsPrivacyAndSecurityPage), Strings.Resources.PrivacySettings, "\uE1F6", new SettingsSearchEntry[]
+            {
+                new SettingsSearchPage(typeof(SettingsBlockedChatsPage), Strings.Resources.BlockedUsers),
+                new SettingsSearchPage(typeof(SettingsPrivacyShowPhonePage), Strings.Resources.PrivacyPhoneTitle),
+                new SettingsSearchPage(typeof(SettingsPrivacyShowStatusPage), Strings.Resources.PrivacyLastSeen),
+                new SettingsSearchPage(typeof(SettingsPrivacyShowPhotoPage), Strings.Resources.PrivacyProfilePhotoTitle, "\uE91B"),
+                new SettingsSearchPage(typeof(SettingsPrivacyShowForwardedPage), Strings.Resources.PrivacyForwards, "\uE89C"),
+                new SettingsSearchPage(typeof(SettingsPrivacyShowForwardedPage), Strings.Resources.PrivacyForwardsTitle),
+                //yield return new SettingsSearchEntry(typeof(SettingsPrivacyAndSecurityPage), Strings.Resources.ProfilePhoto, group);
+                //yield return new SettingsSearchEntry(typeof(SettingsPrivacyAndSecurityPage), Strings.Resources.Forwards, group);
+                new SettingsSearchPage(typeof(SettingsPrivacyAllowCallsPage), Strings.Resources.Calls),
+                new SettingsSearchPage(typeof(SettingsPrivacyAllowCallsPage), Strings.Resources.WhoCanCallMe, "\uE77E"),
+                new SettingsSearchPage(typeof(SettingsPrivacyAllowP2PCallsPage), Strings.Resources.PrivacyP2P),
+                new SettingsSearchPage(typeof(SettingsPrivacyAllowChatInvitesPage), Strings.Resources.GroupsAndChannels),
+                new SettingsSearchPage(typeof(SettingsPrivacyAllowChatInvitesPage), Strings.Resources.WhoCanAddMe),
+
+                new SettingsSearchPage(typeof(SettingsPasscodePage), Strings.Resources.Passcode),
+                new SettingsSearchPage(typeof(SettingsPasswordPage), Strings.Resources.TwoStepVerification),
+                new SettingsSearchPage(typeof(SettingsSessionsPage), Strings.Resources.SessionsTitle),
+
+                new SettingsSearchPage(typeof(SettingsWebSessionsPage), Strings.Resources.WebSessionsTitle),
+
+                new SettingsSearchPage(typeof(SettingsPrivacyAndSecurityPage), Strings.Resources.SyncContactsDelete),
+                new SettingsSearchPage(typeof(SettingsPrivacyAndSecurityPage), Strings.Resources.SyncContacts),
+                new SettingsSearchPage(typeof(SettingsPrivacyAndSecurityPage), Strings.Resources.SuggestContacts),
+
+                new SettingsSearchPage(typeof(SettingsPrivacyAndSecurityPage), Strings.Resources.DeleteAccountIfAwayFor2),
+
+                new SettingsSearchPage(typeof(SettingsPrivacyAndSecurityPage), Strings.Resources.SecretChat),
+                new SettingsSearchPage(typeof(SettingsPrivacyAndSecurityPage), Strings.Resources.SecretWebPage)
+            });
+        }
+
+        private SettingsSearchEntry BuildDataAndStorage()
+        {
+            return new SettingsSearchPage(typeof(SettingsDataAndStoragePage), Strings.Resources.DataSettings, "\uEE94", new SettingsSearchEntry[]
+            {
+                // Storage Usage
+                new SettingsSearchPage(typeof(SettingsStoragePage), Strings.Resources.StorageUsage, "\uEE94", new SettingsSearchEntry[]
+                {
+                    new SettingsSearchPage(typeof(SettingsStoragePage), Strings.Resources.KeepMedia),
+                    new SettingsSearchPage(typeof(SettingsStoragePage), Strings.Resources.ClearCache),
+                    new SettingsSearchPage(typeof(SettingsStoragePage), LocaleService.Current.GetString("Additional.StorageByChat"))
+                }),
+
+                // Data Usage
+                new SettingsSearchPage(typeof(SettingsNetworkPage), Strings.Resources.NetworkUsage, "\uEE94", new SettingsSearchEntry[]
+                {
+
+                }),
+
+                // autodownload settings
+                new SettingsSearchPage(typeof(SettingsDataAndStoragePage), Strings.Resources.AutomaticMediaDownload, "\uE118", new SettingsSearchEntry[]
+                {
+                    new SettingsSearchPage(typeof(SettingsDataAndStoragePage), Strings.Resources.AutoDownloadMedia),
+                    new SettingsSearchPage(typeof(SettingsDataAndStoragePage), Strings.Resources.AutoDownloadPhotosTitle),
+                    new SettingsSearchPage(typeof(SettingsDataAndStoragePage), Strings.Resources.AutoDownloadVideosTitle),
+                    new SettingsSearchPage(typeof(SettingsDataAndStoragePage), Strings.Resources.AutoDownloadFilesTitle),
+                    new SettingsSearchPage(typeof(SettingsDataAndStoragePage), $"Auto-Download ({Strings.Resources.AudioAutodownload})"), //TODO
+                    new SettingsSearchPage(typeof(SettingsDataAndStoragePage), Strings.Resources.ResetAutomaticMediaDownload),
+                }),
+
+                new SettingsSearchPage(typeof(SettingsDataAndStoragePage), Strings.Resources.AutoplayMedia, "\uEE94", new SettingsSearchEntry[]
+                {
+                    new SettingsSearchPage(typeof(SettingsDataAndStoragePage), Strings.Resources.AutoplayGifs),
+                    new SettingsSearchPage(typeof(SettingsDataAndStoragePage), Strings.Resources.AutoplayVideo)
+                }),
+
+                // Thumbnails
+                new SettingsSearchPage(typeof(SettingsDataAndStoragePage), Strings.Additional.Thumbnails, "\uEB9F", new SettingsSearchEntry[]
+                {
+                    new SettingsSearchPage(typeof(SettingsDataAndStoragePage), Strings.Additional.SettingsThumbnailsGif, "\uF4A9")
+                }),
+
+                // streaming
+                new SettingsSearchPage(typeof(SettingsDataAndStoragePage), Strings.Resources.EnableStreaming, "\uE93E"),
+
+                // Camera
+                new SettingsSearchPage(typeof(SettingsDataAndStoragePage), Strings.Resources.ChatCamera, "\uE114", new SettingsSearchEntry[]
+                {
+                    new SettingsSearchPage(typeof(SettingsDataAndStoragePage), Strings.Resources.SaveToGallery)
+                }),
+
+                // Calls
+                new SettingsSearchPage(typeof(SettingsDataAndStoragePage), Strings.Resources.Calls, "\uEE94", new SettingsSearchEntry[]
+                {
+                    new SettingsSearchPage(typeof(SettingsDataAndStoragePage), Strings.Resources.VoipUseLessData)
+                }),
+
+                // Proxy
+                new SettingsSearchPage(typeof(SettingsProxiesPage), Strings.Resources.Proxy, "\uEE94", new SettingsSearchEntry[]
+                {
+                    new SettingsSearchPage(typeof(SettingsProxiesPage), Strings.Resources.AddProxy)
+                }),
+
+                new SettingsSearchPage(typeof(SettingsDataAndStoragePage), Strings.Resources.PrivacyDeleteCloudDrafts)
+            });
+        }
+
+        private SettingsSearchEntry BuildStickersAndMasks()
+        {
+            return new SettingsSearchPage(typeof(SettingsStickersPage), Strings.Resources.StickersAndMasks, "\uF4AA", new SettingsSearchEntry[]
+            {
+                new SettingsSearchPage(typeof(SettingsStickersPage), Strings.Resources.SuggestStickers),
+                new SettingsSearchPage(typeof(SettingsStickersFeaturedPage), Strings.Resources.FeaturedStickers),
+
+                // Masks
+                new SettingsSearchPage(typeof(SettingsMasksPage), Strings.Resources.Masks, "\uF4AA", new SettingsSearchEntry[]
+                {
+                    new SettingsSearchPage(typeof(SettingsMasksArchivedPage), Strings.Resources.ArchivedMasks)
+                }),
+
+                new SettingsSearchPage(typeof(SettingsStickersArchivedPage), Strings.Resources.ArchivedStickers)
+            });
+        }
+
+        private SettingsSearchEntry BuildAppearance()
+        {
+            return new SettingsSearchPage(typeof(SettingsAppearancePage), Strings.Resources.Appearance, "\uE2B1", new SettingsSearchEntry[]
+            {
+                new SettingsSearchPage(typeof(SettingsAppearancePage), Strings.Resources.TextSizeHeader),
+
+                new SettingsSearchPage(typeof(SettingsAppearancePage), Strings.Additional.SettingsEmojiSet),
+                new SettingsSearchPage(typeof(SettingsAppearancePage), Strings.Additional.ReplaceEmoji),
+                new SettingsSearchPage(typeof(SettingsAppearancePage), Strings.Resources.LargeEmoji),
+
+                new SettingsSearchPage(typeof(SettingsAppearancePage), Strings.Additional.SettingIsTextFormattingVisible),
+                new SettingsSearchPage(typeof(SettingsAppearancePage), Strings.Resources.SendByEnter),
+
+                new SettingsSearchPage(typeof(SettingsBackgroundsPage), Strings.Resources.ChatBackground, "\uE2B1", new SettingsSearchEntry[]
+                {
+                    new SettingsSearchPage(typeof(SettingsBackgroundsPage), Strings.Resources.SelectFromGallery),
+                    new SettingsSearchPage(typeof(SettingsBackgroundsPage), Strings.Resources.SetColor)
+                }),
+
+                new SettingsSearchPage(typeof(SettingsNightModePage), Strings.Resources.AutoNightTheme),
+
+                BuildStickersAndMasks()
+            });
+        }
+    }
+
+    public class SettingsSearchPage : SettingsSearchEntry
+    {
+        public SettingsSearchPage(Type page, string text, string glyph = null, SettingsSearchEntry[] items = null)
+            : base(text, glyph)
+        {
+            Page = page;
+            Items = items;
+
+            if (items != null)
+            {
+                foreach (var item in items)
+                {
+                    item.Parent = this;
+
+                    if (item.Glyph == null)
+                    {
+                        item.Glyph = glyph;
+                    }
+                }
+            }
+        }
+
+        public SettingsSearchPage(Type page, string text)
+            : base(text, null)
+        {
+            Page = page;
+        }
+
+        public Type Page { get; set; }
+        public SettingsSearchEntry[] Items { get; set; }
+
+        public override SettingsSearchEntry Clone()
+        {
+            return new SettingsSearchPage(Page, Text, Glyph) { Parent = Parent };
+        }
+
+        public override bool IsValid => Page != null;
+    }
+
+    public class SettingsSearchAction : SettingsSearchEntry
+    {
+        public SettingsSearchAction(Action action, string text)
+            : base(text, null)
+        {
+            Action = action;
+        }
+
+        public Action Action { get; set; }
+
+        public override SettingsSearchEntry Clone()
+        {
+            return new SettingsSearchAction(Action, Text) { Glyph = Glyph, Parent = Parent };
+        }
+
+        public override bool IsValid => true;
+    }
+
+    public class SettingsSearchFaq : SettingsSearchEntry
+    {
+        public SettingsSearchFaq(string url, string text, string glyph = null)
+            : base(text, glyph)
+        {
+            Url = url;
+        }
+
+        public string Url { get; set; }
+
+        public override SettingsSearchEntry Clone()
+        {
+            return new SettingsSearchFaq(Url, Text, Glyph) { Parent = Parent };
+        }
+
+        public override bool IsValid => true;
+    }
+
+    public abstract class SettingsSearchEntry
+    {
+        public SettingsSearchEntry(string text, string glyph)
+        {
+            Text = text;
+            Glyph = glyph;
+        }
+
+        public string Text { get; set; }
+        public string Glyph { get; set; }
+
+        public SettingsSearchEntry Parent { get; set; }
+
+        public abstract SettingsSearchEntry Clone();
+
+        public abstract bool IsValid { get; }
+    }
+}

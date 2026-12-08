@@ -1,0 +1,50 @@
+<controls:ContentPopup x:Class="Khoilegram.Views.Popups.AccountActivityPopup"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Khoilegram.Controls"
+    xmlns:local="using:Khoilegram.Views.Popups"
+    Opened="Popup_Opened" Closed="Popup_Closed">
+    <Grid MinWidth="216">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <TextBlock x:Name="Summary" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" Margin="4,0,4,8"
+                   Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+        <ListView x:Name="ActivityList" Grid.Row="1" MaxHeight="270" SelectionMode="None"
+                  ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                  ItemsSource="{x:Bind Rows}">
+            <ListView.ItemContainerStyle>
+                <Style TargetType="ListViewItem">
+                    <Setter Property="Padding" Value="0"/>
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                </Style>
+            </ListView.ItemContainerStyle>
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="local:AccountActivityRow">
+                    <Grid Padding="4,8,4,8" MinHeight="52">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <Image Source="{x:Bind Thumbnail, Mode=OneWay}" Width="34" Height="34" Margin="0,0,10,0"
+                               Visibility="{x:Bind Thumbnail, Mode=OneWay, Converter={StaticResource NullToVisibilityConverter}}"/>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="{x:Bind Title}" FontSize="16" FontWeight="SemiBold"
+                                       TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2"/>
+                            <TextBlock Text="{x:Bind Detail}" FontSize="13" TextWrapping="Wrap" MaxLines="3"
+                                       TextTrimming="CharacterEllipsis" Foreground="{ThemeResource PageHeaderDisabledBrush}"/>
+                        </StackPanel>
+                    </Grid>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+        <StackPanel Grid.Row="2" Margin="0,8,0,0">
+            <TextBlock x:Name="Status" TextWrapping="Wrap" HorizontalAlignment="Center" TextAlignment="Center"
+                       Foreground="{ThemeResource PageHeaderDisabledBrush}" AutomationProperties.LiveSetting="Polite"/>
+            <Button x:Name="More" Click="More_Click" MinHeight="44" Visibility="Collapsed" Margin="0,4,0,0"
+                    HorizontalAlignment="Center" Style="{StaticResource KhoilegramPillButtonStyle}"/>
+        </StackPanel>
+    </Grid>
+</controls:ContentPopup>
