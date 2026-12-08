@@ -54,6 +54,8 @@
     <ProjectGuid>{ca0c2cc0-3d83-4556-a9a3-0923ece8c1d3}</ProjectGuid>
     <Keyword>WindowsRuntimeComponent</Keyword>
     <RootNamespace>Unigram.Native.Tasks</RootNamespace>
+    <ProjectName>Khoilegram.Native.Tasks</ProjectName>
+    <TargetName>Unigram.Native.Tasks</TargetName>
     <DefaultLanguage>en</DefaultLanguage>
     <MinimumVisualStudioVersion>14.0</MinimumVisualStudioVersion>
     <AppContainerApplication>true</AppContainerApplication>

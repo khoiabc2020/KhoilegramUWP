@@ -11,7 +11,7 @@ using Windows.ApplicationModel.Core;
 using Windows.Foundation.Collections;
 using Windows.Storage;
 
-namespace UnigramBridge
+namespace Khoilegram.Bridge
 {
     class BridgeApplicationContext : ApplicationContext
     {

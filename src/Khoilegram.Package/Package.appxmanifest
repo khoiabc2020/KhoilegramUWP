@@ -57,7 +57,7 @@
           </uap3:AppUriHandler>
         </uap3:Extension>
         <uap4:Extension Category="windows.contactPanel" />
-        <uap5:Extension Category="windows.startupTask" Executable="UnigramBridge\UnigramBridge.exe" EntryPoint="Windows.FullTrustApplication">
+        <uap5:Extension Category="windows.startupTask" Executable="Khoilegram.Bridge\Khoilegram.Bridge.exe" EntryPoint="Windows.FullTrustApplication">
           <uap5:StartupTask TaskId="Telegram" Enabled="false" DisplayName="Khoilegram" />
         </uap5:Extension>
         <uap5:Extension Category="windows.appExecutionAlias" Executable="Khoilegram.exe" EntryPoint="Khoilegram.App">
@@ -117,7 +117,7 @@
         <uap:Extension Category="windows.appService">
           <uap:AppService Name="org.unigram.bridge"/>
         </uap:Extension>
-        <desktop:Extension Category="windows.fullTrustProcess" Executable="UnigramBridge\UnigramBridge.exe" />
+        <desktop:Extension Category="windows.fullTrustProcess" Executable="Khoilegram.Bridge\Khoilegram.Bridge.exe" />
       </Extensions>
     </Application>
   </Applications>

@@ -2829,17 +2829,17 @@
     <ModernUwpNumericsRuntimeRoot Condition="'$(ModernUwpNumericsRuntimeRoot)' == '' and '$(NuGetPackageRoot)' != '' and Exists('$(NuGetPackageRoot)\runtime.win10-arm-aot.microsoft.netcore.universalwindowsplatform\6.2.10\runtimes\win10-arm-aot\lib\uap10.0.15138')">$(NuGetPackageRoot)\runtime.win10-arm-aot.microsoft.netcore.universalwindowsplatform\6.2.10\runtimes\win10-arm-aot\lib\uap10.0.15138</ModernUwpNumericsRuntimeRoot>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\Unigram.Native.Media\Unigram.Native.Media.vcxproj">
+    <ProjectReference Include="..\Khoilegram.Native.Media\Khoilegram.Native.Media.vcxproj">
       <Project>{3adbf08f-0550-4a1c-9794-fea30cf69e3a}</Project>
-      <Name>Unigram.Native.Media</Name>
+      <Name>Khoilegram.Native.Media</Name>
     </ProjectReference>
-    <ProjectReference Include="..\Unigram.Native.Tasks\Unigram.Native.Tasks.vcxproj">
+    <ProjectReference Include="..\Khoilegram.Native.Tasks\Khoilegram.Native.Tasks.vcxproj">
       <Project>{ca0c2cc0-3d83-4556-a9a3-0923ece8c1d3}</Project>
-      <Name>Unigram.Native.Tasks</Name>
+      <Name>Khoilegram.Native.Tasks</Name>
     </ProjectReference>
-    <ProjectReference Include="..\Unigram.Native\Unigram.Native.vcxproj">
+    <ProjectReference Include="..\Khoilegram.Native\Khoilegram.Native.vcxproj">
       <Project>{1b521e77-46bd-4d60-89f6-d68e9bb9abff}</Project>
-      <Name>Unigram.Native</Name>
+      <Name>Khoilegram.Native</Name>
     </ProjectReference>
   </ItemGroup>
   <ItemGroup>

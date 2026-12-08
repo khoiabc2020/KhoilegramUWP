@@ -117,7 +117,7 @@
     <None Include="Package.StoreAssociation.xml" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\UnigramBridge\UnigramBridge.csproj" />
+    <ProjectReference Include="..\Khoilegram.Bridge\Khoilegram.Bridge.csproj" />
     <ProjectReference Include="..\Khoilegram\Khoilegram.csproj" />
   </ItemGroup>
   <Import Project="$(WapProjPath)\Microsoft.DesktopBridge.targets" />

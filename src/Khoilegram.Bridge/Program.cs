@@ -5,14 +5,14 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-namespace UnigramBridge
+namespace Khoilegram.Bridge
 {
     static class Program
     {
 #if DEBUG
         const string MUTEX_NAME = "TelegramBridgeMutex";
 #else
-        const string MUTEX_NAME = "UnigramBridgeMutex";
+        const string MUTEX_NAME = "Khoilegram.BridgeMutex";
 #endif
 
         /// <summary>

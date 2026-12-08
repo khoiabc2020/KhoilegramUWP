@@ -20,6 +20,7 @@ See the [feature status and build guide](Documentation/Unofficial-Telegram.md) f
 | UI and assets | [Views](src/Khoilegram/Views), [Controls](src/Khoilegram/Controls), [Assets](src/Khoilegram/Assets) |
 | Windows 10 Mobile | [Khoilegram.Mobile.sln](src/Khoilegram.Mobile.sln) |
 | Windows desktop | [Khoilegram.Windows.sln](src/Khoilegram.Windows.sln) |
+| Native projects | [Khoilegram.Native](src/Khoilegram.Native), [Media](src/Khoilegram.Native.Media), [Shared](src/Khoilegram.Native.Shared), [Tasks](src/Khoilegram.Native.Tasks) |
 | Build tools | [build](build) |
 
 Use Visual Studio 2022 with the UWP and C++ tools. See the [TDLib build guide](build/tdlib/README.md) for the native dependency and the [app build guide](Documentation/Unofficial-Telegram.md) for signing and local Telegram API configuration.

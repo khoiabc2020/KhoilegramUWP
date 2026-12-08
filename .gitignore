@@ -24,9 +24,9 @@ x86/
 /src/Libraries/libopus/ARM/
 /src/Libraries/libopusfile/ARM/
 /src/Libraries/libwebp/ARM/
-/src/Unigram.Native.Media/ARM/
-/src/Unigram.Native.Tasks/ARM/
-/src/Unigram.Native/ARM/
+/src/Khoilegram.Native.Media/ARM/
+/src/Khoilegram.Native.Tasks/ARM/
+/src/Khoilegram.Native/ARM/
 bld/
 [Bb]in/
 [Oo]bj/
@@ -252,6 +252,7 @@ _Pvt_Extensions
 /src/Khoilegram/_scale-125.appx
 /src/Khoilegram/_scale-100.appx
 /src/Khoilegram/_pkginfo.txt
+/src/Khoilegram.Package/_pkginfo.txt
 /src/Unigram.Api/Constants.Secret.cs
 /src/Unigram.VC.dll
 /src/Unigram.VC.VC.opendb
