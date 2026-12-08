@@ -658,7 +658,7 @@ namespace Khoilegram.Services.Settings
             {
                 if (!_reduceEffects.HasValue)
                 {
-                    _reduceEffects = GetValueOrDefault(nameof(ReduceEffects), false);
+                    _reduceEffects = GetValueOrDefault(nameof(ReduceEffects), true);
                 }
 
                 return _reduceEffects.Value;

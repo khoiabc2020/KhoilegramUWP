@@ -46,6 +46,10 @@ namespace Khoilegram.Controls.Messages
         public MessageBubble()
         {
             InitializeComponent();
+            if (!ApiInfo.IsFullExperience)
+            {
+                Message.IsTextSelectionEnabled = false;
+            }
         }
         public void UpdateQuery(string text)
         {

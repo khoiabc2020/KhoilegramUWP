@@ -85,6 +85,7 @@ namespace Khoilegram.Views
         private Pointer _chatTouchPointer;
         private Point _chatTouchOrigin;
         private bool _suppressTouchAction;
+        private bool _chatContextFromTouch;
 
         private DispatcherTimer _slowModeTimer;
 
@@ -1225,6 +1226,7 @@ namespace Khoilegram.Views
         private void ChatTouch_PointerPressed(object sender, PointerRoutedEventArgs e)
         {
             var point = e.GetCurrentPoint(this);
+            _chatContextFromTouch = e.Pointer.PointerDeviceType == PointerDeviceType.Touch;
             if (e.Pointer.PointerDeviceType != PointerDeviceType.Touch || point.Properties.IsPrimary)
             {
                 ResetChatTouch();
@@ -2583,28 +2585,32 @@ namespace Khoilegram.Views
             var content = (anchor as SelectorItem)?.ContentTemplateRoot as FrameworkElement ?? anchor;
             var element = content.FindName("Bubble") as FrameworkElement ?? content;
 
-            if (args != null && args.TryGetPosition(Window.Current.Content as FrameworkElement, out Point point))
+            if (args != null && (!_chatContextFromTouch || message.Content is MessageAlbum) &&
+                args.TryGetPosition(Window.Current.Content as FrameworkElement, out Point point))
             {
                 var children = VisualTreeHelper.FindElementsInHostCoordinates(point, element).ToArray();
-                var textBlock = children.FirstOrDefault(x => x is RichTextBlock) as RichTextBlock;
-                if (textBlock != null)
+                if (!_chatContextFromTouch)
                 {
-                    MessageHelper.Hyperlink_ContextRequested(message, textBlock, args);
-
-                    if (args.Handled)
+                    var textBlock = children.OfType<RichTextBlock>().FirstOrDefault();
+                    if (textBlock != null)
                     {
-                        return;
+                        MessageHelper.Hyperlink_ContextRequested(message, textBlock, args);
+
+                        if (args.Handled)
+                        {
+                            return;
+                        }
                     }
-                }
 
-                var button = children.FirstOrDefault(x => x is Button inline && inline.Tag is InlineKeyboardButton) as Button;
-                if (button != null && button.Tag is InlineKeyboardButton inlineButton && inlineButton.Type is InlineKeyboardButtonTypeUrl url)
-                {
-                    MessageHelper.Hyperlink_ContextRequested(button, url.Url, args);
-
-                    if (args.Handled)
+                    var button = children.OfType<Button>().FirstOrDefault(x => x.Tag is InlineKeyboardButton);
+                    if (button?.Tag is InlineKeyboardButton inlineButton && inlineButton.Type is InlineKeyboardButtonTypeUrl url)
                     {
-                        return;
+                        MessageHelper.Hyperlink_ContextRequested(button, url.Url, args);
+
+                        if (args.Handled)
+                        {
+                            return;
+                        }
                     }
                 }
 

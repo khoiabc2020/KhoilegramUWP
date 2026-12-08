@@ -335,7 +335,7 @@ namespace Khoilegram.Services
 
         private SettingsSearchEntry BuildAppearance()
         {
-            return new SettingsSearchPage(typeof(SettingsAppearancePage), Strings.Resources.Appearance, "\uE2B1", new SettingsSearchEntry[]
+            return new SettingsSearchPage(typeof(SettingsAppearancePage), Strings.Resources.ChatSettings, "\uE2B1", new SettingsSearchEntry[]
             {
                 new SettingsSearchPage(typeof(SettingsAppearancePage), Strings.Resources.TextSizeHeader),
 
