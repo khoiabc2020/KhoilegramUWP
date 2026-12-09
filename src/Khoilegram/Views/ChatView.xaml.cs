@@ -2116,7 +2116,7 @@ namespace Khoilegram.Views
 
             if (TextFormatting.Visibility == Visibility.Collapsed)
             {
-                TextField.Padding = new Thickness(show ? 96 : 48, 4, 0, 6);
+                TextField.Padding = new Thickness(show ? 96 : 48, 4, 4, 6);
             }
 
             UpdateTextAreaRadius();
@@ -5084,7 +5084,7 @@ namespace Khoilegram.Views
                     Grid.SetRow(btnAttach, 1);
                     Grid.SetRow(ButtonsPanel, 1);
                     Grid.SetColumnSpan(TextFieldPanel, 2);
-                    TextField.Padding = new Thickness(ButtonBotMenu.Visibility == Visibility.Visible ? 96 : 48, 4, 0, 6);
+                    TextField.Padding = new Thickness(ButtonBotMenu.Visibility == Visibility.Visible ? 96 : 48, 4, 4, 6);
                 }
 
                 UpdateTextAreaRadius();
@@ -5144,13 +5144,14 @@ namespace Khoilegram.Views
             if (ButtonBotMenu.Visibility == Visibility.Visible)
             {
                 ButtonBotMenu.Radius = new CornerRadius(max, 4, 4, min);
-                ButtonAttach.Radius = new CornerRadius(4);
+                ButtonStickers.Radius = new CornerRadius(4);
             }
             else
             {
-                ButtonAttach.Radius = new CornerRadius(max, 4, 4, min);
+                ButtonStickers.Radius = new CornerRadius(max, 4, 4, min);
             }
-            var actionRadius = new CornerRadius(radius > 0 ? 16 : 0);
+            ButtonAttach.Radius = new CornerRadius(4);
+            var actionRadius = new CornerRadius(radius > 0 ? 20 : 0);
             btnVoiceMessage.Radius = actionRadius;
             btnSendMessage.Radius = actionRadius;
             btnEdit.Radius = actionRadius;

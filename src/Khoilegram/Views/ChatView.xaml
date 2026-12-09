@@ -1060,7 +1060,7 @@
                         Autocomplete="{x:Bind ListAutocomplete}"
                         AcceptsReturn="False"
                         BorderThickness="0"
-                        Padding="48,4,0,6"
+                        Padding="48,4,4,6"
                         TextWrapping="Wrap"
                         InputScope="Chat"
                         VerticalAlignment="Bottom"
@@ -1085,25 +1085,14 @@
                                           Visibility="Collapsed"
                                           AutomationProperties.Name="{CustomResource AccDescrBotCommands}"
                                           ToolTipService.ToolTip="{CustomResource AccDescrBotCommands}"/>
-                    <controls:GlyphButton x:Name="ButtonAttach"
-                                          Click="Attach_Click"
-                                          Glyph="ms-appx:///Assets/TelegramIos/AttachClip.png"
-                                          AllowFocusOnInteraction="False"
-                                          VerticalAlignment="Bottom"
-                                          AutomationProperties.Name="{CustomResource AccDescrAttachButton}"
-                                          ToolTipService.ToolTip="{CustomResource AccDescrAttachButton}"
-                                          Grid.Row="1">
-                        <controls:GlyphButton.Template>
-                            <ControlTemplate TargetType="controls:GlyphButton">
-                                <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding Radius}"
-                                        Padding="{TemplateBinding Padding}">
-                                    <BitmapIcon Width="22" Height="22" VerticalAlignment="Center" HorizontalAlignment="Center"
-                                                Foreground="{TemplateBinding Foreground}"
-                                                UriSource="{Binding Glyph, RelativeSource={RelativeSource Mode=TemplatedParent}}"/>
-                                </Border>
-                            </ControlTemplate>
-                        </controls:GlyphButton.Template>
-                    </controls:GlyphButton>
+                    <!-- Button to use stickers keyboard, all -->
+                    <chats:ChatStickerButton
+                        x:Name="ButtonStickers"
+                        Click="Stickers_Click"
+                        AllowFocusOnInteraction="False"
+                        Glyph="&#xE76E;"
+                        VerticalAlignment="Bottom"
+                        AutomationProperties.Name="{CustomResource AccDescrEmojiButton}"/>
                     </StackPanel>
                 </Border>
 
@@ -1215,25 +1204,36 @@
                         </Border>
                     </Grid>
 
-                    <StackPanel Orientation="Horizontal" Grid.Column="1">
-                        <controls:GlyphButton x:Name="ContextMenu" Glyph="&#xE10C;" IconUri="ms-appx:///Assets/TelegramIos/More.png" Tapped="ContextMenu_Tapped" />
-                    <!-- Button to use stickers keyboard, all -->
-                    <chats:ChatStickerButton
-                        x:Name="ButtonStickers"
-                        Click="Stickers_Click"
-                        AllowFocusOnInteraction="False"
-                        Glyph="&#xE76E;"
-                        VerticalAlignment="Bottom"
-                        AutomationProperties.Name="{CustomResource AccDescrEmojiButton}"/>
-                        <!--ToolTipService.ToolTip="{CustomResource AccDescrEmojiButton}"-->
+                    <StackPanel Orientation="Horizontal" Grid.Column="1" VerticalAlignment="Bottom">
+                        <controls:GlyphButton x:Name="ContextMenu" Width="38" Glyph="&#xE10C;" IconUri="ms-appx:///Assets/TelegramIos/More.png"
+                                              Tapped="ContextMenu_Tapped" VerticalAlignment="Bottom"/>
+                    <controls:GlyphButton x:Name="ButtonAttach"
+                                          Click="Attach_Click"
+                                          Glyph="ms-appx:///Assets/TelegramIos/AttachClip.png"
+                                          AllowFocusOnInteraction="False"
+                                          VerticalAlignment="Bottom"
+                                          AutomationProperties.Name="{CustomResource AccDescrAttachButton}"
+                                          ToolTipService.ToolTip="{CustomResource AccDescrAttachButton}"
+                                          Width="42">
+                        <controls:GlyphButton.Template>
+                            <ControlTemplate TargetType="controls:GlyphButton">
+                                <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding Radius}"
+                                        Padding="{TemplateBinding Padding}">
+                                    <BitmapIcon Width="22" Height="22" VerticalAlignment="Center" HorizontalAlignment="Center"
+                                                Foreground="{TemplateBinding Foreground}"
+                                                UriSource="{Binding Glyph, RelativeSource={RelativeSource Mode=TemplatedParent}}"/>
+                                </Border>
+                            </ControlTemplate>
+                        </controls:GlyphButton.Template>
+                    </controls:GlyphButton>
                     </StackPanel>
                     
                     <Grid x:Name="ButtonRecord" VerticalAlignment="Bottom" Grid.Column="2" Canvas.ZIndex="1000">
                         <Ellipse x:Name="Ellipse" Fill="{ThemeResource SystemControlBackgroundAccentBrush}" Width="96" Height="96" Margin="-24" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         <chats:ChatRecordButton
                             x:Name="btnVoiceMessage"
-                            Background="{ThemeResource KhoilegramSelectionBrush}"
-                            Foreground="{ThemeResource KhoilegramAccentBrush}"
+                            Background="{ThemeResource KhoilegramActionBrush}"
+                            Foreground="{ThemeResource KhoilegramActionTextBrush}"
                             AllowFocusOnInteraction="False"
                             RecordingStarted="VoiceButton_RecordingStarted"
                             RecordingStopped="VoiceButton_RecordingStopped"

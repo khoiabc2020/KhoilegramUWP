@@ -411,6 +411,9 @@
       <DependentUpon>VoiceNoteContent.xaml</DependentUpon>
     </Compile>
     <Compile Include="Controls\Messages\MessageBubble.Reactions.cs" />
+    <Compile Include="Controls\Messages\ReactionDetailsView.xaml.cs">
+      <DependentUpon>ReactionDetailsView.xaml</DependentUpon>
+    </Compile>
     <Compile Include="Controls\Messages\MessageBubble.xaml.cs">
       <DependentUpon>MessageBubble.xaml</DependentUpon>
     </Compile>
@@ -2041,6 +2044,10 @@
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Include="Controls\Messages\Content\VoiceNoteContent.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Controls\Messages\ReactionDetailsView.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>

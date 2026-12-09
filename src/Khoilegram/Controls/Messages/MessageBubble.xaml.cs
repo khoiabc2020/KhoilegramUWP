@@ -233,6 +233,7 @@ namespace Khoilegram.Controls.Messages
             {
                 if (message.IsFirst && message.IsLast)
                 {
+                    bottomRight = Math.Min(radius, 8);
                 }
                 else if (message.IsFirst)
                 {
@@ -241,6 +242,7 @@ namespace Khoilegram.Controls.Messages
                 else if (message.IsLast)
                 {
                     topRight = small;
+                    bottomRight = Math.Min(radius, 8);
                 }
                 else
                 {
@@ -252,6 +254,7 @@ namespace Khoilegram.Controls.Messages
             {
                 if (message.IsFirst && message.IsLast)
                 {
+                    bottomLeft = Math.Min(radius, 8);
                 }
                 else if (message.IsFirst)
                 {
@@ -260,6 +263,7 @@ namespace Khoilegram.Controls.Messages
                 else if (message.IsLast)
                 {
                     topLeft = small;
+                    bottomLeft = Math.Min(radius, 8);
                 }
                 else
                 {

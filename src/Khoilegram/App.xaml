@@ -22,6 +22,7 @@
                     <SolidColorBrush x:Key="KhoilegramOutlineBrush" Color="#FF384859"/>
                     <SolidColorBrush x:Key="KhoilegramAccentBrush" Color="#FF8AC6FF"/>
                     <SolidColorBrush x:Key="KhoilegramSelectionBrush" Color="#FF2E4459"/>
+                    <SolidColorBrush x:Key="KhoilegramReactionChipBrush" Color="#33CADFF4"/>
                     <SolidColorBrush x:Key="KhoilegramActionBrush" Color="#FF8AC6FF"/>
                     <SolidColorBrush x:Key="KhoilegramActionTextBrush" Color="#FF13273A"/>
                     <Color x:Key="SystemChromeMediumHighColor">#FF323232</Color>
@@ -100,6 +101,7 @@
                     <SolidColorBrush x:Key="KhoilegramOutlineBrush" Color="#FFC8C7CC"/>
                     <SolidColorBrush x:Key="KhoilegramAccentBrush" Color="#FF0088FF"/>
                     <SolidColorBrush x:Key="KhoilegramSelectionBrush" Color="#FFF3F8FE"/>
+                    <SolidColorBrush x:Key="KhoilegramReactionChipBrush" Color="#247690AA"/>
                     <SolidColorBrush x:Key="KhoilegramActionBrush" Color="#FF0088FF"/>
                     <SolidColorBrush x:Key="KhoilegramActionTextBrush" Color="White"/>
                     <Color x:Key="SystemChromeMediumHighColor">#FFE6E6E6</Color>
@@ -179,6 +181,7 @@
                     <StaticResource x:Key="KhoilegramOutlineBrush" ResourceKey="SystemControlForegroundBaseHighBrush"/>
                     <StaticResource x:Key="KhoilegramAccentBrush" ResourceKey="SystemControlForegroundBaseHighBrush"/>
                     <StaticResource x:Key="KhoilegramSelectionBrush" ResourceKey="SystemControlBackgroundAltMediumHighBrush"/>
+                    <StaticResource x:Key="KhoilegramReactionChipBrush" ResourceKey="SystemControlBackgroundAltMediumHighBrush"/>
                     <StaticResource x:Key="KhoilegramActionBrush" ResourceKey="SystemControlBackgroundAccentBrush"/>
                     <StaticResource x:Key="KhoilegramActionTextBrush" ResourceKey="SystemControlHighlightAltBaseHighBrush"/>
                 </ResourceDictionary>

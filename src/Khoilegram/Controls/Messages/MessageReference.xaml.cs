@@ -18,6 +18,16 @@ namespace Khoilegram.Controls.Messages
 
         public long MessageId { get; private set; }
 
+        public bool IsBubbleQuote
+        {
+            get => QuoteSurface.Visibility == Visibility.Visible;
+            set
+            {
+                QuoteSurface.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+                Label.Margin = value ? new Thickness(10, 4, 8, 4) : new Thickness(8, 0, 0, 2);
+            }
+        }
+
         #region Message
 
         public object Message

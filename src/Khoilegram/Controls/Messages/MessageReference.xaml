@@ -56,6 +56,12 @@
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition/>
             </Grid.ColumnDefinitions>
+            <Border x:Name="QuoteSurface" Grid.ColumnSpan="2" CornerRadius="9"
+                    Visibility="Collapsed" IsHitTestVisible="False"
+                    Background="{ThemeResource KhoilegramReactionChipBrush}">
+                <Border Width="3" HorizontalAlignment="Left" CornerRadius="2"
+                        Background="{ThemeResource MessageHeaderBorderBrush}"/>
+            </Border>
             <Border x:Name="ThumbRoot" x:DeferLoadStrategy="Lazy" Background="{ThemeResource ListViewItemPlaceholderBackgroundThemeBrush}" Width="36" Height="36" Margin="8,0,0,0">
                 <Border x:Name="ThumbEllipse">
                     <Border.Background>
@@ -65,7 +71,7 @@
             </Border>
 
             <TextBlock x:Name="Label" Margin="8,0,0,2" VerticalAlignment="Center" MaxLines="2" Foreground="{ThemeResource MessageForegroundBrush}" FontFamily="{ThemeResource EmojiThemeFontFamily}" Style="{StaticResource ReplyBodyTextBlockStyle}" Grid.Column="1">
-                <Run x:Name="TitleLabel" Foreground="{ThemeResource MessageHeaderForegroundBrush}"/>
+                <Run x:Name="TitleLabel" Foreground="{ThemeResource MessageHeaderForegroundBrush}" FontWeight="SemiBold"/>
                 <LineBreak/>
                 <Run x:Name="ServiceLabel" Foreground="{ThemeResource MessageSubtleForegroundBrush}"/><Run x:Name="MessageLabel" Foreground="{ThemeResource MessageForegroundBrush}"/>
             </TextBlock>

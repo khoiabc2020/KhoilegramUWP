@@ -76,20 +76,22 @@ namespace Khoilegram.Controls.Messages
                     Content = content,
                     Tag = reaction,
                     Style = resources["KhoilegramPillButtonStyle"] as Style,
+                    Background = resources["SystemControlTransparentBrush"] as Brush,
                     Padding = new Thickness(8, 1, 8, 1),
                     Margin = new Thickness(0, 0, 4, 4),
                     MinHeight = 30,
                     IsHitTestVisible = !paid,
                     IsTabStop = !paid
                 };
-                if (reaction.IsChosen && resources["SystemControlHighlightListAccentLowBrush"] is Brush selected)
+                var chip = new Border
                 {
-                    button.Background = selected;
-                }
-                if (!reaction.IsChosen && resources["MessageForegroundBrush"] is Brush foreground)
-                {
-                    button.Foreground = foreground;
-                }
+                    Background = resources[reaction.IsChosen ? "KhoilegramSelectionBrush" : "KhoilegramReactionChipBrush"] as Brush,
+                    BorderBrush = resources[reaction.IsChosen ? "KhoilegramAccentBrush" : "SystemControlTransparentBrush"] as Brush,
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(15),
+                    Margin = new Thickness(0, 0, 4, 3)
+                };
+                button.Margin = new Thickness();
                 AutomationProperties.SetName(button, $"{label} {reaction.TotalCount:N0}");
                 if (!paid)
                 {
@@ -107,23 +109,20 @@ namespace Khoilegram.Controls.Messages
                         MinHeight = 30,
                         Padding = new Thickness(2, 1, 8, 1),
                         Background = button.Background,
-                        Tag = message
+                        Tag = (message, reaction, content)
                     };
                     details.Click += ReactionDetails_Click;
-                    AutomationProperties.SetName(details, LocaleService.Current.GetString("Additional.ReactionDetailsTitle"));
-                    button.Margin = new Thickness();
+                    AutomationProperties.SetName(details, $"{LocaleService.Current.GetString("Additional.ReactionDetailsTitle")} · {label} {reaction.TotalCount:N0}");
                     button.Padding = new Thickness(8, 1, 2, 1);
-                    var chip = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 4, 4) };
-                    chip.Children.Add(button);
-                    chip.Children.Add(details);
-                    Reactions.Children.Add(chip);
+                    chip.Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { button, details } };
                 }
                 else
 #endif
                 {
                     AddReactionCount(message, reaction, content, !paid);
-                    Reactions.Children.Add(button);
+                    chip.Child = button;
                 }
+                Reactions.Children.Add(chip);
 
 #if MODERN_TDLIB
                 if (reaction.Type is ReactionTypeCustomEmoji customEmoji)
@@ -133,7 +132,6 @@ namespace Khoilegram.Controls.Messages
 #endif
             }
 
-            Reactions.HorizontalAlignment = message.IsOutgoing ? HorizontalAlignment.Right : HorizontalAlignment.Left;
             Reactions.Visibility = Reactions.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 #if MODERN_TDLIB
             if (customIcons.Count > 0)
@@ -196,127 +194,25 @@ namespace Khoilegram.Controls.Messages
         }
 
 #if MODERN_TDLIB
-        private async void ReactionDetails_Click(object sender, RoutedEventArgs args)
+        private void ReactionDetails_Click(object sender, RoutedEventArgs args)
         {
-            if (!(sender is Button button) || !(button.Tag is MessageViewModel message) || message != _message || message.Id == 0)
+            if (!(sender is Button button) ||
+                !(button.Tag is ValueTuple<MessageViewModel, MessageReaction, StackPanel> entry) ||
+                entry.Item1 != _message || entry.Item1.Id == 0)
             {
                 return;
             }
 
-            button.IsEnabled = false;
-            var locale = LocaleService.Current;
-            var rows = new StackPanel();
-            var feedback = new TextBlock { Text = Strings.Resources.Loading, TextWrapping = TextWrapping.Wrap };
-            var more = new Button
-            {
-                Content = locale.GetString("Additional.ReactionDetailsMore"),
-                Visibility = Visibility.Collapsed
-            };
-            var body = new StackPanel { Children = { rows, feedback, more } };
-            var popup = new ContentPopup
-            {
-                Title = locale.GetString("Additional.ReactionDetailsTitle"),
-                PrimaryButtonText = Strings.Resources.Close,
-                Content = new ScrollViewer { Content = body, MaxHeight = 360 }
-            };
-            var offset = string.Empty;
-            var isOpen = false;
-            async Task LoadPageAsync()
-            {
-                more.IsEnabled = false;
-                feedback.Text = Strings.Resources.Loading;
-                feedback.Visibility = Visibility.Visible;
-                try
-                {
-                    var result = await message.ProtoService.SendAsync(new GetMessageAddedReactions
-                    {
-                        ChatId = message.ChatId,
-                        MessageId = message.Id,
-                        Offset = offset,
-                        Limit = 20
-                    });
-                    if (!isOpen)
-                    {
-                        return;
-                    }
-                    if (result is AddedReactions page)
-                    {
-                        foreach (var item in page.Reactions)
-                        {
-                            rows.Children.Add(CreateReactionDetailsRow(message, item));
-                        }
-                        more.Visibility = !string.IsNullOrEmpty(page.NextOffset) && page.NextOffset != offset
-                            ? Visibility.Visible : Visibility.Collapsed;
-                        offset = page.NextOffset;
-                        more.IsEnabled = true;
-                        if (rows.Children.Count != 0)
-                        {
-                            feedback.Visibility = Visibility.Collapsed;
-                            return;
-                        }
-                    }
-                }
-                catch (Exception error)
-                {
-                    PushDiagnostics.Write("message.reaction_details", $"result=failed;hresult=0x{error.HResult:X8}");
-                    more.IsEnabled = true;
-                }
-                feedback.Text = locale.GetString("Additional.ReactionDetailsUnavailable");
-            }
-
-            more.Click += async (s, e) => await LoadPageAsync();
-            popup.Opened += async (s, e) =>
-            {
-                isOpen = true;
-                await LoadPageAsync();
-            };
-            popup.Closed += (s, e) => isOpen = false;
+            var icon = entry.Item3.Children.FirstOrDefault();
+            var emoji = (icon as TextBlock)?.Text ?? (entry.Item2.Type as ReactionTypeEmoji)?.Emoji ?? "?";
             try
             {
-                await popup.ShowQueuedAsync();
+                new ReactionDetailsView().ShowAt(button, entry.Item1, emoji, (icon as Image)?.Source);
             }
             catch (Exception error)
             {
-                PushDiagnostics.Write("message.reaction_details", $"result=dialog_failed;hresult=0x{error.HResult:X8}");
+                PushDiagnostics.Write("message.reaction_details", $"result=flyout_failed;hresult=0x{error.HResult:X8}");
             }
-            finally
-            {
-                button.IsEnabled = true;
-            }
-        }
-
-        private static Grid CreateReactionDetailsRow(MessageViewModel message, AddedReaction reaction)
-        {
-            var name = LocaleService.Current.GetString("Additional.ReactionDetailsUnknownSender");
-            ImageSource photo = null;
-            if (message.ProtoService.TryGetUser(reaction.SenderId, out User user))
-            {
-                name = user.GetFullName();
-                photo = PlaceholderHelper.GetUser(message.ProtoService, user, 36);
-            }
-            else if (message.ProtoService.TryGetChat(reaction.SenderId, out Chat chat))
-            {
-                name = chat.Title;
-                photo = PlaceholderHelper.GetChat(message.ProtoService, chat, 36);
-            }
-            var icon = reaction.Type is ReactionTypeEmoji emoji ? emoji.Emoji : reaction.Type is ReactionTypePaid ? "⭐" : "✦";
-            var photoView = new ProfilePicture { Source = photo, Width = 36, Height = 36 };
-            var title = new TextBlock { Text = name, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(10, 0, 8, 0) };
-            var glyph = new TextBlock
-            {
-                Text = icon, FontSize = 21, VerticalAlignment = VerticalAlignment.Center,
-                FontFamily = Theme.Current?["EmojiThemeFontFamily"] as FontFamily ?? new FontFamily("Segoe UI Emoji")
-            };
-            var row = new Grid { MinHeight = 44, Margin = new Thickness(0, 0, 0, 4) };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            Grid.SetColumn(title, 1);
-            Grid.SetColumn(glyph, 2);
-            row.Children.Add(photoView);
-            row.Children.Add(title);
-            row.Children.Add(glyph);
-            return row;
         }
 
         private async Task LoadCustomReactionIconsAsync(MessageViewModel message, int version, Dictionary<long, TextBlock> labels)

@@ -108,7 +108,6 @@ namespace Khoilegram.Views.Popups
             set
             {
                 CaptionInput.SetText(value);
-                Items[0].Caption = value;
             }
         }
 
@@ -355,7 +354,6 @@ namespace Khoilegram.Views.Popups
 
             _sentCaption = caption;
             _captionAccepted = true;
-            Items[0].Caption = _sentCaption;
             SetResult(ContentDialogResult.Primary);
             Hide();
         }
@@ -612,7 +610,9 @@ namespace Khoilegram.Views.Popups
             var fe = sender as FrameworkElement;
             if (fe.Tag is StorageMedia media)
             {
-                if (Items[0] == media)
+                var editingCaption = Items.FirstOrDefault() == media;
+                var originalCaption = media.Caption;
+                if (editingCaption)
                     media.Caption = Caption;
                 Popup = new EditMediaPopup(media, ttl: IsTtlAvailable);
 
@@ -620,7 +620,7 @@ namespace Khoilegram.Views.Popups
                 if (confirm == ContentDialogResult.Primary)
                 {
                     media.Refresh();
-                    if (Items[0] == media && !string.IsNullOrWhiteSpace(media.Caption?.Text))
+                    if (editingCaption)
                         CaptionInput.SetText(media.Caption);
                     if (fe.FindName("OverlayTtl") is FrameworkElement overlayTtl)
                         overlayTtl.Visibility = media.IsSecret ? Visibility.Visible : Visibility.Collapsed;
@@ -629,6 +629,8 @@ namespace Khoilegram.Views.Popups
                     if (fe.FindName("GlyphTelegram") is FrameworkElement glyphTelegram)
                         glyphTelegram.Visibility = media.IsAnimation ? Visibility.Visible : Visibility.Collapsed;
                 }
+                if (editingCaption)
+                    media.Caption = originalCaption;
                 Popup = null;
             }
         }

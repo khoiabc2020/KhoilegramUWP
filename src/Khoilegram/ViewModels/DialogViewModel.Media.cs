@@ -259,123 +259,58 @@ namespace Khoilegram.ViewModels
         public async void SendFileExecute(IReadOnlyList<StorageFile> files, FormattedText caption = null, bool media = true)
         {
             var chat = _chat;
+            var threadId = _threadId;
             if (chat == null)
             {
                 return;
             }
 
-            var items = await StorageMedia.CreateAsync(files);
-            if (items.IsEmpty())
+            try
             {
-                return;
-            }
-
-            FormattedText formattedText = null;
-            if (caption == null)
-            {
-                formattedText = GetFormattedText(true);
-                caption = formattedText.Substring(0, CacheService.Options.MessageCaptionLengthMax);
-            }
-
-            var self = CacheService.IsSavedMessages(_chat);
-
-            var dialog = new SendFilesPopup(items, media, _chat.Type is ChatTypePrivate && !self, _type == DialogType.History, self);
-            dialog.ViewModel = this;
-            dialog.Caption = caption;
-            dialog.Closing += SendFilesPopup_Closing;
-
-            var confirm = await dialog.OpenAsync();
-            if (confirm != ContentDialogResult.Primary)
-            {
-                if (formattedText != null)
+                var items = await StorageMedia.CreateAsync(files);
+                if (IsAttachmentDestination(chat, threadId))
                 {
-                    TextField?.SetText(formattedText);
-                }
-
-                return;
-            }
-
-            var options = await PickMessageSendOptionsAsync(dialog.Schedule, dialog.Silent);
-            if (options == null)
-            {
-                return;
-            }
-
-            if (dialog.Items.Count == 1)
-            {
-                await SendStorageMediaAsync(chat, dialog.Items[0], dialog.Caption, dialog.IsFilesSelected, options);
-            }
-            else if (dialog.Items.Count > 1 && dialog.IsAlbum && dialog.IsAlbumAvailable)
-            {
-                var group = new List<StorageMedia>(Math.Min(dialog.Items.Count, 10));
-
-                foreach (var item in dialog.Items)
-                {
-                    group.Add(item);
-
-                    if (group.Count == 10)
-                    {
-                        await SendGroupedAsync(group, dialog.Caption, options);
-                        group = new List<StorageMedia>(Math.Min(dialog.Items.Count, 10));
-                    }
-                }
-
-                if (group.Count > 0)
-                {
-                    await SendGroupedAsync(group, dialog.Caption, options);
+                    await SendStorage(items, media, caption);
                 }
             }
-            else if (dialog.Items.Count > 0)
+            catch (Exception error)
             {
-                if (dialog.Caption != null)
+                Logs.PushDiagnostics.WriteException("attach.file.failed", error);
+                if (IsAttachmentDestination(chat, threadId))
                 {
-                    await SendMessageAsync(dialog.Caption, options);
-                }
-
-                foreach (var file in dialog.Items)
-                {
-                    await SendStorageMediaAsync(chat, file, null, dialog.IsFilesSelected, options);
+                    await MessagePopup.ShowAsync(Strings.Resources.ErrorOccurred, Strings.Resources.AppName, Strings.Resources.OK);
                 }
             }
         }
-        //TODO: Here and many other places: because of StorageMedia.Caption, the parameter caption is superfluous
-        private async Task SendStorageMediaAsync(Chat chat, StorageMedia storage, FormattedText caption, bool asFile, MessageSendOptions options)
+
+        private bool IsAttachmentDestination(Chat chat, long threadId)
         {
-            if (storage is StorageDocument)
-            {
-                await SendDocumentAsync(chat, storage.File, caption ?? storage.Caption, options);
-            }
-            else if (storage is StoragePhoto photo)
-            {
-                await SendPhotoAsync(chat, storage.File, caption ?? storage.Caption, asFile, storage.Ttl, storage.IsEdited ? storage.EditState : null, options);
-            }
-            else if (storage is StorageVideo video)
-            {
-                await SendVideoAsync(chat, storage.File, caption ?? storage.Caption, video.IsMuted, asFile, storage.Ttl, await video.GetEncodingAsync(), video.GetTransform(), options);
-            }
+            return chat != null && _chat?.Id == chat.Id && _threadId == threadId;
         }
 
-        private async Task SendDocumentAsync(Chat chat, StorageFile file, FormattedText caption = null, MessageSendOptions options = null)
+        private async Task<bool> SendStorageMediaAsync(Chat chat, long threadId, StorageMedia item, FormattedText caption, bool asFile, MessageSendOptions options)
         {
-            var factory = await _messageFactory.CreateDocumentAsync(file, true);
-            if (factory != null)
+            var input = await PrepareGalleryInputAsync(item, caption, asFile);
+            if (input == null || !IsAttachmentDestination(chat, threadId))
             {
-                var reply = GetReply(true);
-                var input = factory.Delegate(factory.InputFile, caption);
-
-                await SendMessageAsync(chat, reply, input, options);
+                return false;
             }
+
+            var reply = GetReply(false);
+            var response = await SendMessageAsync(chat, reply, input, options, _composerHeader);
+            if (response is Message)
+            {
+                ClearAttachmentReply(chat, threadId, reply);
+                return true;
+            }
+            return false;
         }
 
-        private async Task SendPhotoAsync(Chat chat, StorageFile file, FormattedText caption, bool asFile, int ttl = 0, BitmapEditState editState = null, MessageSendOptions options = null)
+        private void ClearAttachmentReply(Chat chat, long threadId, long reply)
         {
-            var factory = await _messageFactory.CreatePhotoAsync(file, asFile, ttl, editState);
-            if (factory != null)
+            if (reply != 0 && IsAttachmentDestination(chat, threadId) && reply == GetReply(false))
             {
-                var reply = GetReply(true);
-                var input = factory.Delegate(factory.InputFile, caption);
-
-                await SendMessageAsync(chat, reply, input, options);
+                GetReply(true);
             }
         }
 
@@ -499,8 +434,8 @@ namespace Khoilegram.ViewModels
                 return false;
             }
 
-            var formattedText = captionOverride == null ? GetFormattedText(true) : null;
-            var caption = (captionOverride ?? formattedText).Substring(0, CacheService.Options.MessageCaptionLengthMax);
+            var draftText = captionOverride == null ? GetText(TextGetOptions.None) : null;
+            var caption = captionOverride ?? GetFormattedText();
             var self = CacheService.IsSavedMessages(chat);
             var dialog = new SendFilesPopup(items, media, chat.Type is ChatTypePrivate && !self, _type == DialogType.History, self);
             dialog.ViewModel = this;
@@ -508,64 +443,45 @@ namespace Khoilegram.ViewModels
             dialog.Closing += SendFilesPopup_Closing;
 
             var confirm = await dialog.OpenAsync();
-            if (_chat?.Id != chat.Id || _threadId != threadId)
+            if (confirm != ContentDialogResult.Primary || !IsAttachmentDestination(chat, threadId))
             {
-                return false;
-            }
-            if (confirm != ContentDialogResult.Primary)
-            {
-                if (formattedText != null)
-                {
-                    TextField?.SetText(formattedText);
-                }
-
                 return false;
             }
 
             var options = await PickMessageSendOptionsAsync(dialog.Schedule, dialog.Silent);
-            if (options == null || _chat?.Id != chat.Id || _threadId != threadId)
+            if (options == null || !IsAttachmentDestination(chat, threadId))
             {
                 return false;
             }
 
-            if (dialog.Items.Count == 1)
+            var accepted = false;
+            if (dialog.IsAlbum && dialog.IsAlbumAvailable)
             {
-                await SendStorageMediaAsync(chat, dialog.Items[0], dialog.Caption, dialog.IsFilesSelected, options);
+                accepted = await SendGroupedAsync(chat, threadId, dialog.Items, dialog.Caption, options);
             }
-            else if (dialog.Items.Count > 1 && dialog.IsAlbum && dialog.IsAlbumAvailable)
+            else
             {
-                var group = new List<StorageMedia>(Math.Min(dialog.Items.Count, 10));
-
-                foreach (var item in dialog.Items)
+                for (int index = 0; index < dialog.Items.Count; index++)
                 {
-                    group.Add(item);
-
-                    if (group.Count == 10)
+                    if (!IsAttachmentDestination(chat, threadId))
                     {
-                        await SendGroupedAsync(group, dialog.Caption, options);
-                        group = new List<StorageMedia>(Math.Min(dialog.Items.Count, 10));
+                        break;
                     }
-                }
-
-                if (group.Count > 0)
-                {
-                    await SendGroupedAsync(group, dialog.Caption, options);
+                    var item = dialog.Items[index];
+                    var itemCaption = index == 0 ? dialog.Caption : item.Caption;
+                    accepted |= await SendStorageMediaAsync(chat, threadId, item, itemCaption, dialog.IsFilesSelected, options);
                 }
             }
-            else if (dialog.Items.Count > 0)
+
+            if (accepted && IsAttachmentDestination(chat, threadId))
             {
-                if (dialog.Caption != null)
+                if (!string.IsNullOrWhiteSpace(caption?.Text) && draftText == GetText(TextGetOptions.None))
                 {
-                    dialog.Items[0].Caption = dialog.Caption; //TODO: temp hack until #24 //await SendMessageAsync(dialog.Caption, options);
+                    GetFormattedText(true);
                 }
-
-                foreach (var file in dialog.Items)
-                {
-                    await SendStorageMediaAsync(chat, file, null, dialog.IsFilesSelected, options);
-                }
+                Collections.MediaLibraryCollection.ResetForCurrentView();
             }
-            Collections.MediaLibraryCollection.ResetForCurrentView(); //Reset probably edited media items //TODO: Update (reset) only those item that got sent
-            return true;
+            return accepted;
         }
 
         internal async Task<bool> SendGallerySelectionAsync(IList<StorageMedia> items, FormattedText caption)
@@ -926,42 +842,44 @@ namespace Khoilegram.ViewModels
         //    return tsc.Task;
         //}
 
-        private async Task<BaseObject> SendGroupedAsync(ICollection<StorageMedia> items, FormattedText caption, MessageSendOptions options)
+        private async Task<bool> SendGroupedAsync(Chat chat, long threadId, ICollection<StorageMedia> items, FormattedText caption, MessageSendOptions options)
         {
-            var chat = _chat;
-            if (chat == null)
-            {
-                return null;
-            }
-
-            var reply = GetReply(true);
-            var operations = new List<InputMessageContent>();
-
-            var firstCaption = caption;
-
+            var operations = new List<InputMessageContent>(items.Count);
             foreach (var item in items)
             {
-                var input = await PrepareGalleryInputAsync(item, firstCaption ?? item.Caption);
-                if (input != null)
+                var input = await PrepareGalleryInputAsync(item, operations.Count == 0 ? caption : item.Caption);
+                if (input == null || !IsAttachmentDestination(chat, threadId))
                 {
-                    operations.Add(input);
-                    firstCaption = null;
+                    return false;
                 }
+                operations.Add(input);
             }
 
-            return await ProtoService.SendAsync(ModernTdlibCompatibility.CreateSendMessageAlbum(chat.Id, _threadId, reply, options, operations));
+            var reply = GetReply(false);
+            var result = await ProtoService.SendAsync(ModernTdlibCompatibility.CreateSendMessageAlbum(chat.Id, threadId, reply, options, operations));
+            if (result is Messages)
+            {
+                ClearAttachmentReply(chat, threadId, reply);
+                return true;
+            }
+            return false;
         }
 
-        private async Task<InputMessageContent> PrepareGalleryInputAsync(StorageMedia item, FormattedText caption)
+        private async Task<InputMessageContent> PrepareGalleryInputAsync(StorageMedia item, FormattedText caption, bool asFile = false)
         {
+            if (item is StorageDocument document)
+            {
+                var factory = await _messageFactory.CreateDocumentAsync(document.File, true);
+                return factory?.Delegate(factory.InputFile, caption);
+            }
             if (item is StoragePhoto photo)
             {
-                var factory = await _messageFactory.CreatePhotoAsync(photo.File, false, photo.Ttl, photo.IsEdited ? photo.EditState : null);
+                var factory = await _messageFactory.CreatePhotoAsync(photo.File, asFile, photo.Ttl, photo.IsEdited ? photo.EditState : null);
                 return factory?.Delegate(factory.InputFile, caption);
             }
             if (item is StorageVideo video)
             {
-                var factory = await _messageFactory.CreateVideoAsync(video.File, video.IsMuted, false, video.Ttl,
+                var factory = await _messageFactory.CreateVideoAsync(video.File, video.IsMuted, asFile, video.Ttl,
                     await video.GetEncodingAsync(), video.GetTransform());
                 return factory?.Delegate(factory.InputFile, caption);
             }
