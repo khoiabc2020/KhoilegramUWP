@@ -209,6 +209,9 @@
                             <controls:BadgeButton x:Name="GroupTopicsShortcut" Visibility="Collapsed"
                                                   Content="{CustomResource ForumTopics}" IconUri="ms-appx:///Assets/TelegramIos/SettingsFolders.png"
                                                   Click="GroupTopics_Click" MinHeight="44" Style="{StaticResource GlyphBadgeButtonStyle}"/>
+                            <controls:BadgeButton x:Name="CommonGroupsShortcut" Visibility="Collapsed"
+                                                  Content="{CustomResource GroupsInCommonTitle}" IconUri="ms-appx:///Assets/TelegramIos/ActionGroup.png"
+                                                  Click="CommonGroups_Click" MinHeight="44" Style="{StaticResource GlyphBadgeButtonStyle}"/>
                             <controls:BadgeButton x:Name="StoriesShortcut" Visibility="Collapsed"
                                                   Content="{CustomResource Additional.ProfileStories}" Glyph="&#xE91B;"
                                                   Click="Stories_Click" MinHeight="44" Style="{StaticResource GlyphBadgeButtonStyle}"/>

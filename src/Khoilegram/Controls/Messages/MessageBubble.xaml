@@ -233,6 +233,10 @@
                         Grid.Column="2"/>
                 </Grid>
             </HyperlinkButton>
+            <Border x:Name="ContextOutline" x:DeferLoadStrategy="Lazy"
+                    Grid.ColumnSpan="3" Grid.RowSpan="7" Canvas.ZIndex="1"
+                    BorderBrush="{ThemeResource KhoilegramAccentBrush}" BorderThickness="1"
+                    IsHitTestVisible="False" Visibility="Collapsed"/>
         </Grid>
     </UserControl>
 

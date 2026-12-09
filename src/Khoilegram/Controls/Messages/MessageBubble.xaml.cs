@@ -42,6 +42,7 @@ namespace Khoilegram.Controls.Messages
         private double _maxWidth;
 
         private string _query;
+        private object _contextMenuHighlight;
 
         public MessageBubble()
         {
@@ -79,6 +80,11 @@ namespace Khoilegram.Controls.Messages
 
         public void UpdateMessage(MessageViewModel message)
         {
+            if (_contextMenuHighlight != null && !ReferenceEquals(_message, message))
+            {
+                ClearContextHighlight(_contextMenuHighlight);
+            }
+
             _message = message;
             Tag = message;
 
@@ -105,6 +111,25 @@ namespace Khoilegram.Controls.Messages
             {
                 _highlight.StopAnimation("Opacity");
                 _highlight.Opacity = 0;
+            }
+        }
+
+        internal void ShowContextHighlight(object menu)
+        {
+            var outline = (Border)FindName(nameof(ContextOutline));
+            var padding = ContentPanel.Padding;
+            outline.Margin = new Thickness(-padding.Left, -padding.Top, -padding.Right, -padding.Bottom);
+            outline.CornerRadius = ContentPanel.CornerRadius;
+            outline.Visibility = Visibility.Visible;
+            _contextMenuHighlight = menu;
+        }
+
+        internal void ClearContextHighlight(object menu)
+        {
+            if (ReferenceEquals(_contextMenuHighlight, menu))
+            {
+                _contextMenuHighlight = null;
+                ContextOutline.Visibility = Visibility.Collapsed;
             }
         }
 

@@ -13,7 +13,7 @@
     <Grid Background="{ThemeResource PageBackgroundDarkBrush}">
         <controls:TableListView
             x:Name="List"
-            ItemsSource="{x:Bind ViewModel.Items}"
+            ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}"
             ItemClick="ListView_ItemClick"
             IsItemClickEnabled="True"
             ChoosingItemContainer="OnChoosingItemContainer"
@@ -21,14 +21,15 @@
             SelectionMode="None">
             <ListView.ItemTemplate>
                 <DataTemplate>
-                    <Grid Margin="12,6">
+                    <Grid Margin="12,6" MinHeight="42">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition/>
                         </Grid.ColumnDefinitions>
                         <controls:ProfilePicture Width="36" Height="36" Margin="0,0,12,0" IsHitTestVisible="False"/>
 
-                        <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontFamily="{ThemeResource EmojiThemeFontFamily}" Grid.Column="1"/>
+                        <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="16"
+                                   FontFamily="{ThemeResource EmojiThemeFontFamily}" Grid.Column="1"/>
                     </Grid>
                 </DataTemplate>
             </ListView.ItemTemplate>
@@ -42,7 +43,17 @@
                 <Border x:Name="ListHeader" Height="16"/>
             </ListView.Header>
             <ListView.Footer>
-                <Border Height="32"/>
+                <StackPanel Padding="12,8,12,24">
+                    <TextBlock Text="{CustomResource NoGroupsInCommon}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                               Foreground="{ThemeResource PageHeaderDisabledBrush}"
+                               Visibility="{x:Bind ViewModel.Items.IsEmpty, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                    <ProgressRing Width="24" Height="24" HorizontalAlignment="Center"
+                                  IsActive="{x:Bind ViewModel.Items.IsLoading, Mode=OneWay}"
+                                  Visibility="{x:Bind ViewModel.Items.IsLoading, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                    <Button Content="{CustomResource Retry}" HorizontalAlignment="Center" Click="Retry_Click"
+                            Style="{StaticResource KhoilegramPillButtonStyle}"
+                            Visibility="{x:Bind ViewModel.Items.CanRetry, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                </StackPanel>
             </ListView.Footer>
         </controls:TableListView>
     </Grid>

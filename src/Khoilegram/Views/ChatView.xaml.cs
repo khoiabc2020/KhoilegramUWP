@@ -2553,6 +2553,7 @@ namespace Khoilegram.Views
         {
             var viewModel = ViewModel;
             var anchor = sender as FrameworkElement;
+            var fromTouch = _chatContextFromTouch;
             if (anchor != null && args != null && args.TryGetPosition(anchor, out _))
             {
                 if (_suppressTouchAction)
@@ -2585,11 +2586,11 @@ namespace Khoilegram.Views
             var content = (anchor as SelectorItem)?.ContentTemplateRoot as FrameworkElement ?? anchor;
             var element = content.FindName("Bubble") as FrameworkElement ?? content;
 
-            if (args != null && (!_chatContextFromTouch || message.Content is MessageAlbum) &&
+            if (args != null && (!fromTouch || message.Content is MessageAlbum) &&
                 args.TryGetPosition(Window.Current.Content as FrameworkElement, out Point point))
             {
                 var children = VisualTreeHelper.FindElementsInHostCoordinates(point, element).ToArray();
-                if (!_chatContextFromTouch)
+                if (!fromTouch)
                 {
                     var textBlock = children.OfType<RichTextBlock>().FirstOrDefault();
                     if (textBlock != null)
@@ -2813,18 +2814,26 @@ namespace Khoilegram.Views
                 return;
             }
 
+            var contextBubble = fromTouch && position.HasValue ? element as MessageBubble : null;
             _messageContextFlyout = flyout;
             flyout.Closed += (closedSender, closedArgs) =>
             {
+                contextBubble?.ClearContextHighlight(flyout);
                 if (_messageContextFlyout == flyout) _messageContextFlyout = null;
             };
             try
             {
-                if (position.HasValue) flyout.ShowAt(anchor, position.Value);
+                if (contextBubble != null)
+                {
+                    contextBubble.ShowContextHighlight(flyout);
+                    flyout.ShowAt(contextBubble);
+                }
+                else if (position.HasValue) flyout.ShowAt(anchor, position.Value);
                 else flyout.ShowAt(element);
             }
             catch (InvalidOperationException)
             {
+                contextBubble?.ClearContextHighlight(flyout);
                 _messageContextFlyout = null;
                 return;
             }

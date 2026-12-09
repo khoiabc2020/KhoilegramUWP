@@ -34,6 +34,7 @@ namespace Khoilegram.Services
         long UserId { get; set; }
         long PushReceiverId { get; set; }
         DateTimeOffset PushRegistrationTime { get; set; }
+        DateTimeOffset PushRegistrationRetryAfter { get; set; }
 
         string FilesDirectory { get; set; }
 
@@ -492,6 +493,18 @@ namespace Khoilegram.Services
                 _pushRegistrationTicks = ticks;
                 AddOrUpdateValue(_own, "PushRegistrationTicks", ticks);
             }
+        }
+
+        public DateTimeOffset PushRegistrationRetryAfter
+        {
+            get
+            {
+                var ticks = GetValueOrDefault(_own, nameof(PushRegistrationRetryAfter), 0L);
+                return ticks > 0 && ticks <= DateTimeOffset.MaxValue.Ticks
+                    ? new DateTimeOffset(ticks, TimeSpan.Zero)
+                    : DateTimeOffset.MinValue;
+            }
+            set => AddOrUpdateValue(_own, nameof(PushRegistrationRetryAfter), value.UtcTicks);
         }
 
         private static int? _distanceUnits;

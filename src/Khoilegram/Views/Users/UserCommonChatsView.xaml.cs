@@ -50,8 +50,7 @@ namespace Khoilegram.Views.Users
             _isEmbedded = embedded;
             _isLocked = locked;
 
-            //Header.Visibility = embedded ? Visibility.Collapsed : Visibility.Visible;
-            ListHeader.Height = embedded ? 12 : embedded ? 12 + 16 : 16;
+            ListHeader.Height = embedded ? 12 : 16;
             List.ItemsPanelCornerRadius = new CornerRadius(embedded ? 0 : 8, embedded ? 0 : 8, 8, 8);
         }
 
@@ -60,6 +59,14 @@ namespace Khoilegram.Views.Users
             if (e.ClickedItem is Chat chat)
             {
                 ViewModel.NavigationService.NavigateToChat(chat);
+            }
+        }
+
+        private async void Retry_Click(object sender, RoutedEventArgs e)
+        {
+            if (ViewModel?.Items is UserCommonChatsViewModel.ItemsCollection items)
+            {
+                await items.RetryAsync();
             }
         }
 
@@ -78,13 +85,10 @@ namespace Khoilegram.Views.Users
 
         private void OnContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
         {
-            if (args.InRecycleQueue)
+            if (args.InRecycleQueue || !(args.ItemContainer.ContentTemplateRoot is Grid content) || !(args.Item is Chat chat))
             {
                 return;
             }
-
-            var content = args.ItemContainer.ContentTemplateRoot as Grid;
-            var chat = args.Item as Chat;
 
             if (args.Phase == 0)
             {
@@ -93,15 +97,11 @@ namespace Khoilegram.Views.Users
             }
             else if (args.Phase == 1)
             {
-
-            }
-            else if (args.Phase == 2)
-            {
                 var photo = content.Children[0] as ProfilePicture;
                 photo.Source = PlaceholderHelper.GetChat(ViewModel.ProtoService, chat, 36);
             }
 
-            if (args.Phase < 2)
+            if (args.Phase == 0)
             {
                 args.RegisterUpdateCallback(OnContainerContentChanging);
             }
@@ -113,32 +113,18 @@ namespace Khoilegram.Views.Users
         {
             this.BeginOnUIThread(() =>
             {
-                var panel = List.ItemsPanelRoot as ItemsStackPanel;
-                if (panel == null)
+                var items = ViewModel?.Items;
+                if (items == null || !(List.ItemsPanelRoot is ItemsStackPanel panel) || panel.FirstCacheIndex < 0)
                 {
                     return;
                 }
 
-                if (panel.FirstCacheIndex < 0)
+                for (int i = panel.FirstCacheIndex; i <= panel.LastCacheIndex && i < items.Count; i++)
                 {
-                    return;
-                }
-
-                //for (int i = panel.FirstCacheIndex; i <= panel.LastCacheIndex; i++)
-                for (int i = 0; i < ViewModel.Items.Count; i++)
-                {
-                    var chat = ViewModel.Items[i];
-                    if (chat.UpdateFile(file))
+                    var chat = items[i];
+                    if (chat.UpdateFile(file) && List.ContainerFromItem(chat) is ListViewItem container &&
+                        container.ContentTemplateRoot is Grid content && content.Children[0] is ProfilePicture photo)
                     {
-                        var container = List.ContainerFromItem(chat) as ListViewItem;
-                        if (container == null)
-                        {
-                            return;
-                        }
-
-                        var content = container.ContentTemplateRoot as Grid;
-
-                        var photo = content.Children[0] as ProfilePicture;
                         photo.Source = PlaceholderHelper.GetChat(null, chat, 36);
                     }
                 }

@@ -17,6 +17,7 @@ using Khoilegram.Navigation;
 using Khoilegram.Services;
 using Khoilegram.ViewModels.Chats;
 using Khoilegram.ViewModels.Delegates;
+using Khoilegram.Views.Popups;
 using Windows.UI.Core;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
@@ -71,8 +72,46 @@ namespace Khoilegram.Views.Chats
         }
 
         private long _countChatId;
+        private bool _datePickerOpen;
 
         private ChatSharedMediaTab SelectedMediaTab { get; set; }
+
+        private async void MediaDate_Click(object sender, RoutedEventArgs e)
+        {
+            var viewModel = ViewModel;
+            var chatId = viewModel?.Chat?.Id;
+            if (!chatId.HasValue || _datePickerOpen || viewModel.SelectionMode != ListViewSelectionMode.None)
+            {
+                return;
+            }
+
+            _datePickerOpen = true;
+            try
+            {
+                var dialog = new CalendarPopup { MaxDate = DateTimeOffset.Now };
+                var selectedDate = viewModel.MediaDate ?? DateTime.Today;
+                dialog.SelectedDates.Add(new DateTimeOffset(DateTime.SpecifyKind(selectedDate, DateTimeKind.Local)));
+                var result = await dialog.ShowQueuedAsync();
+                if (result == ContentDialogResult.Primary && dialog.SelectedDates.Count > 0 &&
+                    ReferenceEquals(ViewModel, viewModel) && viewModel.Chat?.Id == chatId &&
+                    viewModel.SelectionMode == ListViewSelectionMode.None && SelectedMediaTab?.List == ScrollingMedia)
+                {
+                    viewModel.SetMediaDate(dialog.SelectedDates[0].Date);
+                }
+            }
+            finally
+            {
+                _datePickerOpen = false;
+            }
+        }
+
+        private void ClearMediaDate_Click(object sender, RoutedEventArgs e)
+        {
+            if (ViewModel?.SelectionMode == ListViewSelectionMode.None)
+            {
+                ViewModel.SetMediaDate(null);
+            }
+        }
 
         private void SelectSection(int index)
         {
@@ -187,7 +226,7 @@ namespace Khoilegram.Views.Chats
                     switch (value)
                     {
                         case Users.UserCommonChatsView uccv:
-                            tab.Subtitle = uccv.GroupInCommonCount.ToString();
+                            tab.Subtitle = uccv.GroupInCommonCount > 0 ? uccv.GroupInCommonCount.ToString() : null;
                             break;
                         case Supergroups.SupergroupMembersView sgmv:
                             if (ViewModel.Chat?.Type is ChatTypeBasicGroup dbasic && ViewModel.ProtoService.GetBasicGroup(dbasic.BasicGroupId) is BasicGroup dgroup)
@@ -227,7 +266,7 @@ namespace Khoilegram.Views.Chats
         {
             if (_tab != null)
             {
-                _tabs[_tab.Index].Subtitle = count.ToString();
+                _tabs[_tab.Index].Subtitle = count > 0 ? count.ToString() : null;
             }
         }
 

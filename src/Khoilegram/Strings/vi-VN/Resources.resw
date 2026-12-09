@@ -831,4 +831,19 @@
   <data name="TextCopied" xml:space="preserve">
     <value>Đã sao chép văn bản</value>
   </data>
+  <data name="GroupsInCommonTitle" xml:space="preserve">
+    <value>Nhóm chung</value>
+  </data>
+  <data name="SharedGroupsTab2" xml:space="preserve">
+    <value>Nhóm chung</value>
+  </data>
+  <data name="NoGroupsInCommon" xml:space="preserve">
+    <value>Không có nhóm chung</value>
+  </data>
+  <data name="JumpToDate" xml:space="preserve">
+    <value>Chọn ngày</value>
+  </data>
+  <data name="ShowAllMedia" xml:space="preserve">
+    <value>Xem tất cả ảnh và video</value>
+  </data>
 </root>

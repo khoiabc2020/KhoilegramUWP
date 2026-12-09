@@ -75,6 +75,7 @@ namespace Khoilegram.Services
         private CancellationTokenSource _registrationRetryCancellation;
 
         private static readonly TimeSpan RegistrationRetryDelay = TimeSpan.FromMinutes(5);
+        private static readonly TimeSpan RegistrationRejectedRetryDelay = TimeSpan.FromHours(1);
         private static readonly TimeSpan RegistrationRefreshInterval = TimeSpan.FromHours(24);
         private static readonly TimeSpan NotificationReconciliationDelay = TimeSpan.FromSeconds(5);
         private static int _foregroundTileDiagnosticBudget = 48;
@@ -986,9 +987,16 @@ namespace Khoilegram.Services
                     Logs.PushDiagnostics.Write("wns.registration.previous", $"session={_sessionService.Id};age_hours={ageHours}");
                 }
 
+                var persistedRetryAfter = _settings.PushRegistrationRetryAfter;
+                if (persistedRetryAfter > _nextRegistrationAttempt)
+                {
+                    _nextRegistrationAttempt = persistedRetryAfter;
+                }
+
                 if (now < _nextRegistrationAttempt)
                 {
                     Logs.PushDiagnostics.Write("wns.registration.skipped", $"session={_sessionService.Id};reason=retry_cooldown;retry_after={_nextRegistrationAttempt:O}");
+                    ScheduleRegistrationRetry();
                     return;
                 }
 
@@ -1025,11 +1033,18 @@ namespace Khoilegram.Services
                         _settings.PushToken = null;
                         _settings.PushRegistrationTime = DateTimeOffset.MinValue;
                         _alreadyRegistered = false;
-                        _nextRegistrationAttempt = DateTimeOffset.UtcNow.Add(RegistrationRetryDelay);
-                        ScheduleRegistrationRetry();
-                        Logs.Logger.Error(Logs.Target.Notifications, $"TDLib rejected push registration: {result}");
-                        if (result is Error error)
+                        var error = result as Error;
+                        var registrationRejected = error?.Code == 400;
+                        var retryDelay = registrationRejected ? RegistrationRejectedRetryDelay : RegistrationRetryDelay;
+                        _nextRegistrationAttempt = DateTimeOffset.UtcNow.Add(retryDelay);
+                        if (registrationRejected)
                         {
+                            _settings.PushRegistrationRetryAfter = _nextRegistrationAttempt;
+                        }
+                        ScheduleRegistrationRetry();
+                        if (error != null)
+                        {
+                            Logs.Logger.Error(Logs.Target.Notifications, $"TDLib rejected push registration with code {error.Code}");
                             var message = Logs.PushDiagnostics.SanitizeErrorMessage(error.Message);
                             Logs.PushDiagnostics.Write("tdlib.register_device.result", $"session={_sessionService.Id};result=error;code={error.Code};message={message};retry_after={_nextRegistrationAttempt:O}");
                         }
@@ -1050,6 +1065,7 @@ namespace Khoilegram.Services
                     _settings.PushReceiverId = receiverId.Id;
                     _settings.PushToken = channel.Uri;
                     _settings.PushRegistrationTime = DateTimeOffset.UtcNow;
+                    _settings.PushRegistrationRetryAfter = DateTimeOffset.MinValue;
                     _alreadyRegistered = true;
                     _nextRegistrationAttempt = DateTimeOffset.MinValue;
                     CancelRegistrationRetry();
@@ -1098,6 +1114,10 @@ namespace Khoilegram.Services
                     {
                         Logs.PushDiagnostics.Write("wns.registration.retry", $"session={_sessionService.Id};reason=cooldown_elapsed");
                         await RegisterAsync();
+                        if (_nextRegistrationAttempt <= DateTimeOffset.UtcNow)
+                        {
+                            return;
+                        }
                     }
                 }
             }
@@ -1179,6 +1199,7 @@ namespace Khoilegram.Services
             _settings.PushToken = null;
             _settings.PushReceiverId = 0;
             _settings.PushRegistrationTime = DateTimeOffset.MinValue;
+            _settings.PushRegistrationRetryAfter = DateTimeOffset.MinValue;
             _alreadyRegistered = false;
             _nextRegistrationAttempt = DateTimeOffset.MinValue;
             CancelRegistrationRetry();
@@ -1198,6 +1219,7 @@ namespace Khoilegram.Services
             {
                 var channel = await PushNotificationChannelManager.CreatePushNotificationChannelForApplicationAsync();
                 channel.Close();
+                _settings.PushRegistrationRetryAfter = DateTimeOffset.MinValue;
                 _alreadyRegistered = false;
                 _nextRegistrationAttempt = DateTimeOffset.MinValue;
                 CancelRegistrationRetry();

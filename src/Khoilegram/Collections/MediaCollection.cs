@@ -15,6 +15,8 @@ namespace Khoilegram.Collections
         private readonly long _chatId;
         private readonly string _query;
         private readonly Action<int> _reportInitialCount;
+        private readonly int? _dayStart;
+        private readonly int? _dayEnd;
 
         private long _lastMaxId;
         private bool _hasMore = true;
@@ -24,13 +26,19 @@ namespace Khoilegram.Collections
 
         private FileContext<Message> _filesMap = new FileContext<Message>();
 
-        public MediaCollection(IProtoService protoService, long chatId, SearchMessagesFilter filter, string query = null, Action<int> reportInitialCount = null)
+        public MediaCollection(IProtoService protoService, long chatId, SearchMessagesFilter filter, string query = null, Action<int> reportInitialCount = null, DateTime? day = null)
         {
             _protoService = protoService;
             _chatId = chatId;
             _filter = filter;
             _query = query ?? string.Empty;
             _reportInitialCount = reportInitialCount;
+            if (day.HasValue)
+            {
+                var midnight = DateTime.SpecifyKind(day.Value.Date, DateTimeKind.Local);
+                _dayStart = midnight.ToTimestamp();
+                _dayEnd = midnight.AddDays(1).ToTimestamp();
+            }
         }
 
         public bool CanRetry => _pageFailed && !IsLoading;
@@ -56,6 +64,22 @@ namespace Khoilegram.Collections
             IsLoading = true;
             try
             {
+                if (_dayEnd.HasValue && _lastMaxId == 0)
+                {
+                    var anchor = await _protoService.SendAsync(new GetChatMessageByDate(_chatId, _dayEnd.Value - 1));
+                    if (anchor is Message message && message.Date >= _dayStart.Value && message.Id != 0)
+                    {
+                        _lastMaxId = message.Id;
+                    }
+                    else
+                    {
+                        _pageFailed = !(anchor is Message) && !(anchor is Error error && error.Code == 404);
+                        _hasLoaded = !_pageFailed;
+                        _hasMore = _pageFailed;
+                        return Array.Empty<Message>();
+                    }
+                }
+
                 // A page can contain only messages already seen by this collection.
                 // Follow its cursor so the list still receives items to extend the viewport.
                 for (var page = 0; _hasMore && page < 4; page++)
@@ -76,14 +100,16 @@ namespace Khoilegram.Collections
                         return Array.Empty<Message>();
                     }
 
-                    var result = messages.Where(message => message != null && !_messageIds.Contains(message.Id))
+                    var result = messages.Where(message => message != null && !_messageIds.Contains(message.Id)
+                            && (!_dayStart.HasValue || (message.Date >= _dayStart.Value && message.Date < _dayEnd.Value)))
                         .GroupBy(message => message.Id)
                         .Select(group => group.First())
                         .ToArray();
                     ProcessFiles(result);
                     _messageIds.UnionWith(result.Select(message => message.Id));
                     _lastMaxId = nextFromMessageId;
-                    _hasMore = nextFromMessageId != 0 && nextFromMessageId != fromMessageId;
+                    _hasMore = nextFromMessageId != 0 && nextFromMessageId != fromMessageId
+                        && (!_dayStart.HasValue || !messages.Any(message => message != null && message.Date < _dayStart.Value));
                     var firstPage = !_hasLoaded;
                     _hasLoaded = true;
                     if (firstPage)

@@ -190,6 +190,8 @@ namespace Khoilegram.Views
                 ScrollingHost.ChangeView(null, 0, null, true);
                 _memberTabChatId = 0;
                 _commonChatCount = 0;
+                CommonGroupsShortcut.Badge = null;
+                CommonGroupsShortcut.Visibility = Visibility.Collapsed;
                 UpdateSharedMediaTab();
             }
 
@@ -253,6 +255,15 @@ namespace Khoilegram.Views
 #if MODERN_TDLIB
             StoriesShortcut.Visibility = !secret && user.ActiveStoryState != null ? Visibility.Visible : Visibility.Collapsed;
 #endif
+            var showCommonGroups = user.Id != ViewModel.CacheService.Options.MyId &&
+                (user.Type is UserTypeRegular || user.Type is UserTypeBot);
+            var commonGroupsVisibility = showCommonGroups ? Visibility.Visible : Visibility.Collapsed;
+            if (CommonGroupsShortcut.Visibility != commonGroupsVisibility)
+            {
+                CommonGroupsShortcut.Visibility = commonGroupsVisibility;
+                UpdateSharedMediaTab();
+            }
+
             Subtitle.Text = LastSeenConverter.GetLabel(user, true);
             SubtitleInfo.Text = Subtitle.Text;
 
@@ -340,18 +351,12 @@ namespace Khoilegram.Views
                 DescriptionPanel.Visibility = string.IsNullOrEmpty(description) ? Visibility.Collapsed : Visibility.Visible;
             }
 
-            //UserCommonChats.Badge = fullInfo.GroupInCommonCount;
-            //UserCommonChats.Visibility = fullInfo.GroupInCommonCount > 0 ? Visibility.Visible : Visibility.Collapsed;
-
             if (_commonChatCount != fullInfo.GroupInCommonCount)
             {
                 _commonChatCount = fullInfo.GroupInCommonCount;
+                CommonGroupsShortcut.Badge = _commonChatCount > 0 ? _commonChatCount.ToString() : null;
                 UpdateSharedMediaTab();
             }
-            //else
-            //{
-            //    SharedMedia.Tab = null;
-            //}
 
             Call.Visibility = fullInfo.CanBeCalled ? Visibility.Visible : Visibility.Collapsed;
 #if MODERN_TGCALLS
@@ -554,7 +559,7 @@ namespace Khoilegram.Views
             {
                 _sharedMedia.Tab = new SupergroupMembersView { DataContext = ViewModel.SupergroupMembers, IsEmbedded = true };
             }
-            else if (_commonChatCount > 0)
+            else if (CommonGroupsShortcut.Visibility == Visibility.Visible)
             {
                 if (_sharedMedia.Tab is UserCommonChatsView commonChats)
                 {
@@ -1125,6 +1130,12 @@ namespace Khoilegram.Views
             {
                 ViewModel.MembersCommand.Execute();
             }
+        }
+
+        private void CommonGroups_Click(object sender, RoutedEventArgs e)
+        {
+            GetSharedMedia().SelectProfileTab();
+            OpenSharedMedia();
         }
 
         private void GroupTopics_Click(object sender, RoutedEventArgs e)

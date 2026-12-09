@@ -59,7 +59,10 @@ namespace Khoilegram.ViewModels.Chats
             //Peer = (TLInputPeerBase)parameter;
             //With = Peer is TLInputPeerUser ? (ITLDialogWith)CacheService.GetUser(Peer.ToPeer().Id) : CacheService.GetChat(Peer.ToPeer().Id);
 
-            Media = null;
+            Media = _recentMedia = null;
+            MediaDate = null;
+            RaisePropertyChanged(() => MediaDateLabel);
+            RaisePropertyChanged(() => IsMediaDateFiltered);
             Files = null;
             Links = null;
             Music = null;
@@ -106,6 +109,10 @@ namespace Khoilegram.ViewModels.Chats
                 BeginOnUIThread(() =>
                 {
                     UpdateDeleteMessages(Media, table);
+                    if (!ReferenceEquals(_recentMedia, Media))
+                    {
+                        UpdateDeleteMessages(_recentMedia, table);
+                    }
                     UpdateDeleteMessages(Files, table);
                     UpdateDeleteMessages(Links, table);
                     UpdateDeleteMessages(Music, table);
@@ -148,12 +155,34 @@ namespace Khoilegram.ViewModels.Chats
         }
 
         public MediaCollection Media { get; private set; }
+        private MediaCollection _recentMedia;
+        public DateTime? MediaDate { get; private set; }
+        public bool IsMediaDateFiltered => MediaDate.HasValue;
+        public string MediaDateLabel => MediaDate?.ToString("d") ?? Strings.Resources.JumpToDate;
         public MediaCollection Files { get; private set; }
         public MediaCollection Links { get; private set; }
         public MediaCollection Music { get; private set; }
         public MediaCollection Voice { get; private set; }
         public MediaCollection Animations { get; private set; }
         public event Action<SearchMessagesFilter, int> MediaCountChanged;
+
+        public void SetMediaDate(DateTime? date)
+        {
+            date = date?.Date;
+            if (Chat == null || MediaDate == date)
+            {
+                return;
+            }
+
+            var filter = new SearchMessagesFilterPhotoAndVideo();
+            MediaDate = date;
+            Media = date.HasValue
+                ? new MediaCollection(ProtoService, Chat.Id, filter, day: date)
+                : _recentMedia ?? (_recentMedia = CreateCollection(filter, null));
+            RaisePropertyChanged(() => Media);
+            RaisePropertyChanged(() => MediaDateLabel);
+            RaisePropertyChanged(() => IsMediaDateFiltered);
+        }
 
         private MediaCollection CreateCollection(SearchMessagesFilter filter, string query)
         {
@@ -190,8 +219,11 @@ namespace Khoilegram.ViewModels.Chats
             switch (filter)
             {
                 case SearchMessagesFilterPhotoAndVideo photoAndVideo:
-                    Media = CreateCollection(photoAndVideo, query);
+                    Media = _recentMedia = CreateCollection(photoAndVideo, query);
+                    MediaDate = null;
                     RaisePropertyChanged(() => Media);
+                    RaisePropertyChanged(() => MediaDateLabel);
+                    RaisePropertyChanged(() => IsMediaDateFiltered);
                     break;
                 case SearchMessagesFilterDocument document:
                     Files = CreateCollection(document, query);
