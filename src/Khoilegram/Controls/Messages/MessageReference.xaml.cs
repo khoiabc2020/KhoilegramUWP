@@ -46,6 +46,7 @@ namespace Khoilegram.Controls.Messages
 
         private void OnMessageChanged(MessageComposerHeader embedded)
         {
+            SetQuoteWrapping(false);
             if (embedded == null)
             {
                 return;
@@ -88,6 +89,7 @@ namespace Khoilegram.Controls.Messages
                 {
                     ServiceLabel.Text = string.Empty;
                     MessageLabel.Text = embedded.ReplyQuote.Text;
+                    SetQuoteWrapping(true);
                 }
             }
         }
@@ -103,6 +105,7 @@ namespace Khoilegram.Controls.Messages
 
         public void UpdateMessageReply(MessageViewModel message)
         {
+            SetQuoteWrapping(false);
             if (message.ReplyToMessageState == ReplyToMessageState.Hidden || message.ReplyToMessageId == 0)
             {
                 Visibility = Visibility.Collapsed;
@@ -124,8 +127,16 @@ namespace Khoilegram.Controls.Messages
             {
                 ServiceLabel.Text = string.Empty;
                 MessageLabel.Text = message.QuotedReply.Text;
+                SetQuoteWrapping(true);
             }
 #endif
+        }
+
+        private void SetQuoteWrapping(bool quote)
+        {
+            Label.MaxLines = quote ? 5 : 2;
+            if (quote) Label.TextWrapping = TextWrapping.Wrap;
+            else Label.ClearValue(TextBlock.TextWrappingProperty);
         }
 
         public void UpdateMessage(MessageViewModel message, bool loading, string title)

@@ -44,6 +44,33 @@ namespace Khoilegram.Collections
         public bool CanRetry => _pageFailed && !IsLoading;
         public bool IsEmpty => _hasLoaded && !_hasMore && Count == 0;
 
+        public void RemoveMessages(ISet<long> removed)
+        {
+            _messageIds.UnionWith(removed);
+            var hasMessagesInMonth = false;
+            for (var index = Count - 1; index >= 0; index--)
+            {
+                var item = this[index];
+                if (item.Content is MessageHeaderDate)
+                {
+                    if (!hasMessagesInMonth)
+                    {
+                        RemoveAt(index);
+                    }
+                    hasMessagesInMonth = false;
+                }
+                else if (removed.Contains(item.Id))
+                {
+                    RemoveAt(index);
+                }
+                else
+                {
+                    hasMessagesInMonth = true;
+                }
+            }
+            RaisePropertyChanged(nameof(IsEmpty));
+        }
+
         public async Task RetryAsync()
         {
             if (CanRetry)

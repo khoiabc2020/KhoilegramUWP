@@ -4,7 +4,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
 using System.Numerics;
-using System.Reactive.Linq;
+using System.Threading.Tasks;
 using Telegram.Td.Api;
 using Khoilegram.Collections;
 using Khoilegram.Common;
@@ -73,6 +73,8 @@ namespace Khoilegram.Views.Chats
 
         private long _countChatId;
         private bool _datePickerOpen;
+        private int _mediaSearchGeneration;
+        private bool _resettingMediaSearch;
 
         private ChatSharedMediaTab SelectedMediaTab { get; set; }
 
@@ -150,6 +152,10 @@ namespace Khoilegram.Views.Chats
             if (_countChatId != chat.Id)
             {
                 _countChatId = chat.Id;
+                _mediaSearchGeneration++;
+                _resettingMediaSearch = true;
+                SearchFiles.Text = SearchLinks.Text = SearchMusic.Text = SearchVoice.Text = string.Empty;
+                _resettingMediaSearch = false;
                 foreach (var tab in _tabs.Where(tab => tab.Filter != null))
                 {
                     tab.Subtitle = null;
@@ -278,6 +284,7 @@ namespace Khoilegram.Views.Chats
 
         private void OnTabBarUnloaded(object sender, RoutedEventArgs e)
         {
+            _mediaSearchGeneration++;
             SettingsService.Current.Appearance.TabBarTransparencyChanged -= TabBarTransparencyChanged;
         }
 
@@ -326,11 +333,30 @@ namespace Khoilegram.Views.Chats
 
         private void InitializeSearch(TextBox field, Func<SearchMessagesFilter> filter)
         {
-            var observable = Observable.FromEventPattern<TextChangedEventArgs>(field, "TextChanged");
-            var throttled = observable.Throttle(TimeSpan.FromMilliseconds(Constants.TypingTimeout)).ObserveOnDispatcher().Subscribe(x =>
+            var revision = 0;
+            field.TextChanged += async (sender, args) =>
             {
-                ViewModel?.Find(filter(), field.Text);
-            });
+                var request = ++revision;
+                var generation = _mediaSearchGeneration;
+                var viewModel = ViewModel;
+                var chat = viewModel?.Chat;
+                if (_resettingMediaSearch || chat == null)
+                {
+                    return;
+                }
+
+                var query = field.Text.Trim();
+                if (query.Length > 0)
+                {
+                    await Task.Delay(Constants.TypingTimeout);
+                }
+
+                if (request == revision && generation == _mediaSearchGeneration &&
+                    ReferenceEquals(viewModel, ViewModel) && viewModel.Chat?.Id == chat.Id)
+                {
+                    viewModel.Find(filter(), query);
+                }
+            };
         }
 
         private void OnPropertyChanged(object sender, PropertyChangedEventArgs e)

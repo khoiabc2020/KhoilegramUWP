@@ -5,6 +5,7 @@ using Khoilegram.Services.Settings;
 using Windows.Globalization;
 using Windows.Storage;
 #if MODERN_TDLIB
+using Td = Telegram.Td.Api;
 using DataSavingMode = Khoilegram.Services.DataSavingMode;
 #else
 using DataSavingMode = libtgvoip.DataSavingMode;
@@ -89,8 +90,48 @@ namespace Khoilegram.Services
         void SetChatPinnedMessage(long chatId, long messageId);
         long GetChatPinnedMessage(long chatId);
 
+#if MODERN_TDLIB
+        DraftRewritePreference GetDraftRewrite(long chatId);
+        void SetDraftRewrite(long chatId, DraftRewritePreference value);
+#endif
+
         void Clear();
     }
+
+#if MODERN_TDLIB
+    public enum DraftRewriteMode { Translate, Restyle, Proofread }
+
+    public sealed class DraftRewritePreference
+    {
+        public DraftRewriteMode Mode { get; }
+        public string Language { get; }
+        public string StyleName { get; }
+        public bool AddEmojis { get; }
+
+        public DraftRewritePreference(DraftRewriteMode mode, string language, string styleName, bool addEmojis)
+        {
+            Mode = mode;
+            Language = mode == DraftRewriteMode.Translate ? language ?? string.Empty : string.Empty;
+            StyleName = mode == DraftRewriteMode.Restyle ? styleName ?? string.Empty : string.Empty;
+            AddEmojis = mode != DraftRewriteMode.Proofread && addEmojis;
+        }
+
+        public bool IsValid => Mode == DraftRewriteMode.Proofread ||
+            (Mode == DraftRewriteMode.Translate && Language.Length > 0) ||
+            (Mode == DraftRewriteMode.Restyle && StyleName.Length > 0);
+
+        public bool Matches(DraftRewritePreference other) => other != null &&
+            Mode == other.Mode && Language == other.Language && StyleName == other.StyleName && AddEmojis == other.AddEmojis;
+
+        public Td.Function CreateRequest(Td.FormattedText text) =>
+            Mode == DraftRewriteMode.Proofread
+                ? (Td.Function)new Td.FixTextWithAi { Text = text }
+                : new Td.ComposeTextWithAi { Text = text, TranslateToLanguageCode = Language, StyleName = StyleName, AddEmojis = AddEmojis };
+
+        public static Td.FormattedText GetResult(Td.BaseObject response) =>
+            response is Td.FixedText fixedText ? fixedText.Text : response as Td.FormattedText;
+    }
+#endif
 
     public enum DistanceUnits
     {
@@ -1186,6 +1227,42 @@ namespace Khoilegram.Services
             var container = _own.CreateContainer("PinnedMessages", ApplicationDataCreateDisposition.Always);
             return GetValueOrDefault(container, $"{chatId}", 0L);
         }
+
+#if MODERN_TDLIB
+        public DraftRewritePreference GetDraftRewrite(long chatId)
+        {
+            if (!_own.Values.TryGetValue($"DraftRewrite:{chatId}", out var record) ||
+                !(record is ApplicationDataCompositeValue values) ||
+                !values.TryGetValue("Mode", out var modeValue) || !(modeValue is int mode))
+            {
+                return null;
+            }
+
+            values.TryGetValue("Language", out var language);
+            values.TryGetValue("StyleName", out var style);
+            values.TryGetValue("AddEmojis", out var emojis);
+            var preference = new DraftRewritePreference((DraftRewriteMode)mode, language as string, style as string, emojis is bool add && add);
+            return preference.IsValid ? preference : null;
+        }
+
+        public void SetDraftRewrite(long chatId, DraftRewritePreference value)
+        {
+            var key = $"DraftRewrite:{chatId}";
+            if (value?.IsValid != true)
+            {
+                _own.Values.Remove(key);
+                return;
+            }
+
+            _own.Values[key] = new ApplicationDataCompositeValue
+            {
+                ["Mode"] = (int)value.Mode,
+                ["Language"] = value.Language,
+                ["StyleName"] = value.StyleName,
+                ["AddEmojis"] = value.AddEmojis
+            };
+        }
+#endif
 
         public void CleanUp()
         {

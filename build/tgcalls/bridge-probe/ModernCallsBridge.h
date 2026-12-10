@@ -98,6 +98,7 @@ public:
     void SetMuted(bool value);
     bool SupportsVideo();
     void SetVideoState(VideoState value);
+    void StartVideoCapture(Platform::String^ deviceId, bool isFrontCamera);
     void SwitchVideoCaptureDevice(Platform::String^ deviceId, bool isFrontCamera);
     void SetVideoOutput(
         bool local,

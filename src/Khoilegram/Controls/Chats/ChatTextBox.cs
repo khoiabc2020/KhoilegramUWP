@@ -702,35 +702,118 @@ namespace Khoilegram.Controls.Chats
             Text = text;
         }
 
-        public async Task SendAsync(bool disableNotification = false)
+        public async Task SendAsync(bool disableNotification = false, bool skipAutoRewrite = false)
         {
-            if (ViewModel.Type == DialogType.ScheduledMessages && ViewModel.ComposerHeader?.EditingMessage == null)
+            var viewModel = ViewModel;
+            if (viewModel == null)
+            {
+                return;
+            }
+            if (viewModel.Type == DialogType.ScheduledMessages && viewModel.ComposerHeader?.EditingMessage == null)
             {
                 await ScheduleAsync();
                 return;
             }
 
-            Sending?.Invoke(this, EventArgs.Empty);
-
             var options = ModernTdlibCompatibility.CreateMessageSendOptions(disableNotification, false, null);
-
-            var text = GetFormattedText(true);
-            await ViewModel.SendMessageAsync(text, options);
+            await SendComposerTextAsync(viewModel, options, skipAutoRewrite);
         }
 
         public async Task ScheduleAsync()
         {
-            Sending?.Invoke(this, EventArgs.Empty);
-
-            var options = await ViewModel.PickMessageSendOptionsAsync(true);
-            if (options == null)
+            var viewModel = ViewModel;
+            var chatId = viewModel?.Chat?.Id;
+            if (!chatId.HasValue)
             {
                 return;
             }
 
-            var text = GetFormattedText(true);
-            await ViewModel.SendMessageAsync(text, options);
+            var threadId = viewModel.ThreadId;
+            var options = await viewModel.PickMessageSendOptionsAsync(true);
+            if (options == null || ViewModel != viewModel || viewModel.Chat?.Id != chatId || viewModel.ThreadId != threadId)
+            {
+                return;
+            }
+
+            await SendComposerTextAsync(viewModel, options, false);
         }
+
+        private async Task SendComposerTextAsync(DialogViewModel viewModel, MessageSendOptions options, bool skipAutoRewrite)
+        {
+#if MODERN_TDLIB
+            if (_draftRewriteInProgress)
+            {
+                return;
+            }
+            var preference = !skipAutoRewrite && viewModel.Chat is Chat chat && !(chat.Type is ChatTypeSecret) &&
+                viewModel.ComposerHeader?.EditingMessage == null && (viewModel.Type == DialogType.History || viewModel.Type == DialogType.Thread || viewModel.Type == DialogType.ScheduledMessages)
+                ? viewModel.Settings.GetDraftRewrite(chat.Id) : null;
+            if (preference != null)
+            {
+                await SendRewrittenTextAsync(viewModel, options, preference);
+                return;
+            }
+#endif
+            Sending?.Invoke(this, EventArgs.Empty);
+            await viewModel.SendMessageAsync(GetFormattedText(true), options);
+        }
+
+#if MODERN_TDLIB
+        private bool _draftRewriteInProgress;
+
+        private async Task SendRewrittenTextAsync(DialogViewModel viewModel, MessageSendOptions options, DraftRewritePreference preference)
+        {
+            var chatId = viewModel.Chat.Id;
+            var threadId = viewModel.ThreadId;
+            var reply = viewModel.ComposerHeader?.ReplyToMessage?.Id;
+            var draft = GetFormattedText();
+            if (string.IsNullOrWhiteSpace(draft?.Text))
+            {
+                return;
+            }
+
+            bool IsSameDraft() => ViewModel == viewModel && viewModel.Chat?.Id == chatId && viewModel.ThreadId == threadId &&
+                viewModel.ComposerHeader?.EditingMessage == null && viewModel.ComposerHeader?.ReplyToMessage?.Id == reply &&
+                preference.Matches(viewModel.Settings.GetDraftRewrite(chatId)) && GetFormattedText()?.Text == draft.Text;
+
+            _draftRewriteInProgress = true;
+            try
+            {
+                BaseObject response = null;
+                try
+                {
+                    response = await viewModel.ProtoService.SendAsync(preference.CreateRequest(draft));
+                }
+                catch (Exception error)
+                {
+                    Logs.PushDiagnostics.Write("draft.auto_rewrite", $"hresult=0x{error.HResult:X8}");
+                }
+
+                if (!IsSameDraft())
+                {
+                    return;
+                }
+
+                var rewritten = DraftRewritePreference.GetResult(response);
+                if (string.IsNullOrWhiteSpace(rewritten?.Text))
+                {
+                    await MessagePopup.ShowAsync(
+                        LocaleService.Current.GetString("Additional.AiDraftAutoFailed"),
+                        LocaleService.Current.GetString("Additional.AiDraftEditor"),
+                        Strings.Resources.OK);
+                    return;
+                }
+
+                Sending?.Invoke(this, EventArgs.Empty);
+                GetFormattedText(true);
+                await viewModel.SendMessageAsync(rewritten, options);
+            }
+            finally
+            {
+                _draftRewriteInProgress = false;
+            }
+        }
+#endif
 
         protected override void OnGettingFormattedText()
         {

@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include <cstdint>
 #include <limits>
@@ -13,6 +13,8 @@ extern "C"
 {
 #include <libavformat/avformat.h>
 #include <libavutil/eval.h>
+#include <libavutil/mathematics.h>
+#include <libavutil/pixdesc.h>
 #include <libswscale/swscale.h>
 }
 
@@ -55,8 +57,7 @@ namespace Unigram
         public:
             virtual ~VideoAnimation() {
                 if (video_dec_ctx) {
-                    avcodec_close(video_dec_ctx);
-                    video_dec_ctx = nullptr;
+                    avcodec_free_context(&video_dec_ctx);
                 }
                 if (fmt_ctx) {
                     avformat_close_input(&fmt_ctx);
@@ -89,6 +90,7 @@ namespace Unigram
                 }
 
                 av_packet_unref(&orig_pkt);
+                av_free(framePixels);
 
                 video_stream_idx = -1;
                 video_stream = nullptr;
@@ -96,12 +98,19 @@ namespace Unigram
             }
 
             static VideoAnimation^ LoadFromFile(String^ filePath, bool preview, bool limitFps);
+            static bool CanPlayWebm();
+            static bool CanPlayGif();
 
             void Stop();
             void PrepareToSeek();
             void SeekToMilliseconds(int64_t ms, bool precise);
 
             int RenderSync(CanvasBitmap^ bitmap, bool preview);
+
+            property int FrameDelay
+            {
+                int get() { return frameDelay; }
+            }
 
             property int PixelWidth
             {
@@ -132,13 +141,14 @@ namespace Unigram
             AVCodecContext* video_dec_ctx = nullptr;
             AVFrame* frame = nullptr;
             bool has_decoded_frames = false;
-            AVPacket pkt;
-            AVPacket orig_pkt;
+            AVPacket pkt{};
+            AVPacket orig_pkt{};
             bool stopped = false;
             bool seeking = false;
 
-            uint8_t* dst_data[1];
-            int32_t dst_linesize[1];
+            uint8_t* framePixels = nullptr;
+            int frameDelay = 0;
+            bool usesGifTiming = false;
 
             struct SwsContext* sws_ctx = nullptr;
 

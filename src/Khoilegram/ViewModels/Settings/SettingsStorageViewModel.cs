@@ -168,6 +168,7 @@ namespace Khoilegram.ViewModels.Settings
             }
             if (byChat?.ByFileType == null || byChat.ByFileType.Count == 0)
             {
+                Status = Text("StorageNoRemovableCache");
                 return;
             }
 
@@ -187,6 +188,7 @@ namespace Khoilegram.ViewModels.Settings
 
                 IsLoading = true;
                 Status = string.Empty;
+                var originalFilesSize = StatisticsFast?.FilesSize;
                 var response = await ProtoService.SendAsync(new OptimizeStorage(0, 0, 0, 0, dialog.SelectedItems, chats, excluded, false, ChatLimit));
                 if (version != _pageVersion)
                 {
@@ -201,7 +203,10 @@ namespace Khoilegram.ViewModels.Settings
                     {
                         StatisticsFast = fast;
                         HasFastStatistics = fast != null;
-                        Status = Strings.Resources.CacheWasCleared;
+                        Status = fast == null || !originalFilesSize.HasValue ? Strings.Resources.CacheWasCleared :
+                            fast.FilesSize < originalFilesSize.Value
+                                ? string.Format(Text("StorageFreed"), Converters.FileSizeConverter.Convert(originalFilesSize.Value - fast.FilesSize, true))
+                                : Text("StorageNoRemovableCache");
                     }
                 }
                 else

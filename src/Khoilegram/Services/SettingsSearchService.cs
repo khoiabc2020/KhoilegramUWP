@@ -338,6 +338,9 @@ namespace Khoilegram.Services
             return new SettingsSearchPage(typeof(SettingsAppearancePage), Strings.Resources.ChatSettings, "\uE2B1", new SettingsSearchEntry[]
             {
                 new SettingsSearchPage(typeof(SettingsAppearancePage), Strings.Resources.TextSizeHeader),
+                new SettingsSearchPage(typeof(SettingsAppearancePage), LocaleService.Current.GetString("Additional.InterfaceSize")),
+                new SettingsSearchPage(typeof(SettingsAppearancePage), LocaleService.Current.GetString("Additional.TabBarSize")),
+                new SettingsSearchPage(typeof(SettingsAppearancePage), LocaleService.Current.GetString("Additional.ChatListTextSize")),
 
                 new SettingsSearchPage(typeof(SettingsAppearancePage), Strings.Additional.SettingsEmojiSet),
                 new SettingsSearchPage(typeof(SettingsAppearancePage), Strings.Additional.ReplaceEmoji),

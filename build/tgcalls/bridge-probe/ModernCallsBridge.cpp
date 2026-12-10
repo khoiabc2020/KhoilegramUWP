@@ -353,6 +353,19 @@ void AudioCallSession::SetVideoState(VideoState value) {
     }
 }
 
+void AudioCallSession::StartVideoCapture(String^ deviceId, bool isFrontCamera) {
+    if (deviceId == nullptr || deviceId->IsEmpty()) {
+        throw ref new InvalidArgumentException(L"A camera device identifier is required.");
+    }
+
+    try {
+        const auto holder = GetSessionHolder(_holder);
+        Unigram::Native::Calls::StartVideoCapture(holder->session, deviceId->Data(), isFrontCamera);
+    } catch (const std::exception& error) {
+        throw ref new InvalidArgumentException(ToPlatformString(error));
+    }
+}
+
 void AudioCallSession::SwitchVideoCaptureDevice(
     String^ deviceId,
     bool isFrontCamera) {

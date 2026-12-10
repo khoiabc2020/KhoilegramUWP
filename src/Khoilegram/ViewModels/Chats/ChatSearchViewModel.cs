@@ -1,28 +1,28 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
+using System.Threading.Tasks;
 using Telegram.Td.Api;
 using Khoilegram.Collections;
 using Khoilegram.Common;
 using Khoilegram.Services;
-using Windows.UI.Xaml.Controls;
 
 namespace Khoilegram.ViewModels.Chats
 {
     public class ChatSearchViewModel : TLViewModelBase, IDisposable
     {
         private readonly DialogViewModel _dialog;
-        private readonly DisposableMutex _loadMoreLock;
+        private int _requestVersion;
+        private bool _isSearching;
+        private bool _isNavigating;
 
         public ChatSearchViewModel(IProtoService protoService, ICacheService cacheService, ISettingsService settingsService, IEventAggregator aggregator, DialogViewModel viewModel)
             : base(protoService, cacheService, settingsService, aggregator)
         {
             _dialog = viewModel;
-            _loadMoreLock = new DisposableMutex();
 
-            NextCommand = new RelayCommand(NextExecute, NextCanExecute);
-            PreviousCommand = new RelayCommand(PreviousExecute, PreviousCanExecute);
+            NextCommand = new RelayCommand(async () => await MoveAsync(-1), () => CanMove(-1));
+            PreviousCommand = new RelayCommand(async () => await MoveAsync(1), () => CanMove(1));
         }
 
         public DialogViewModel Dialog
@@ -46,7 +46,13 @@ namespace Khoilegram.ViewModels.Chats
         public string Query
         {
             get { return _query; }
-            set { Set(ref _query, value); }
+            set
+            {
+                if (Set(ref _query, value) && ReferenceEquals(_dialog.Search, this))
+                {
+                    _dialog.Delegate?.UpdateSearchMask(_dialog.Chat, this);
+                }
+            }
         }
 
         private DateTimeOffset? _date;
@@ -118,6 +124,42 @@ namespace Khoilegram.ViewModels.Chats
 
         #region Results
 
+        public bool HasResults => Items?.Count > 0;
+
+        private bool _isListVisible;
+        public bool IsListVisible
+        {
+            get => _isListVisible;
+            set
+            {
+                if (Set(ref _isListVisible, value))
+                {
+                    RaisePropertyChanged(() => ResultStatus);
+                }
+            }
+        }
+
+        public string ResultStatus
+        {
+            get
+            {
+                if (_isSearching) return Strings.Resources.Loading;
+                if (Items == null) return string.Empty;
+                if (Items.LastLoadFailed && Items.Count == 0) return Strings.Resources.ErrorOccurred;
+                if (Items.Count == 0) return Strings.Resources.NoResult;
+                if (IsListVisible)
+                {
+                    var count = Items.TotalCount < 0 ? Items.Count : Items.TotalCount;
+                    return string.Format(LocaleService.Current.GetString("Additional.ChatSearchResultCount"), count);
+                }
+                if (SelectedItem == null) return string.Empty;
+
+                return Items.TotalCount < 0
+                    ? (SelectedIndex + 1).ToString()
+                    : string.Format(Strings.Resources.Of, SelectedIndex + 1, Items.TotalCount);
+            }
+        }
+
         public int SelectedIndex
         {
             get
@@ -127,17 +169,7 @@ namespace Khoilegram.ViewModels.Chats
                     return 0;
                 }
 
-                var index = Items.IndexOf(SelectedItem);
-                //if (index == Items.Count - 1)
-                //{
-                //    LoadNext();
-                //}
-                //if (index == 0)
-                //{
-                //    LoadPrevious();
-                //}
-
-                return index;
+                return Items.IndexOf(SelectedItem);
             }
         }
 
@@ -151,8 +183,7 @@ namespace Khoilegram.ViewModels.Chats
             set
             {
                 Set(ref _selectedItem, value);
-                NextCommand.RaiseCanExecuteChanged();
-                PreviousCommand.RaiseCanExecuteChanged();
+                UpdateCommands();
                 RaisePropertyChanged(() => SelectedIndex);
             }
         }
@@ -166,7 +197,10 @@ namespace Khoilegram.ViewModels.Chats
             }
             set
             {
-                Set(ref _items, value);
+                if (Set(ref _items, value))
+                {
+                    RaisePropertyChanged(() => HasResults);
+                }
             }
         }
 
@@ -188,145 +222,173 @@ namespace Khoilegram.ViewModels.Chats
                 return x == null && y == null;
             }
 
+            query = query?.Trim() ?? string.Empty;
             if (Dialog.Type == DialogType.EventLog)
             {
                 await Dialog.LoadEventLogSliceAsync(query);
             }
-            else if (string.Equals(_query, query) && FromEquals(_from, from) && _filter?.GetType() == filter?.GetType() && PreviousCanExecute())
-            {
-                PreviousExecute();
-            }
             else
             {
+                if (string.Equals(_query, query) && FromEquals(_from, from) && _filter?.GetType() == filter?.GetType())
+                {
+                    if (!IsListVisible && CanMove(1))
+                    {
+                        await MoveAsync(1);
+                        return;
+                    }
+
+                    if (_isSearching || _isNavigating || Items?.Count > 0)
+                    {
+                        return;
+                    }
+                }
+
+                InvalidateResults();
+                var chat = _dialog.Chat;
+                if (chat == null || (string.IsNullOrWhiteSpace(query) && from == null && filter == null))
+                {
+                    return;
+                }
+
                 From = from;
                 Filter = filter;
                 Query = query;
+                _isSearching = true;
+                RaisePropertyChanged(() => ResultStatus);
+                var version = _requestVersion;
 
-                var chat = _dialog.Chat;
-                if (chat == null)
+                var collection = new SearchChatMessagesCollection(ProtoService, chat.Id, _dialog.ThreadId, query, from, filter);
+                try
                 {
-                    return;
-                }
-
-                Items = null;
-                SelectedItem = null;
-
-                if (string.IsNullOrEmpty(query) && from == null && filter == null)
-                {
-                    return;
-                }
-
-                var fromMessageId = 0L;
-
-                var field = _dialog.ListField;
-                if (field != null)
-                {
-                    var panel = field.ItemsPanelRoot as ItemsStackPanel;
-                    if (panel != null && panel.LastVisibleIndex >= 0 && panel.LastVisibleIndex < _dialog.Items.Count && _dialog.Items.Count > 0)
+                    await collection.LoadMoreItemsAsync(100);
+                    if (!IsCurrent(version))
                     {
-                        fromMessageId = _dialog.Items[panel.LastVisibleIndex].Id;
-                    }
-                }
-
-                var collection = new SearchChatMessagesCollection(ProtoService, chat.Id, _dialog.ThreadId, query, from, fromMessageId, filter);
-                var result = await collection.LoadMoreItemsAsync(100);
-                if (result.Count > 0)
-                {
-                    var target = collection.FirstOrDefault();
-
-                    if (fromMessageId != 0)
-                    {
-                        var closest = collection.Aggregate((x, y) => Math.Abs(x.Id - fromMessageId) < Math.Abs(y.Id - fromMessageId) ? x : y);
-                        if (closest != null)
-                        {
-                            target = closest;
-                        }
+                        return;
                     }
 
                     Items = collection;
-                    SelectedItem = target;
-
-                    await Dialog.LoadMessageSliceAsync(null, target.Id);
+                    if (collection.Count > 0)
+                    {
+                        await ShowResultAsync(collection[0], version);
+                    }
                 }
-                else
+                finally
                 {
-                    Items = collection;
-                    SelectedItem = null;
+                    if (IsCurrent(version))
+                    {
+                        _isSearching = false;
+                        UpdateCommands();
+                    }
                 }
             }
         }
 
         public RelayCommand NextCommand { get; }
-        private async void NextExecute()
+        public RelayCommand PreviousCommand { get; }
+
+        private bool CanMove(int direction)
         {
-            if (Items == null || SelectedIndex <= 0)
-            {
-                return;
-            }
-
-            SelectedItem = Items[SelectedIndex - 1];
-
-            if (_selectedItem != null)
-            {
-                await Dialog.LoadMessageSliceAsync(null, _selectedItem.Id);
-            }
-        }
-
-        private bool NextCanExecute()
-        {
-            if (Items == null)
+            if (_isSearching || _isNavigating || Items == null || SelectedItem == null)
             {
                 return false;
             }
 
-            return SelectedIndex > 0;
+            var index = SelectedIndex + direction;
+            return index >= 0 && (index < Items.Count || Items.HasMoreItems);
         }
 
-        public RelayCommand PreviousCommand { get; }
-        private async void PreviousExecute()
+        private async Task MoveAsync(int direction)
         {
-            if (Items == null || SelectedIndex >= Items.TotalCount)
+            if (!CanMove(direction))
             {
                 return;
             }
 
-            using (await _loadMoreLock.WaitAsync())
+            var version = _requestVersion;
+            var items = Items;
+            var index = SelectedIndex + direction;
+            _isNavigating = true;
+            UpdateCommands();
+            try
             {
-                if (SelectedIndex >= Items.Count - 1)
+                if (index >= items.Count)
                 {
-                    var result = await Items.LoadMoreItemsAsync(100);
-                    if (result.Count < 1)
-                    {
-                        return;
-                    }
+                    await items.LoadMoreItemsAsync(100);
+                }
+
+                if (IsCurrent(version) && index < items.Count)
+                {
+                    await ShowResultAsync(items[index], version);
                 }
             }
-
-            SelectedItem = Items[SelectedIndex + 1];
-
-            if (_selectedItem != null)
+            finally
             {
-                await Dialog.LoadMessageSliceAsync(null, _selectedItem.Id);
+                if (IsCurrent(version))
+                {
+                    _isNavigating = false;
+                    UpdateCommands();
+                }
             }
         }
 
-        private bool PreviousCanExecute()
+        public async Task SelectResultAsync(Message message)
         {
-            if (Items == null)
+            var version = _requestVersion;
+            if (!IsCurrent(version) || Items?.Contains(message) != true)
             {
-                return false;
+                return;
             }
 
-            return SelectedIndex < Items.TotalCount - 1;
+            _isNavigating = true;
+            UpdateCommands();
+            try
+            {
+                await ShowResultAsync(message, version);
+            }
+            finally
+            {
+                if (IsCurrent(version))
+                {
+                    _isNavigating = false;
+                    UpdateCommands();
+                }
+            }
+        }
+
+        private Task ShowResultAsync(Message message, int version)
+        {
+            SelectedItem = message;
+            return Dialog.LoadMessageSliceAsync(null, message.Id, disableAnimation: true, isCurrent: () => IsCurrent(version));
+        }
+
+        private bool IsCurrent(int version)
+        {
+            return _requestVersion == version && ReferenceEquals(Dialog.Search, this);
+        }
+
+        private void UpdateCommands()
+        {
+            NextCommand.RaiseCanExecuteChanged();
+            PreviousCommand.RaiseCanExecuteChanged();
+            RaisePropertyChanged(() => ResultStatus);
+        }
+
+        public void InvalidateResults()
+        {
+            _requestVersion++;
+            _isSearching = false;
+            _isNavigating = false;
+            Query = null;
+            From = null;
+            Filter = null;
+            Items = null;
+            SelectedItem = null;
         }
 
         public void Dispose()
         {
             Autocomplete = null;
-            Query = null;
-            From = null;
-            Items = null;
-            SelectedItem = null;
+            InvalidateResults();
         }
     }
 

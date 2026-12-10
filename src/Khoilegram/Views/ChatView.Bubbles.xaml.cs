@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -17,6 +17,7 @@ using Khoilegram.Controls;
 using Khoilegram.Controls.Chats;
 using Khoilegram.Controls.Gallery;
 using Khoilegram.Controls.Messages;
+using Khoilegram.Controls.Messages.Content;
 using Khoilegram.Converters;
 using Khoilegram.Services;
 using Khoilegram.ViewModels;
@@ -67,10 +68,6 @@ namespace Khoilegram.Views
             {
                 _suppressTouchAction = true;
                 _messageContextSequence++;
-            }
-            if (intermediate && _messageTapTarget != null)
-            {
-                CancelPendingMessageTap();
             }
             if (intermediate && !ApiInfo.IsFullExperience)
             {
@@ -198,8 +195,9 @@ namespace Khoilegram.Views
             var lastVisible = panel.LastVisibleIndex;
             var capacity = lastVisible - firstVisible + 1;
             var messages = new List<long>(capacity);
-            var animations = intermediate || SettingsService.Current.Appearance.ReduceEffects
-                ? null : new List<MessageViewModel>(capacity);
+            var reducedEffects = SettingsService.Current.Appearance.ReduceEffects;
+            var autoPlay = ViewModel.Settings.IsAutoPlayAnimationsEnabled;
+            var animations = intermediate ? null : new List<MessageViewModel>(capacity);
 
             for (int i = firstVisible; i <= lastVisible; i++)
             {
@@ -236,10 +234,36 @@ namespace Khoilegram.Views
                 ReportVisibleMessages(chat.Id, ViewModel.ThreadId, messages);
             }
 
-            if (animations?.Count > 0)
+            if (animations != null)
             {
-                Play(animations, ViewModel.Settings.IsAutoPlayAnimationsEnabled, false);
+                if (reducedEffects)
+                {
+                    // Keep a manually playing visible message. Otherwise animate one GIF or
+                    // video sticker at a time on low-memory phones.
+                    var selected = animations.FirstOrDefault(message => _old.ContainsKey(message.AnimationHash()) ||
+                        _oldStickers.ContainsKey(message.AnimationHash()))
+                        ?? animations.FirstOrDefault(message => IsReducedModeAnimation(message, autoPlay));
+                    animations.Clear();
+                    if (selected != null)
+                    {
+                        animations.Add(selected);
+                    }
+                }
+                Play(animations, autoPlay, false);
             }
+        }
+
+        private static bool IsReducedModeAnimation(MessageViewModel message, bool autoPlay)
+        {
+            var content = message.GeneratedContent ?? message.Content;
+            var sticker = (content as MessageSticker)?.Sticker ?? (content as MessageText)?.WebPage?.Sticker;
+            if (sticker.GetIsVideo() && SettingsService.Current.Stickers.PlayStickers)
+            {
+                return sticker.StickerValue?.Local?.IsDownloadingCompleted == true;
+            }
+
+            var animation = (content as MessageAnimation)?.Animation ?? (content as MessageText)?.WebPage?.Animation;
+            return autoPlay && animation?.AnimationValue?.Local?.IsDownloadingCompleted == true;
         }
 
         private void ReportVisibleMessages(long chatId, long threadId, List<long> messages)
@@ -951,7 +975,7 @@ namespace Khoilegram.Views
                 }
 
                 var target = message.Content as object;
-                var media = root.FindName("Media") as Border;
+                var media = (root as MessageBubble)?.MediaPresenter ?? root.FindName("Media") as Border;
 #if MODERN_TDLIB
                 // Every other Media/Child access in this method is null-conditional; this one was
                 // not, so a bubble template without a Media element faulted here during scrolling.
@@ -1062,7 +1086,7 @@ namespace Khoilegram.Views
 
                 if (next.TryGetValue(item, out MediaPlayerItem data) && data.Container != null && data.Container.Children.Count < 5)
                 {
-                    if (data.IsGif)
+                    if (data.IsGif && !AnimationView.CanPlayGif)
                     {
                         var bitmap = new BitmapImage(UriEx.GetLocal(data.File.Local.Path))
                         {
@@ -1073,35 +1097,22 @@ namespace Khoilegram.Views
                         data.Presenter = image;
                         data.Container.Children.Insert(Math.Min(1, data.Container.Children.Count), image);
                     }
-                    else if (SettingsService.Current.Diagnostics.SoftwareDecoderEnabled)
+                    else if (data.IsGif || SettingsService.Current.Diagnostics.SoftwareDecoderEnabled)
                     {
-                    var presenter = new AnimationView();
-                    presenter.AutoPlay = true;
-                    presenter.IsLoopingEnabled = true;
-                    presenter.IsHitTestVisible = false;
-                    presenter.Source = UriEx.GetLocal(data.File.Local.Path);
+                        if (data.Container.Children.OfType<AnimationView>().Any())
+                        {
+                            continue;
+                        }
 
-                    //if (data.Clip && ApiInformation.IsTypePresent("Windows.UI.Composition.CompositionGeometricClip"))
-                    //{
-                    //    var ellipse = Window.Current.Compositor.CreateEllipseGeometry();
-                    //    ellipse.Center = new Vector2(100, 100);
-                    //    ellipse.Radius = new Vector2(100, 100);
-
-                    //    var clip = ellipse.Compositor.CreateGeometricClip();
-                    //    clip.ViewBox = ellipse.Compositor.CreateViewBox();
-                    //    clip.ViewBox.Size = new Vector2(200, 200);
-                    //    clip.ViewBox.Stretch = CompositionStretch.UniformToFill;
-                    //    clip.Geometry = ellipse;
-
-                    //    var visual = ElementCompositionPreview.GetElementVisual(presenter);
-                    //    visual.Clip = clip;
-                    //}
-
-                    data.Presenter = presenter;
-                    //container.Children.Insert(news[item].Watermark ? 2 : 2, presenter);
-                    //container.Children.Add(presenter);
-
-                    data.Container.Children.Add(presenter);
+                        var presenter = new AnimationView
+                        {
+                            AutoPlay = true,
+                            IsLoopingEnabled = true,
+                            IsHitTestVisible = false
+                        };
+                        presenter.SetFileSource(data.File.Local.Path);
+                        data.Presenter = presenter;
+                        data.Container.Children.Insert(Math.Min(1, data.Container.Children.Count), presenter);
                     }
                     else
                     {
@@ -1188,7 +1199,7 @@ namespace Khoilegram.Views
                 }
 
                 var target = message.Content as object;
-                var media = root.FindName("Media") as Border;
+                var media = (root as MessageBubble)?.MediaPresenter ?? root.FindName("Media") as Border;
 #if MODERN_TDLIB
                 // Same unguarded dereference as in Play; the two lines below it already use ?..
                 var panel = media?.Child as FrameworkElement;
@@ -1203,6 +1214,10 @@ namespace Khoilegram.Views
                 }
 
                 var lottie = panel?.FindName("Player") as IPlayerView;
+                if (panel is StickerContent stickerContent && stickerContent.CanPlayVideo)
+                {
+                    lottie = stickerContent;
+                }
                 if (lottie != null)
                 {
                     lottie.Tag = message;
@@ -1211,7 +1226,10 @@ namespace Khoilegram.Views
                 }
             }
 
-            foreach (var item in _oldStickers.Keys.Except(next.Keys.Union(prev)).ToList())
+            var retired = _oldStickers.Where(item => !prev.Contains(item.Key) &&
+                (!next.TryGetValue(item.Key, out var replacement) || !ReferenceEquals(item.Value.Player, replacement.Player)))
+                .Select(item => item.Key).ToList();
+            foreach (var item in retired)
             {
                 var presenter = _oldStickers[item].Player;
                 if (presenter != null && presenter.IsLoopingEnabled)
@@ -1533,8 +1551,7 @@ namespace Khoilegram.Views
 
             if (content is MessageBubble bubble)
             {
-                bubble.UpdateQuery(ViewModel.Search?.Query);
-                bubble.UpdateMessage(args.Item as MessageViewModel);
+                bubble.UpdateMessage(args.Item as MessageViewModel, ViewModel.Search?.Query);
                 args.Handled = true;
             }
             else if (content is MessageService service)
@@ -1560,7 +1577,6 @@ namespace Khoilegram.Views
             SelectorItem item = new ChatListViewItem(Messages);
             item.ContentTemplate = _typeToTemplateMapping[typeName];
             item.Tag = typeName;
-            item.Tapped += Message_Tapped;
             item.DoubleTapped += Message_DoubleTapped;
 
             // For some reason the event is available since Anniversary Update,

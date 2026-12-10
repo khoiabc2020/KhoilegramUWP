@@ -12,5 +12,15 @@
     MaxWidth="{ThemeResource TelegramLightMediaMaxWidth}"
     MaxHeight="{ThemeResource TelegramLightMediaMaxHeight}"
     x:Name="Texture"
-    Click="Button_Click"/>
+    Click="Button_Click">
+    <controls:ImageView.Template>
+        <ControlTemplate TargetType="controls:ImageView">
+            <Grid Background="Transparent">
+                <Image x:Name="Holder" Source="{TemplateBinding Source}" Stretch="{TemplateBinding Stretch}"/>
+                <ContentPresenter Content="{TemplateBinding Content}" IsHitTestVisible="False"
+                                  HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+            </Grid>
+        </ControlTemplate>
+    </controls:ImageView.Template>
+</controls:ImageView>
 

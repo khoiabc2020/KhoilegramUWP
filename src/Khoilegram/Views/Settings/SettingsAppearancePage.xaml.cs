@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Khoilegram.Common;
 using Khoilegram.Converters;
 using Khoilegram.Services;
@@ -106,6 +107,11 @@ namespace Khoilegram.Views.Settings
         }
 
         #region Binding
+
+        private string FormatLayoutScale(double percent)
+        {
+            return (percent / 100).ToString("P0", CultureInfo.CurrentCulture);
+        }
 
         private SolidColorBrush ConvertAccent(IList<ThemeAccentInfo> accents, int index)
         {

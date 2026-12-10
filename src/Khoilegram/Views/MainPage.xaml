@@ -369,8 +369,12 @@
                                     <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/More.png" Width="20" Height="20"/>
                                     <Button.Flyout>
                                         <MenuFlyout x:Name="SettingsFlyout">
-                                            <MenuFlyoutItem Click="MyProfile_Click" Text="{CustomResource OpenProfile}"/>
-                                            <MenuFlyoutItem Click="PrimaryAction_Click" Tag="InviteFriends" Text="{CustomResource InviteFriends}"/>
+                                            <MenuFlyoutItem Click="MyProfile_Click" Text="{CustomResource OpenProfile}">
+                                                <MenuFlyoutItem.Icon><BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/Contacts.png" Width="20" Height="20"/></MenuFlyoutItem.Icon>
+                                            </MenuFlyoutItem>
+                                            <MenuFlyoutItem Click="PrimaryAction_Click" Tag="InviteFriends" Text="{CustomResource InviteFriends}">
+                                                <MenuFlyoutItem.Icon><BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/ProfileInvite.png" Width="20" Height="20"/></MenuFlyoutItem.Icon>
+                                            </MenuFlyoutItem>
                                             <MenuFlyoutSeparator/>
                                             <MenuFlyoutItem
                                                 Click="EditName_Click"
@@ -636,6 +640,7 @@
                                 </ScrollViewer>
                                 <ListView Grid.Row="1" Margin="8,3,8,3"
                                           SelectionMode="None" IsItemClickEnabled="True" ItemClick="SearchFilters_ItemClick"
+                                          AllowFocusOnInteraction="False"
                                           ItemsSource="{x:Bind ViewModel.Chats.Search.Filters, Mode=OneWay}"
                                           Style="{StaticResource HorizontalListViewStyle}"
                                           Visibility="{x:Bind ViewModel.Chats.Search.Filters.Count, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
@@ -668,6 +673,7 @@
                                           ChoosingItemContainer="DialogsSearchListView_ChoosingItemContainer"
                                           ContainerContentChanging="DialogsSearchListView_ContainerContentChanging"
                                           SelectionChanged="ListView_SelectionChanged"
+                                          Loaded="DialogsSearchListView_Loaded" Unloaded="DialogsSearchListView_Unloaded"
                                           Grid.Row="2">
                                     <ListView.Header>
                                         <StackPanel Visibility="{x:Bind ViewModel.Chats.TopChats, Mode=OneWay, Converter={StaticResource NullToVisibilityConverter}}">
@@ -789,6 +795,11 @@
                                     <ListView.ItemContainerTransitions>
                                         <TransitionCollection/>
                                     </ListView.ItemContainerTransitions>
+                                    <ListView.Footer>
+                                        <Button x:Name="SearchMoreMessages" Click="SearchMoreMessages_Click"
+                                                Visibility="Collapsed" HorizontalAlignment="Center" MinHeight="44" Margin="0,8,0,16"
+                                                AllowFocusOnInteraction="False" Style="{StaticResource KhoilegramPillButtonStyle}"/>
+                                    </ListView.Footer>
                                     <ListView.GroupStyle>
                                         <GroupStyle>
                                             <GroupStyle.HeaderTemplate>
@@ -836,6 +847,9 @@
                                 <TextBlock x:Name="SearchEmptyLabel" Grid.Row="2" Text="{CustomResource NoResult}"
                                            Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
                                            Foreground="{ThemeResource PageHeaderDisabledBrush}" AutomationProperties.LiveSetting="Polite"/>
+                                <ProgressBar x:Name="SearchProgress" Grid.Row="2" VerticalAlignment="Top"
+                                             Visibility="Collapsed" IsIndeterminate="True" IsHitTestVisible="False"
+                                             AutomationProperties.Name="{CustomResource Loading}"/>
 
                             </Grid>
                             <Grid x:Name="DialogsPanel" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
@@ -1096,7 +1110,7 @@
                         </Grid>
                     </PivotItem>
                     <PivotItem x:Name="Calls" Header="{CustomResource Calls}">
-                        <ListView ItemsSource="{x:Bind ViewModel.Calls.Items, Mode=OneWay}"
+                        <ListView x:Name="CallsListView" ItemsSource="{x:Bind ViewModel.Calls.Items, Mode=OneWay}"
                                   ItemClick="ListView_ItemClick"
                                   IsItemClickEnabled="True"
                                   ContainerContentChanging="Calls_ContainerContentChanging"
@@ -1171,35 +1185,35 @@
                                      Style="{StaticResource PrimaryTabStyle}" AutomationProperties.Name="{CustomResource FilterChats}">
                             <StackPanel>
                                 <Grid>
-                                    <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/Chats.png" Style="{StaticResource PrimaryTabIconStyle}"/>
-                                    <Border HorizontalAlignment="Center" VerticalAlignment="Top" Margin="27,-2,0,0"
+                                    <BitmapIcon x:Name="ChatsTabIcon" UriSource="ms-appx:///Assets/TelegramIos/Chats.png" Style="{StaticResource PrimaryTabIconStyle}"/>
+                                    <Border x:Name="ChatsTabBadge" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="27,-2,0,0"
                                             CornerRadius="7" Padding="3,0" MinWidth="14" Background="{ThemeResource ChatUnreadBadgeBrush}"
                                             Visibility="{x:Bind ViewModel.UnreadUnmutedCount, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
                                         <TextBlock Text="{x:Bind FormatPrimaryUnread(ViewModel.UnreadUnmutedCount), Mode=OneWay}" Foreground="White" FontSize="9" HorizontalAlignment="Center"/>
                                     </Border>
                                 </Grid>
-                                <TextBlock Text="{CustomResource FilterChats}" Style="{StaticResource PrimaryTabLabelStyle}"/>
+                                <TextBlock x:Name="ChatsTabLabel" Text="{CustomResource FilterChats}" Style="{StaticResource PrimaryTabLabelStyle}"/>
                             </StackPanel>
                         </RadioButton>
                         <RadioButton x:Name="ContactsDestination" Grid.Column="1" GroupName="PrimaryNavigation" Tag="Contacts" Click="PrimaryAction_Click"
                                      Style="{StaticResource PrimaryTabStyle}" AutomationProperties.Name="{CustomResource Contacts}">
                             <StackPanel>
-                                <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/Contacts.png" Style="{StaticResource PrimaryTabIconStyle}"/>
-                                <TextBlock Text="{CustomResource Contacts}" Style="{StaticResource PrimaryTabLabelStyle}"/>
+                                <BitmapIcon x:Name="ContactsTabIcon" UriSource="ms-appx:///Assets/TelegramIos/Contacts.png" Style="{StaticResource PrimaryTabIconStyle}"/>
+                                <TextBlock x:Name="ContactsTabLabel" Text="{CustomResource Contacts}" Style="{StaticResource PrimaryTabLabelStyle}"/>
                             </StackPanel>
                         </RadioButton>
                         <RadioButton x:Name="CallsDestination" Grid.Column="2" GroupName="PrimaryNavigation" Tag="Calls" Click="PrimaryAction_Click"
                                      Style="{StaticResource PrimaryTabStyle}" AutomationProperties.Name="{CustomResource Calls}">
                             <StackPanel>
-                                <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/Calls.png" Style="{StaticResource PrimaryTabIconStyle}"/>
-                                <TextBlock Text="{CustomResource Calls}" Style="{StaticResource PrimaryTabLabelStyle}"/>
+                                <BitmapIcon x:Name="CallsTabIcon" UriSource="ms-appx:///Assets/TelegramIos/Calls.png" Style="{StaticResource PrimaryTabIconStyle}"/>
+                                <TextBlock x:Name="CallsTabLabel" Text="{CustomResource Calls}" Style="{StaticResource PrimaryTabLabelStyle}"/>
                             </StackPanel>
                         </RadioButton>
                         <RadioButton x:Name="SettingsDestination" Grid.Column="3" GroupName="PrimaryNavigation" Tag="Settings" Click="PrimaryAction_Click"
                                      Style="{StaticResource PrimaryTabStyle}" AutomationProperties.Name="{CustomResource Settings}">
                             <StackPanel>
-                                <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/Settings.png" Style="{StaticResource PrimaryTabIconStyle}"/>
-                                <TextBlock Text="{CustomResource Settings}" Style="{StaticResource PrimaryTabLabelStyle}"/>
+                                <BitmapIcon x:Name="SettingsTabIcon" UriSource="ms-appx:///Assets/TelegramIos/Settings.png" Style="{StaticResource PrimaryTabIconStyle}"/>
+                                <TextBlock x:Name="SettingsTabLabel" Text="{CustomResource Settings}" Style="{StaticResource PrimaryTabLabelStyle}"/>
                             </StackPanel>
                         </RadioButton>
                     </Grid>

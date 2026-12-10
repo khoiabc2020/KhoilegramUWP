@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Telegram.Td.Api;
 using Khoilegram.Common;
 using Khoilegram.Controls.Messages.Content;
@@ -17,6 +17,7 @@ namespace Khoilegram.Controls.Gallery
     public sealed partial class GalleryContentView : Grid
     {
         private IGalleryDelegate _delegate;
+        private AnimationView _gifPlayer;
         private GalleryContent _item;
 
         public GalleryContent Item => _item;
@@ -34,6 +35,12 @@ namespace Khoilegram.Controls.Gallery
 
             Tag = item;
 
+            if (_gifPlayer != null)
+            {
+                _gifPlayer.Pause();
+                Panel.Children.Remove(_gifPlayer);
+                _gifPlayer = null;
+            }
             Panel.Background = null;
             Texture.Source = null;
 
@@ -102,7 +109,19 @@ namespace Khoilegram.Controls.Gallery
                 if (file.IsGif(item.MimeType))
                 {
                     Button.Opacity = 0;
-                    Texture.Source = new BitmapImage(UriEx.GetLocal(file.Local.Path));
+                    if (AnimationView.CanPlayGif)
+                    {
+                        if (_gifPlayer == null)
+                        {
+                            _gifPlayer = new AnimationView { IsHitTestVisible = false, AutoPlay = true };
+                            _gifPlayer.SetFileSource(file.Local.Path);
+                            Panel.Children.Insert(1, _gifPlayer);
+                        }
+                    }
+                    else
+                    {
+                        Texture.Source = new BitmapImage(UriEx.GetLocal(file.Local.Path));
+                    }
                 }
                 else if (item.IsVideo)
                 {

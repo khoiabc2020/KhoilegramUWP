@@ -1,4 +1,5 @@
-﻿using Khoilegram.Common;
+using System;
+using Khoilegram.Common;
 using Khoilegram.Converters;
 using Khoilegram.Services;
 using Khoilegram.ViewModels;
@@ -15,6 +16,15 @@ namespace Khoilegram.Controls.Cells
         public CallCell()
         {
             InitializeComponent();
+        }
+
+        public void ApplyTextScale(double scale)
+        {
+            CallRow.MinHeight = Math.Max(44, Math.Round(66 * scale));
+            Photo.Width = Photo.Height = Math.Round(AvatarSize * scale);
+            DisplayLabel.FontSize = 18 * scale;
+            TypeLabel.FontSize = 15 * scale;
+            DateLabel.FontSize = 12 * scale;
         }
 
         public void UpdateCall(IProtoService protoService, TLCallGroup call)

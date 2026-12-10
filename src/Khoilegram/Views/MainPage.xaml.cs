@@ -93,16 +93,8 @@ namespace Khoilegram.Views
             }
 
             _compactLandscapeChrome = compact;
-            PageHeader.Height = compact ? 44 : 54;
-            PrimaryHeading.FontSize = compact ? 21 : 26;
-            Separator.Margin = new Thickness(0, -PageHeader.Height, 0, 0);
-
-            PrimaryNavigation.Margin = compact ? new Thickness(8, 2, 8, 4) : new Thickness(12, 4, 12, 8);
-            PrimaryNavigation.Padding = new Thickness(compact ? 1 : 3);
-            PrimaryNavigation.CornerRadius = new CornerRadius(compact ? 18 : 24);
-            ChatsDestination.MinHeight = ContactsDestination.MinHeight =
-                CallsDestination.MinHeight = SettingsDestination.MinHeight = compact ? 44 : 52;
-            UpdateNavigationInsets();
+            ApplyChatListHeadingSize();
+            ApplyTabBarSize();
         }
 
         public MainPage()
@@ -921,7 +913,11 @@ namespace Khoilegram.Views
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
             SettingsService.Current.Appearance.TabBarTransparencyChanged += TabBarTransparencyChanged;
+            SettingsService.Current.Appearance.TabBarScaleChanged += TabBarScaleChanged;
+            SettingsService.Current.Appearance.ChatListTextScaleChanged += ChatListTextScaleChanged;
             ApplyTabBarAppearance();
+            ApplyTabBarSize();
+            ApplyChatListHeadingSize();
             Playback.Update(ViewModel.ProtoService, ViewModel.PlaybackService, ViewModel.NavigationService, ViewModel.Aggregator);
 
             ViewModel.Aggregator.Subscribe(this);
@@ -1021,6 +1017,8 @@ namespace Khoilegram.Views
         private void OnUnloaded(object sender, RoutedEventArgs e)
         {
             SettingsService.Current.Appearance.TabBarTransparencyChanged -= TabBarTransparencyChanged;
+            SettingsService.Current.Appearance.TabBarScaleChanged -= TabBarScaleChanged;
+            SettingsService.Current.Appearance.ChatListTextScaleChanged -= ChatListTextScaleChanged;
             //var viewModel = ViewModel;
             //if (viewModel != null)
             //{
@@ -1585,6 +1583,107 @@ namespace Khoilegram.Views
             UpdateNavigationInsets();
         }
 
+        private async void TabBarScaleChanged(object sender, EventArgs e)
+        {
+            if (Dispatcher.HasThreadAccess)
+            {
+                ApplyTabBarSize();
+            }
+            else
+            {
+                await Dispatcher.RunAsync(CoreDispatcherPriority.Normal, ApplyTabBarSize);
+            }
+        }
+
+        private async void ChatListTextScaleChanged(object sender, EventArgs e)
+        {
+            if (Dispatcher.HasThreadAccess)
+            {
+                ApplyChatListHeadingSize();
+            }
+            else
+            {
+                await Dispatcher.RunAsync(CoreDispatcherPriority.Normal, ApplyChatListHeadingSize);
+            }
+        }
+
+        private void ApplyChatListHeadingSize()
+        {
+            var scale = SettingsService.Current.Appearance.ChatListTextScale / 100d;
+            var compact = _compactLandscapeChrome;
+            PageHeader.Height = Math.Max(44, Math.Round((compact ? 44 : 54) * scale));
+            PrimaryHeading.FontSize = (compact ? 21 : 26) * scale;
+            Separator.Margin = new Thickness(0, -PageHeader.Height, 0, 0);
+
+            ResizeContactRows(UsersListView, scale);
+            ResizeContactRows(ContactsSearchListView, scale);
+            if (CallsListView?.ItemsPanelRoot is Panel calls)
+            {
+                foreach (var child in calls.Children)
+                {
+                    if (child is ListViewItem item && item.ContentTemplateRoot is CallCell call)
+                    {
+                        call.ApplyTextScale(scale);
+                    }
+                }
+            }
+            SettingsView?.ApplyTextScale(scale);
+        }
+
+        private static void ResizeContactRows(ListView view, double scale)
+        {
+            if (view?.ItemsPanelRoot is Panel rows)
+            {
+                foreach (var child in rows.Children)
+                {
+                    if (child is ListViewItem item && item.ContentTemplateRoot is Grid row)
+                    {
+                        ResizeContactRow(row, scale);
+                    }
+                }
+            }
+        }
+
+        private static void ResizeContactRow(Grid row, double scale)
+        {
+            row.MinHeight = Math.Max(44, Math.Round(66 * scale));
+            if (row.Children[0] is ProfilePicture photo)
+            {
+                photo.Width = photo.Height = Math.Round(46 * scale);
+            }
+            ((TextBlock)row.Children[1]).FontSize = 18 * scale;
+            ((TextBlock)row.Children[2]).FontSize = 15 * scale;
+        }
+
+        private void ApplyTabBarSize()
+        {
+            var scale = SettingsService.Current.Appearance.TabBarScale / 100d;
+            var compact = _compactLandscapeChrome;
+            var edge = compact ? 8 : 12;
+            var verticalMargin = (compact ? 2 : 4) * scale;
+            PrimaryNavigation.Margin = new Thickness(edge, verticalMargin, edge, verticalMargin * 2);
+            PrimaryNavigation.Padding = new Thickness((compact ? 1 : 3) * scale);
+            PrimaryNavigation.CornerRadius = new CornerRadius((compact ? 18 : 24) * scale);
+
+            var buttonHeight = Math.Max(44, Math.Round((compact ? 44 : 52) * scale));
+            var iconSize = Math.Round(24 * scale);
+            var labelSize = Math.Max(10, 12 * scale);
+            void ApplyTab(RadioButton button, BitmapIcon icon, TextBlock label)
+            {
+                button.MinHeight = buttonHeight;
+                icon.Width = icon.Height = iconSize;
+                label.FontSize = labelSize;
+                label.Margin = new Thickness(2, 3 * scale, 2, 0);
+            }
+
+            ApplyTab(ChatsDestination, ChatsTabIcon, ChatsTabLabel);
+            ApplyTab(ContactsDestination, ContactsTabIcon, ContactsTabLabel);
+            ApplyTab(CallsDestination, CallsTabIcon, CallsTabLabel);
+            ApplyTab(SettingsDestination, SettingsTabIcon, SettingsTabLabel);
+            ChatsTabBadge.Margin = new Thickness(27 * scale, -2, 0, 0);
+            UpdateNavigationInsets();
+        }
+
         private void UpdateNavigationInsets()
         {
             if (PrimaryNavigation == null)
@@ -1592,8 +1691,12 @@ namespace Khoilegram.Views
                 return;
             }
 
+            var measuredHeight = PrimaryNavigation.ActualHeight;
+            var barHeight = measuredHeight > 0 ? measuredHeight : (ChatsDestination?.MinHeight ?? 52)
+                + PrimaryNavigation.Padding.Top + PrimaryNavigation.Padding.Bottom
+                + PrimaryNavigation.BorderThickness.Top + PrimaryNavigation.BorderThickness.Bottom;
             var height = _useTransparentTabBars && PrimaryNavigation.Visibility == Visibility.Visible
-                ? Math.Max(PrimaryNavigation.ActualHeight, _compactLandscapeChrome ? 48 : 60) + PrimaryNavigation.Margin.Bottom + 6
+                ? barHeight + PrimaryNavigation.Margin.Bottom + 6
                 : 0;
             ChatsList?.SetNavigationInset(height);
             FolderList?.SetNavigationInset(height);
@@ -1648,6 +1751,11 @@ namespace Khoilegram.Views
 
         private void ListView_ItemClick(object sender, ItemClickEventArgs e)
         {
+            if (ReferenceEquals(sender, DialogsSearchListView) && ViewModel.Chats.Search?.Query != SearchField.Text.Trim())
+            {
+                return;
+            }
+
             if (ViewModel.Chats.SelectionMode == ListViewSelectionMode.Multiple && e.ClickedItem is Chat chat)
             {
                 if (ViewModel.Chats.SelectedItems.Contains(chat))
@@ -1748,6 +1856,11 @@ namespace Khoilegram.Views
 
         private async void ListView_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (ReferenceEquals(sender, DialogsSearchListView) || ReferenceEquals(sender, ContactsSearchListView))
+            {
+                return;
+            }
+
             UpdateManage();
 
             var listView = sender as ListView;
@@ -1948,9 +2061,16 @@ namespace Khoilegram.Views
         #region Search
 
         private bool _searchCollapsed = true;
+        private int _searchRevision;
+        private ScrollViewer _searchResultsScroll;
 
         private void ShowHideSearch(bool show)
         {
+            if (_searchCollapsed == !show)
+            {
+                return;
+            }
+
             _searchCollapsed = !show;
             DialogsPanel.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
             DialogsSearchPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
@@ -1960,6 +2080,7 @@ namespace Khoilegram.Views
         {
             MainHeader.Visibility = Visibility.Collapsed;
             SearchChrome.Visibility = Visibility.Visible;
+            rpMasterTitlebar.IsLocked = true;
             UpdateBackButtonVisibility();
             UpdatePrimaryChrome();
 
@@ -1986,16 +2107,36 @@ namespace Khoilegram.Views
 
         private async void Search_TextChanged(object sender, TextChangedEventArgs e)
         {
-            if (SearchChrome.Visibility == Visibility.Visible)
+            if (SearchChrome.Visibility != Visibility.Visible)
+            {
+                return;
+            }
+
+            var revision = ++_searchRevision;
+            if (rpMasterTitlebar.SelectedIndex == 0)
+            {
+                SearchEmptyLabel.Visibility = Visibility.Collapsed;
+                SearchMoreMessages.Visibility = Visibility.Collapsed;
+            }
+            if (!string.IsNullOrWhiteSpace(SearchField.Text))
+            {
+                await Task.Delay(Constants.TypingTimeout);
+            }
+
+            if (IsCurrentSearch(revision))
             {
                 await RefreshSearchAsync();
             }
         }
 
+        private bool IsCurrentSearch(int revision)
+        {
+            return _searchRevision == revision && SearchChrome.Visibility == Visibility.Visible;
+        }
+
         private async Task RefreshSearchAsync()
         {
             var query = SearchField.Text;
-            rpMasterTitlebar.IsLocked = true;
 
             if (rpMasterTitlebar.SelectedIndex == 0)
             {
@@ -2012,14 +2153,14 @@ namespace Khoilegram.Views
                     return;
                 }
 
+                var revision = _searchRevision;
                 await items.LoadMoreItemsAsync(0);
-                await Task.Delay(Constants.TypingTimeout);
-                for (uint phase = 1; phase <= 2 && ReferenceEquals(items, ViewModel.Contacts.Search); phase++)
+                for (uint phase = 1; phase <= 2 && IsCurrentSearch(revision) && ReferenceEquals(items, ViewModel.Contacts.Search); phase++)
                 {
                     await items.LoadMoreItemsAsync(phase);
                 }
 
-                if (ReferenceEquals(items, ViewModel.Contacts.Search) && !items.Any(group => group.Count > 0))
+                if (IsCurrentSearch(revision) && ReferenceEquals(items, ViewModel.Contacts.Search) && !items.Any(group => group.Count > 0))
                 {
                     ContactsSearchEmptyLabel.Visibility = Visibility.Visible;
                 }
@@ -2043,12 +2184,15 @@ namespace Khoilegram.Views
 
         private async Task RefreshChatSearchAsync(string query)
         {
+            var revision = ++_searchRevision;
             query = query.Trim();
             ShowHideSearch(true);
             SearchEmptyLabel.Visibility = Visibility.Collapsed;
+            SearchMoreMessages.Visibility = Visibility.Collapsed;
 
             var filters = ViewModel.Chats.SearchFilters.ToArray();
             var showRecent = filters.Length == 0 && string.IsNullOrWhiteSpace(query);
+            SearchProgress.Visibility = showRecent ? Visibility.Collapsed : Visibility.Visible;
             IAsyncOperation<LoadMoreItemsResult> recentLoad = null;
             if (!showRecent)
             {
@@ -2060,16 +2204,17 @@ namespace Khoilegram.Views
                 recentLoad = recent.LoadMoreItemsAsync(0);
             }
 
-            var items = ViewModel.Chats.Search = new SearchChatsCollection(ViewModel.ProtoService, query, filters);
+            var items = new SearchChatsCollection(ViewModel.ProtoService, query, filters);
             await items.LoadMoreItemsAsync(0);
-            if (!ReferenceEquals(items, ViewModel.Chats.Search))
+            if (!IsCurrentSearch(revision))
             {
                 return;
             }
 
-            await items.LoadMoreItemsAsync(1);
+            ViewModel.Chats.Search = items;
             if (showRecent)
             {
+                await items.LoadMoreItemsAsync(1);
                 if (recentLoad != null)
                 {
                     await recentLoad;
@@ -2077,27 +2222,88 @@ namespace Khoilegram.Views
                 return;
             }
 
-            if (!string.IsNullOrWhiteSpace(query))
-            {
-                await Task.Delay(Constants.TypingTimeout);
-            }
-
-            for (uint phase = 2; phase <= 4 && ReferenceEquals(items, ViewModel.Chats.Search); phase++)
+            for (uint phase = 1; phase <= 4 && IsCurrentSearch(revision); phase++)
             {
                 await items.LoadMoreItemsAsync(phase);
             }
 
-            if (ReferenceEquals(items, ViewModel.Chats.Search) && items.Local.Count + items.Remote.Count + items.Messages.Count == 0)
+            if (IsCurrentSearch(revision))
             {
-                SearchEmptyLabel.Visibility = Visibility.Visible;
+                UpdateSearchResultsStatus(items);
             }
+        }
+
+        private void DialogsSearchListView_Loaded(object sender, RoutedEventArgs e)
+        {
+            _searchResultsScroll = DialogsSearchListView.GetScrollViewer();
+            if (_searchResultsScroll != null)
+            {
+                _searchResultsScroll.ViewChanged += SearchResults_ViewChanged;
+            }
+        }
+
+        private void DialogsSearchListView_Unloaded(object sender, RoutedEventArgs e)
+        {
+            if (_searchResultsScroll != null)
+            {
+                _searchResultsScroll.ViewChanged -= SearchResults_ViewChanged;
+                _searchResultsScroll = null;
+            }
+        }
+
+        private async void SearchResults_ViewChanged(object sender, ScrollViewerViewChangedEventArgs e)
+        {
+            if (sender is ScrollViewer scroll && !e.IsIntermediate && scroll.ScrollableHeight > 0 &&
+                scroll.ScrollableHeight - scroll.VerticalOffset < 96 && ViewModel.Chats.Search?.HasMoreMessages == true &&
+                !ViewModel.Chats.Search.MessageSearchFailed)
+            {
+                await LoadMoreSearchMessagesAsync();
+            }
+        }
+
+        private async void SearchMoreMessages_Click(object sender, RoutedEventArgs e)
+        {
+            await LoadMoreSearchMessagesAsync();
+        }
+
+        private async Task LoadMoreSearchMessagesAsync()
+        {
+            var items = ViewModel.Chats.Search;
+            var revision = _searchRevision;
+            if (!IsCurrentSearch(revision) || items == null || items.IsLoadingMessages ||
+                items.Query != SearchField.Text.Trim() || SearchMoreMessages.Visibility != Visibility.Visible)
+            {
+                return;
+            }
+
+            SearchProgress.Visibility = Visibility.Visible;
+            SearchMoreMessages.Visibility = Visibility.Collapsed;
+            await items.LoadMessagePageAsync();
+            if (IsCurrentSearch(revision) && ReferenceEquals(ViewModel.Chats.Search, items))
+            {
+                UpdateSearchResultsStatus(items);
+            }
+        }
+
+        private void UpdateSearchResultsStatus(SearchChatsCollection items)
+        {
+            SearchProgress.Visibility = Visibility.Collapsed;
+            SearchEmptyLabel.Text = items.MessageSearchFailed ? Strings.Resources.ErrorOccurred : Strings.Resources.NoResult;
+            SearchEmptyLabel.Visibility = items.Local.Count + items.Remote.Count + items.Messages.Count == 0
+                ? Visibility.Visible : Visibility.Collapsed;
+            SearchMoreMessages.Content = items.MessageSearchFailed ? Strings.Resources.Retry
+                : LocaleService.Current.GetString("Additional.ReactionDetailsMore");
+            SearchMoreMessages.Visibility = items.HasMoreMessages || items.MessageSearchFailed ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void SearchReset()
         {
+            _searchRevision++;
             //DialogsPanel.Visibility = Visibility.Visible;
             ShowHideSearch(false);
             SearchEmptyLabel.Visibility = Visibility.Collapsed;
+            SearchProgress.Visibility = Visibility.Collapsed;
+            SearchMoreMessages.Visibility = Visibility.Collapsed;
             ContactsSearchEmptyLabel.Visibility = Visibility.Collapsed;
             SettingsSearchEmptyLabel.Visibility = Visibility.Collapsed;
             ContactsPanel.Visibility = Visibility.Visible;
@@ -2144,6 +2350,11 @@ namespace Khoilegram.Views
             var activeResults = rpMasterTitlebar.SelectedIndex == 0 ? ChatsResults : ContactsResults;
 
             if (activePanel.Visibility == Visibility.Visible)
+            {
+                return;
+            }
+
+            if (rpMasterTitlebar.SelectedIndex == 0 && ViewModel.Chats.Search?.Query != SearchField.Text.Trim())
             {
                 return;
             }
@@ -2354,7 +2565,7 @@ namespace Khoilegram.Views
                     return;
                 }
 
-                content.UpdateMessage(ViewModel.ProtoService, ViewModel.Chats, message);
+                content.UpdateMessage(ViewModel.ProtoService, ViewModel.Chats, message, ViewModel.Chats.Search?.Query);
             }
 
             args.Handled = true;
@@ -2390,6 +2601,7 @@ namespace Khoilegram.Views
 
             if (args.Phase == 0)
             {
+                ResizeContactRow(content, SettingsService.Current.Appearance.ChatListTextScale / 100d);
                 var title = content.Children[1] as TextBlock;
                 title.Text = user.GetFullName();
             }
@@ -2483,6 +2695,7 @@ namespace Khoilegram.Views
 
             if (args.Phase == 0)
             {
+                ResizeContactRow(content, SettingsService.Current.Appearance.ChatListTextScale / 100d);
                 var title = content.Children[1] as TextBlock;
                 title.Text = user.GetFullName();
             }
@@ -2577,6 +2790,7 @@ namespace Khoilegram.Views
             args.ItemContainer.Tag = call;
             content.Tag = call;
 
+            content.ApplyTextScale(SettingsService.Current.Appearance.ChatListTextScale / 100d);
             content.UpdateCall(ViewModel.ProtoService, call);
         }
 
@@ -3304,7 +3518,6 @@ namespace Khoilegram.Views
                 }
                 filters.Add(filter);
 
-                SearchField.Focus(FocusState.Keyboard);
                 await RefreshChatSearchAsync(SearchField.Text);
             }
         }

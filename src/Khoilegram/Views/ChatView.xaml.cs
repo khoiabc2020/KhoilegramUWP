@@ -1,4 +1,4 @@
-﻿using LinqToVisualTree;
+using LinqToVisualTree;
 using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
@@ -182,6 +182,11 @@ namespace Khoilegram.Views
             {
                 FindName("BackgroundPresenter");
                 BackgroundPresenter.Update(ViewModel.SessionId, ViewModel.ProtoService, ViewModel.Aggregator);
+            }
+
+            if (!_myPeople)
+            {
+                SearchMask.MoveHeaderTo(SearchHeaderHost);
             }
 
             ViewModel.TextField = TextField;
@@ -418,9 +423,12 @@ namespace Khoilegram.Views
             });
         }
 
-        private bool SearchTextBoxHasPointerFocus()
+        private void RestoreComposerFocus()
         {
-            return FocusManager.GetFocusedElement() is TextBox tb && (tb.Name == "FieldEmoji" || tb.Name == "FieldAnimations" || tb.Name == "FieldStickers");
+            if (ViewModel?.Search == null && !(FocusManager.GetFocusedElement() is TextBox))
+            {
+                TextField.Focus(FocusState.Programmatic);
+            }
         }
 
 
@@ -533,7 +541,7 @@ namespace Khoilegram.Views
 
             CheckMessageBoxEmpty();
 
-            SearchMask.Update(ViewModel.Search);
+            UpdateSearchLayout();
 
             ViewModel.PropertyChanged += OnPropertyChanged;
             //ViewModel.Items.CollectionChanged += OnCollectionChanged;
@@ -546,7 +554,7 @@ namespace Khoilegram.Views
             TextField.IsReplaceEmojiEnabled = ViewModel.Settings.IsReplaceEmojiEnabled;
             TextField.IsTextPredictionEnabled = SettingsService.Current.AutocorrectWords;
             TextField.IsSpellCheckEnabled = SettingsService.Current.HighlightWords;
-            TextField.Focus(FocusState.Programmatic);
+            RestoreComposerFocus();
 
             Options.Visibility = ViewModel.Type == DialogType.History
                 ? Visibility.Visible
@@ -758,6 +766,17 @@ namespace Khoilegram.Views
             }
         }
 
+        private void UpdateSearchLayout()
+        {
+            var search = ViewModel.Search;
+            var active = search != null;
+            ConversationHeaderContent.Visibility = active ? Visibility.Collapsed : Visibility.Visible;
+            ComposerRow.Height = active ? new GridLength(54) : GridLength.Auto;
+            TextArea.Opacity = ChatFooter.Opacity = Clipper.Opacity = active ? 0 : 1;
+            TextArea.IsHitTestVisible = ChatFooter.IsHitTestVisible = Clipper.IsHitTestVisible = !active;
+            SearchMask.Update(search);
+        }
+
         private void OnPropertyChanged(object sender, PropertyChangedEventArgs e)
         {
             if (e.PropertyName.Equals("Reply"))
@@ -766,7 +785,7 @@ namespace Khoilegram.Views
             }
             else if (e.PropertyName.Equals("Search"))
             {
-                SearchMask.Update(ViewModel.Search);
+                UpdateSearchLayout();
             } else if (TextField.IsFormattingVisible != ViewModel.Settings.IsTextFormattingVisible)
             {
                 TextField.IsFormattingVisible = ViewModel.Settings.IsTextFormattingVisible;
@@ -941,9 +960,7 @@ namespace Khoilegram.Views
             UnloadVisibleMessages();
             ViewVisibleMessages(false);
 
-
-
-            TextField.Focus(FocusState.Programmatic);
+            RestoreComposerFocus();
         }
 
         private void EffectsModeChanged(object sender, EventArgs e)
@@ -965,7 +982,6 @@ namespace Khoilegram.Views
         {
             SettingsService.Current.Appearance.EffectsModeChanged -= EffectsModeChanged;
             ResetChatTouch();
-            CancelPendingMessageTap();
             _messageContextSequence++;
             _messageContextFlyout?.Hide();
             UnloadVisibleMessages();
@@ -982,8 +998,6 @@ namespace Khoilegram.Views
 
         private void InputPane_Showing(InputPane sender, InputPaneVisibilityEventArgs args)
         {
-            if (SearchTextBoxHasPointerFocus()) return;
-
             if (AttachmentOverlay.Visibility == Visibility.Visible && AttachmentCaption.FocusState != FocusState.Unfocused)
             {
                 args.EnsuredFocusedElementInView = true;
@@ -991,7 +1005,13 @@ namespace Khoilegram.Views
                 return;
             }
 
-            args.EnsuredFocusedElementInView = FocusManager.GetFocusedElement() is ChatTextBox;
+            var focused = FocusManager.GetFocusedElement();
+            if (focused is TextBox && !(focused is ChatSearchTextBox))
+            {
+                return;
+            }
+
+            args.EnsuredFocusedElementInView = focused is ChatTextBox || focused is ChatSearchTextBox;
             KeyboardPlaceholder.Height = new GridLength(args.OccludedRect.Height);
             StickersPanel.Height = args.OccludedRect.Height;
             ReplyMarkupPanel.MaxHeight = args.OccludedRect.Height;
@@ -1024,7 +1044,7 @@ namespace Khoilegram.Views
                     return;
                 }
 
-                TextField.Focus(FocusState.Programmatic);
+                RestoreComposerFocus();
             }
             else
             {
@@ -1043,7 +1063,7 @@ namespace Khoilegram.Views
                     return;
                 }
 
-                TextField.Focus(FocusState.Programmatic);
+                RestoreComposerFocus();
             }
         }
 
@@ -1543,6 +1563,9 @@ namespace Khoilegram.Views
             CheckButtonsVisibility();
 
             var viewModel = ViewModel;
+#if MODERN_TDLIB
+            UpdateAiEditorButton();
+#endif
             if (viewModel == null || viewModel.DisableWebPagePreview)
             {
                 return;
@@ -2331,7 +2354,9 @@ namespace Khoilegram.Views
             }
             if (user != null || (basicGroup != null && basicGroup.CanDeleteMessages()) || (supergroup != null && supergroup.CanDeleteMessages()))
             {
-                flyout.CreateFlyoutItem(ViewModel.SetTimerCommand, Strings.Resources.SetTimer, new FontIcon { Glyph = Icons.Timer });
+                flyout.CreateFlyoutItem(ViewModel.SetTimerCommand,
+                    secret ? Strings.Resources.SetTimer : LocaleService.Current.GetString("Additional.ChatAutoDelete"),
+                    new FontIcon { Glyph = Icons.Timer });
             }
             if (user != null || basicGroup != null || (supergroup != null && !supergroup.IsChannel && string.IsNullOrEmpty(supergroup.GetUsername())))
             {
@@ -2345,14 +2370,20 @@ namespace Khoilegram.Views
             {
                 flyout.CreateFlyoutItem(ViewModel.ChatDeleteCommand, Strings.Resources.DeleteAndExit, new FontIcon { Glyph = Icons.Delete });
             }
-            if ((user != null && user.Id != ViewModel.CacheService.Options.MyId) || basicGroup != null || (supergroup != null && !supergroup.IsChannel))
+            if ((user != null && user.Id != ViewModel.CacheService.Options.MyId) || basicGroup != null || supergroup != null)
             {
                 var muted = ViewModel.CacheService.GetNotificationSettingsMuteFor(chat) > 0;
                 flyout.CreateFlyoutItem(
                     muted ? ViewModel.UnmuteCommand : ViewModel.MuteCommand,
-                    muted ? Strings.Resources.UnmuteNotifications : Strings.Resources.MuteNotifications,
+                    muted ? Strings.Resources.UnmuteNotifications : LocaleService.Current.GetString("Additional.MuteUntilTurnedOn"),
                     new FontIcon { Glyph = muted ? Icons.Unmute : Icons.Mute });
             }
+#if MODERN_TDLIB
+            if (basicGroup != null || supergroup != null)
+            {
+                AddChatTranslationAction(flyout, chat);
+            }
+#endif
 
             //if (currentUser == null || !currentUser.IsSelf)
             //{
@@ -2405,7 +2436,7 @@ namespace Khoilegram.Views
                 return;
             }
 
-            if (ViewModel.Type != DialogType.History)
+            if (ViewModel.Type != DialogType.History && ViewModel.Type != DialogType.Thread)
             {
                 return;
             }
@@ -2413,8 +2444,12 @@ namespace Khoilegram.Views
             var self = ViewModel.CacheService.IsSavedMessages(chat);
 
             var flyout = new MenuFlyout();
+#if MODERN_TDLIB
+            AddAutoRewriteSendActions(flyout);
+#endif
             flyout.CreateFlyoutItem(new RelayCommand(async () => await TextField.SendAsync(true)), Strings.Resources.SendWithoutSound, new FontIcon { Glyph = Icons.Mute });
             flyout.CreateFlyoutItem(new RelayCommand(async () => await TextField.ScheduleAsync()), self ? Strings.Resources.SetReminder : Strings.Resources.ScheduleMessage, new FontIcon { Glyph = Icons.Schedule });
+            args.Handled = true;
 
             if (ApiInfo.CanUseNewFlyoutPlacementMode)
             {
@@ -2426,25 +2461,8 @@ namespace Khoilegram.Views
             }
         }
 
-        private DispatcherTimer _messageTapTimer;
-        private UIElement _messageTapTarget;
-        private MessageViewModel _messageTapMessage;
         private MenuFlyout _messageContextFlyout;
         private int _messageContextSequence;
-
-        private void CancelPendingMessageTap()
-        {
-            _messageTapTimer?.Stop();
-            _messageTapTarget = null;
-            _messageTapMessage = null;
-        }
-
-        private static TimeSpan GetMessageTapDelay()
-        {
-            // Match the system double-tap window so a slower double-tap is not split into a tap and a double-tap.
-            var milliseconds = new Windows.UI.ViewManagement.UISettings().DoubleClickTime;
-            return TimeSpan.FromMilliseconds(Math.Max(300, Math.Min(800, milliseconds)));
-        }
 
         private MessageViewModel GetTappedMessage(object sender)
         {
@@ -2456,59 +2474,6 @@ namespace Khoilegram.Views
             }
 
             return message;
-        }
-
-        private void Message_Tapped(object sender, TappedRoutedEventArgs e)
-        {
-            if (!ApiInfo.IsFullExperience && e.PointerDeviceType == PointerDeviceType.Touch)
-            {
-                return;
-            }
-            if (ViewModel.SelectionMode != ListViewSelectionMode.None || sender is UIElement == false)
-            {
-                return;
-            }
-
-            var message = GetTappedMessage(sender);
-
-            // Keep media, links, inline buttons, reply quotes, and reaction chips on their established tap paths.
-            if (!(message?.Content is MessageText) || IsWithinButton(e.OriginalSource as DependencyObject, sender as DependencyObject))
-            {
-                return;
-            }
-
-            e.Handled = true;
-
-            // Give touch users a moment to complete a double-tap before the menu opens.
-            if (e.PointerDeviceType != PointerDeviceType.Mouse && ViewModel.Settings.DoubleTapAction != DoubleTapAction.None)
-            {
-                if (_messageTapTimer == null)
-                {
-                    _messageTapTimer = new DispatcherTimer { Interval = GetMessageTapDelay() };
-                    _messageTapTimer.Tick += MessageTapTimer_Tick;
-                }
-
-                _messageTapTimer.Stop();
-                _messageTapTarget = sender as UIElement;
-                _messageTapMessage = message;
-                _messageTapTimer.Start();
-                return;
-            }
-
-            Message_ContextRequested(sender as UIElement, null);
-        }
-
-        private void MessageTapTimer_Tick(object sender, object e)
-        {
-            var target = _messageTapTarget;
-            var message = _messageTapMessage;
-            CancelPendingMessageTap();
-
-            if (message != null && ViewModel?.SelectionMode == ListViewSelectionMode.None &&
-                ReferenceEquals(GetTappedMessage(target), message))
-            {
-                Message_ContextRequested(target, null);
-            }
         }
 
         private void Message_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
@@ -2527,7 +2492,6 @@ namespace Khoilegram.Views
                 return;
             }
 
-            CancelPendingMessageTap();
             _messageContextSequence++;
 
             e.Handled = true;
@@ -2554,7 +2518,7 @@ namespace Khoilegram.Views
             var viewModel = ViewModel;
             var anchor = sender as FrameworkElement;
             var fromTouch = _chatContextFromTouch;
-            if (anchor != null && args != null && args.TryGetPosition(anchor, out _))
+            if (fromTouch && anchor != null && args != null && args.TryGetPosition(anchor, out _))
             {
                 if (_suppressTouchAction)
                 {
@@ -2580,7 +2544,6 @@ namespace Khoilegram.Views
                 return;
             }
 
-            CancelPendingMessageTap();
             var sequence = ++_messageContextSequence;
             _messageContextFlyout?.Hide();
             var content = (anchor as SelectorItem)?.ContentTemplateRoot as FrameworkElement ?? anchor;
@@ -2689,6 +2652,8 @@ namespace Khoilegram.Views
 
                 // Generic
                 AddAction(MessageReply_Loaded, ViewModel.MessageReplyCommand, Strings.Resources.Reply, () => MenuFlyoutHelper.CreateIosMenuIcon("ChatReply"));
+                AddAction(MessageCopy_Loaded, ViewModel.MessageCopyCommand, Strings.Resources.Copy, () => MenuFlyoutHelper.CreateIosMenuIcon("ChatCopy"));
+                AddAction(MessageForward_Loaded, ViewModel.MessageForwardCommand, Strings.Resources.Forward, () => MenuFlyoutHelper.CreateIosMenuIcon("ChatForward"));
 #if MODERN_TDLIB
                 var quoteSource = message.Content.GetCaption();
                 if (MessageReply_Loaded(message) && message.CanBeSaved && !message.IsSecret()
@@ -2725,15 +2690,11 @@ namespace Khoilegram.Views
                 // Manage
                 AddAction(MessagePin_Loaded, ViewModel.MessagePinCommand, message.IsPinned ? Strings.Resources.UnpinMessage : Strings.Resources.PinMessage, () => MenuFlyoutHelper.CreateIosMenuIcon(message.IsPinned ? "ChatUnpin" : "ChatPin"));
 
-                AddAction(MessageForward_Loaded, ViewModel.MessageForwardCommand, Strings.Resources.Forward, () => MenuFlyoutHelper.CreateIosMenuIcon("ChatForward"));
-                AddAction(MessageReport_Loaded, ViewModel.MessageReportCommand, Strings.Resources.ReportChat, () => new FontIcon { Glyph = Icons.Report });
-                AddAction(MessageDelete_Loaded, ViewModel.MessageDeleteCommand, Strings.Resources.Delete, () => MenuFlyoutHelper.CreateIosMenuIcon("ChatDelete"));
                 AddAction(MessageSelect_Loaded, ViewModel.MessageSelectCommand, Strings.Additional.Select, () => MenuFlyoutHelper.CreateIosMenuIcon("ChatSelect"));
 
                 flyout.CreateFlyoutSeparator();
 
-                // Copy
-                AddAction(MessageCopy_Loaded, ViewModel.MessageCopyCommand, Strings.Resources.Copy, () => MenuFlyoutHelper.CreateIosMenuIcon("ChatCopy"));
+                // Copy attachments and links
                 AddAction(MessageCopyLink_Loaded, ViewModel.MessageCopyLinkCommand, Strings.Resources.CopyLink, () => new FontIcon { Glyph = Icons.CopyLink });
                 AddAction(MessageCopyMedia_Loaded, ViewModel.MessageCopyMediaCommand, Strings.Additional.CopyImage, () => MenuFlyoutHelper.CreateIosMenuIcon("AttachGallery"));
 
@@ -2762,6 +2723,13 @@ namespace Khoilegram.Views
                 // Polls
                 AddAction(MessageUnvotePoll_Loaded, ViewModel.MessageUnvotePollCommand, Strings.Resources.Unvote, () => new FontIcon { Glyph = Icons.Undo });
                 AddAction(MessageStopPoll_Loaded, ViewModel.MessageStopPollCommand, Strings.Resources.StopPoll, () => new FontIcon { Glyph = Icons.Restricted });
+
+                flyout.CreateFlyoutSeparator();
+#if MODERN_TDLIB
+                AddMessageSeenAction(flyout, viewModel, message);
+#endif
+                AddAction(MessageReport_Loaded, ViewModel.MessageReportCommand, Strings.Resources.ReportChat, () => new FontIcon { Glyph = Icons.Report });
+                AddAction(MessageDelete_Loaded, ViewModel.MessageDeleteCommand, Strings.Resources.Delete, () => MenuFlyoutHelper.CreateIosMenuIcon("ChatDelete"));
 
 #if DEBUG
                 flyout.CreateFlyoutItem(x => true, new RelayCommand<MessageViewModel>(x =>
@@ -2857,7 +2825,7 @@ namespace Khoilegram.Views
             {
                 Content = content,
                 Height = 44,
-                MinWidth = 228,
+                MinWidth = 264,
                 HorizontalContentAlignment = HorizontalAlignment.Center,
                 VerticalContentAlignment = VerticalAlignment.Center,
                 IsTabStop = false
@@ -3016,18 +2984,91 @@ namespace Khoilegram.Views
         }
 
 #if MODERN_TDLIB
+        private void AddMessageSeenAction(MenuFlyout flyout, DialogViewModel viewModel, MessageViewModel message)
+        {
+            var canListViewers = message.IsOutgoing && message.LoadedMessageProperties?.CanGetViewers == true;
+            var chat = viewModel.Chat;
+            var channel = chat?.Type is ChatTypeSupergroup type && type.IsChannel;
+            var viewCount = channel && (message.IsOutgoing || message.CanGetStatistics) ? message.InteractionInfo?.ViewCount ?? 0 : 0;
+            if (!canListViewers && viewCount == 0) return;
+
+            var locale = LocaleService.Current;
+            var action = new MenuFlyoutItem
+            {
+                Text = locale.GetString(canListViewers ? "Additional.MessageSeen" : "Additional.MessageViewCount"),
+                Icon = new FontIcon { Glyph = "\uE890" }
+            };
+            action.Click += async (sender, args) =>
+            {
+                try
+                {
+                    var content = new StackPanel { MinWidth = 220 };
+                    if (canListViewers)
+                    {
+                        var response = await viewModel.ProtoService.SendAsync(new GetMessageViewers(message.ChatId, message.Id));
+                        if (ViewModel != viewModel || viewModel.Chat?.Id != message.ChatId) return;
+                        if (response is MessageViewers viewers && viewers.Viewers.Count > 0)
+                        {
+                            foreach (var viewer in viewers.Viewers)
+                            {
+                                var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
+                                var user = viewModel.ProtoService.GetUser(viewer.UserId);
+                                if (user != null)
+                                {
+                                    row.Children.Add(new Image
+                                    {
+                                        Width = 34, Height = 34, Margin = new Thickness(0, 0, 10, 0),
+                                        Source = PlaceholderHelper.GetUser(viewModel.ProtoService, user, 34)
+                                    });
+                                }
+                                var details = new StackPanel();
+                                details.Children.Add(new TextBlock
+                                {
+                                    Text = user?.GetFullName() ?? locale.GetString("Additional.ReactionDetailsUnknownSender"),
+                                    FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap
+                                });
+                                if (viewer.ViewDate > 0)
+                                    details.Children.Add(new TextBlock { Text = Utils.UnixTimestampToDateTime(viewer.ViewDate).ToString("g"), Opacity = 0.7 });
+                                row.Children.Add(details);
+                                content.Children.Add(row);
+                            }
+                        }
+                        else
+                            content.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap,
+                                Text = response is MessageViewers ? locale.GetString("Additional.MessageSeenEmpty") : Strings.Resources.ErrorOccurred });
+                    }
+                    else
+                    {
+                        content.Children.Add(new TextBlock { Text = viewCount.ToString("N0"), FontSize = 26 });
+                        content.Children.Add(new TextBlock { Text = locale.GetString("Additional.ChannelViewCountInfo"), TextWrapping = TextWrapping.Wrap });
+                    }
+                    await new ContentPopup
+                    {
+                        Title = action.Text, PrimaryButtonText = Strings.Resources.Close,
+                        Content = new ScrollViewer { MaxHeight = 380, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = content }
+                    }.ShowQueuedAsync();
+                }
+                catch (Exception error)
+                {
+                    Logs.PushDiagnostics.Write("message.seen", $"hresult=0x{error.HResult:X8}");
+                }
+            };
+            flyout.Items.Add(action);
+        }
+
         private async Task SelectQuoteAsync(DialogViewModel viewModel, MessageViewModel message, FormattedText source)
         {
             var locale = LocaleService.Current;
             var field = new TextBox
             {
-                Text = source.Text,
+                Text = NormalizeQuoteLineBreaks(source.Text),
                 IsReadOnly = true,
                 AcceptsReturn = true,
                 TextWrapping = TextWrapping.Wrap,
                 MinHeight = 84,
                 MaxHeight = 300
             };
+            ScrollViewer.SetVerticalScrollBarVisibility(field, ScrollBarVisibility.Auto);
             var popup = new ContentPopup
             {
                 Title = locale.GetString("Additional.SelectTextToQuote"),
@@ -3043,12 +3084,13 @@ namespace Khoilegram.Views
             {
                 var fieldText = field.Text;
                 var selectionStart = Math.Max(0, Math.Min(field.SelectionStart, fieldText.Length));
-                position = fieldText.Substring(0, selectionStart).Replace("\r\n", "\n").Length;
-                var selected = field.SelectedText.Replace("\r\n", "\n").Replace('\r', '\n');
-                length = selected.Length;
+                var normalizedStart = NormalizeQuoteLineBreaks(fieldText.Substring(0, selectionStart)).Length;
+                var selected = NormalizeQuoteLineBreaks(field.SelectedText);
+                position = GetQuoteSourceOffset(source.Text, normalizedStart);
+                length = GetQuoteSourceOffset(source.Text, normalizedStart + selected.Length) - position;
                 popup.IsPrimaryButtonEnabled = length <= 1024 && !string.IsNullOrWhiteSpace(selected)
                     && position <= source.Text.Length - length
-                    && string.CompareOrdinal(source.Text, position, selected, 0, length) == 0;
+                    && NormalizeQuoteLineBreaks(source.Text.Substring(position, length)) == selected;
             };
             if (await popup.ShowQueuedAsync() != ContentDialogResult.Primary
                 || ViewModel != viewModel || viewModel.Chat?.Id != message.ChatId)
@@ -3074,6 +3116,19 @@ namespace Khoilegram.Views
                 }
             }
             viewModel.ReplyWithQuote(message, new FormattedText(source.Text.Substring(position, length), entities), position);
+        }
+
+        private static string NormalizeQuoteLineBreaks(string text) => (text ?? string.Empty).Replace("\r\n", "\n").Replace('\r', '\n');
+
+        private static int GetQuoteSourceOffset(string original, int normalizedOffset)
+        {
+            var index = 0;
+            for (var count = 0; count < normalizedOffset && index < original.Length; count++)
+            {
+                if (original[index++] == '\r' && index < original.Length && original[index] == '\n')
+                    index++;
+            }
+            return index;
         }
 #endif
 
@@ -5221,7 +5276,27 @@ namespace Khoilegram.Views
 
         public void UpdateSearchMask(Chat chat, ChatSearchViewModel search)
         {
+            var panel = Messages.ItemsStack;
+            if (panel == null || panel.FirstCacheIndex < 0)
+            {
+                return;
+            }
 
+            var lastIndex = Math.Min(panel.LastCacheIndex, Messages.Items.Count - 1);
+            for (var index = panel.FirstCacheIndex; index <= lastIndex; index++)
+            {
+                var container = Messages.ContainerFromIndex(index) as SelectorItem;
+                var content = container?.ContentTemplateRoot;
+                if (content is Grid grid)
+                {
+                    content = grid.FindName("Bubble") as FrameworkElement;
+                }
+
+                if (content is MessageBubble bubble)
+                {
+                    bubble.UpdateQuery(search?.Query);
+                }
+            }
         }
 
 
@@ -5587,7 +5662,8 @@ namespace Khoilegram.Views
                     {
                         ViewVisibleMessages(false);
                     }
-                    else if (content is MessageSticker sticker && sticker.Sticker.GetIsAnimated() && sticker.Sticker.StickerValue.Id == file.Id && file.Local.IsDownloadingCompleted)
+                    else if (content is MessageSticker sticker && (sticker.Sticker.GetIsAnimated() || sticker.Sticker.GetIsVideo()) &&
+                        sticker.Sticker.StickerValue.Id == file.Id && file.Local.IsDownloadingCompleted)
                     {
                         ViewVisibleMessages(false);
                     }
@@ -5601,7 +5677,8 @@ namespace Khoilegram.Views
                         {
                             ViewVisibleMessages(false);
                         }
-                        else if (text.WebPage.Sticker?.StickerValue.Id == file.Id && text.WebPage.Sticker.GetIsAnimated())
+                        else if (text.WebPage.Sticker?.StickerValue.Id == file.Id &&
+                            (text.WebPage.Sticker.GetIsAnimated() || text.WebPage.Sticker.GetIsVideo()))
                         {
                             ViewVisibleMessages(false);
                         }
@@ -5816,10 +5893,20 @@ namespace Khoilegram.Views
             TextField.Focus(FocusState.Programmatic);
         }
 
-        private void ContextMenu_Tapped(object sender, TappedRoutedEventArgs e)
+        private async void AiEditor_Click(object sender, RoutedEventArgs e)
+        {
+#if MODERN_TDLIB
+            await ShowDraftTranslationAsync();
+#endif
+        }
+
+        private void ContextMenu_Click(object sender, RoutedEventArgs e)
         {
             var flyout = new MenuFlyout();
 
+#if MODERN_TDLIB
+            AddDraftTranslationAction(flyout);
+#endif
             flyout.CreateFlyoutItem(
                 new RelayCommand(() => {
                     TextField.IsFormattingVisible = !TextField.IsFormattingVisible;

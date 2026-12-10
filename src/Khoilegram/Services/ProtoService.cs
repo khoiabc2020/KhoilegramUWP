@@ -62,6 +62,9 @@ namespace Khoilegram.Services
 
         IList<string> AnimationSearchEmojis { get; }
         string AnimationSearchProvider { get; }
+#if MODERN_TDLIB
+        IReadOnlyList<TextCompositionStyle> TextCompositionStyles { get; }
+#endif
 
         Background GetSelectedBackground(bool darkTheme);
         Background SelectedBackground { get; }
@@ -195,6 +198,9 @@ namespace Khoilegram.Services
         private IList<ChatFilterInfo> _chatFilters = new ChatFilterInfo[0];
 
         private UpdateAnimationSearchParameters _animationSearchParameters;
+#if MODERN_TDLIB
+        public IReadOnlyList<TextCompositionStyle> TextCompositionStyles { get; private set; } = Array.Empty<TextCompositionStyle>();
+#endif
 
         private AuthorizationState _authorizationState;
         private ConnectionState _connectionState;
@@ -683,6 +689,9 @@ namespace Khoilegram.Services
             _chatFilters = new ChatFilterInfo[0];
 
             _animationSearchParameters = null;
+#if MODERN_TDLIB
+            TextCompositionStyles = Array.Empty<TextCompositionStyle>();
+#endif
 
             _authorizationState = null;
             _connectionState = null;
@@ -1653,6 +1662,12 @@ namespace Khoilegram.Services
             {
                 _animationSearchParameters = updateAnimationSearchParameters;
             }
+#if MODERN_TDLIB
+            else if (update is UpdateTextCompositionStyles compositionStyles)
+            {
+                TextCompositionStyles = compositionStyles.Styles.ToArray();
+            }
+#endif
             else if (update is UpdateBasicGroup updateBasicGroup)
             {
                 _basicGroups[updateBasicGroup.BasicGroup.Id] = updateBasicGroup.BasicGroup;

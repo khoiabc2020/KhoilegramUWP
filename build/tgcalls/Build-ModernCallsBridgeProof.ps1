@@ -1,6 +1,9 @@
 [CmdletBinding()]
 param(
     [string]$WebRtcRoot = 'C:\wrtcar\src',
+    [switch]$WithoutCaptureInitDiagnostics,
+    [string]$WindowsSdkVersion = '10.0.18362.0',
+    [string]$TgCallsRoot = (Join-Path $env:LOCALAPPDATA 'UnigramTdlibExperiment\tgcalls'),
     [string]$OutputRoot = (Join-Path $env:LOCALAPPDATA 'UnigramTdlibExperiment\bridge-probe'),
     [string]$ZlibRoot = (Join-Path $env:LOCALAPPDATA 'UnigramTdlibExperiment\vcpkg_installed\arm-uwp-dynamic-v141')
 )
@@ -9,7 +12,7 @@ $ErrorActionPreference = 'Stop'
 $project = Join-Path $PSScriptRoot 'bridge-probe\ModernCallsBridge.vcxproj'
 $engineProject = Join-Path $PSScriptRoot 'native-engine\TgCallsEngine.vcxproj'
 $msbuild = 'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\MSBuild\Current\Bin\MSBuild.exe'
-$tgCallsRoot = Join-Path $env:LOCALAPPDATA 'UnigramTdlibExperiment\tgcalls'
+$tgCallsRoot = (Resolve-Path -LiteralPath $TgCallsRoot).Path
 $tgCallsPatches = @(
     @{ Path = Join-Path $PSScriptRoot 'patches\tgcalls-m123-winuwp-audio-device.patch'; Name = 'M123 audio-device compatibility' }
     @{ Path = Join-Path $PSScriptRoot 'patches\tgcalls-m123-incoming-audio-counters.patch'; Name = 'incoming audio receive-path counters' }
@@ -95,12 +98,12 @@ finally {
 }
 
 $engineOutputRoot = Join-Path $OutputRoot 'native-engine'
-& $msbuild $engineProject /nologo /m /t:Rebuild /p:Configuration=Release /p:Platform=ARM /p:WebRtcRoot=$WebRtcRoot /p:TgCallsRoot=$tgCallsRoot /p:ZlibRoot=$ZlibRoot /p:OutputDirectory=$engineOutputRoot
+& $msbuild $engineProject /nologo /m /t:Rebuild /p:Configuration=Release /p:Platform=ARM "/p:WindowsTargetPlatformVersion=$WindowsSdkVersion" /p:WebRtcRoot=$WebRtcRoot /p:TgCallsRoot=$tgCallsRoot "/p:WebRtcCaptureInitDiagnostics=$(-not $WithoutCaptureInitDiagnostics.IsPresent)" /p:ZlibRoot=$ZlibRoot /p:OutputDirectory=$engineOutputRoot
 if ($LASTEXITCODE -ne 0) {
     throw "The ARM UWP TgCalls engine library failed with exit code $LASTEXITCODE."
 }
 
-& $msbuild $project /nologo /m /t:Rebuild /p:Configuration=Release /p:Platform=ARM /p:WebRtcRoot=$WebRtcRoot /p:TgCallsEngineOutputRoot=$engineOutputRoot /p:ZlibRoot=$ZlibRoot /p:OutputDirectory=$OutputRoot
+& $msbuild $project /nologo /m /t:Rebuild /p:Configuration=Release /p:Platform=ARM "/p:WindowsTargetPlatformVersion=$WindowsSdkVersion" /p:WebRtcRoot=$WebRtcRoot /p:TgCallsEngineOutputRoot=$engineOutputRoot /p:ZlibRoot=$ZlibRoot /p:OutputDirectory=$OutputRoot
 if ($LASTEXITCODE -ne 0) {
     throw "The ARM UWP C++/CX bridge proof failed with exit code $LASTEXITCODE."
 }

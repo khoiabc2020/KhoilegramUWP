@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="14.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
   <PropertyGroup>
@@ -3069,6 +3069,20 @@
         <TargetPath>System.Numerics.Vectors.WindowsRuntime.dll</TargetPath>
       </AppxUploadPackagePayload>
     </ItemGroup>
+  </Target>
+  <Target Name="UseWebmFfmpegPackagePayload"
+          BeforeTargets="_CreatePackageLayout_CalculateInputsAndOutputs;_GenerateAppxPackageFile"
+          Condition="'$(WebmFfmpegRoot)' != ''">
+    <ItemGroup>
+      <WebmFfmpegPayload Include="avcodec-58.dll;avdevice-58.dll;avfilter-7.dll;avformat-58.dll;avutil-56.dll;swresample-3.dll;swscale-5.dll" />
+      <AppxPackagePayload Remove="@(AppxPackagePayload)"
+                          Condition="'%(AppxPackagePayload.TargetPath)' == 'avcodec-58.dll' or '%(AppxPackagePayload.TargetPath)' == 'avdevice-58.dll' or '%(AppxPackagePayload.TargetPath)' == 'avfilter-7.dll' or '%(AppxPackagePayload.TargetPath)' == 'avformat-58.dll' or '%(AppxPackagePayload.TargetPath)' == 'avutil-56.dll' or '%(AppxPackagePayload.TargetPath)' == 'swresample-3.dll' or '%(AppxPackagePayload.TargetPath)' == 'swscale-5.dll'" />
+      <AppxPackagePayload Include="@(WebmFfmpegPayload->'$(WebmFfmpegRoot)\%(Identity)')">
+        <TargetPath>%(Filename)%(Extension)</TargetPath>
+      </AppxPackagePayload>
+    </ItemGroup>
+    <Error Condition="!Exists('$(WebmFfmpegRoot)\%(WebmFfmpegPayload.Identity)')"
+           Text="Missing WebM decoder dependency %(WebmFfmpegPayload.Identity) in $(WebmFfmpegRoot)." />
   </Target>
   <Target Name="RequireTdlibCredentialsForPackage" BeforeTargets="_GenerateAppxPackage;GenerateAppxPackage" Condition="'$(UseModernTdlib)' == 'true'">
     <Error Condition="!Exists('$(ProjectDir)Constants.Secret.cs')" Text="Packaging the experimental app requires the ignored Constants.Secret.cs. The compile-only placeholder must never be packaged." />

@@ -207,236 +207,244 @@
 
             </Grid>
             <Grid x:Name="FileSection" Visibility="Collapsed">
-                    <controls:SelectListView
-                        x:Name="ScrollingFiles"
-                        ScrollViewer.VerticalScrollMode="Auto"
-                        ScrollViewer.HorizontalScrollMode="Disabled"
-                        ScrollViewer.IsVerticalRailEnabled="True"
-                        ItemsSource="{x:Bind ViewModel.Files, Mode=OneWay}"
-                        SelectionMode="{x:Bind ViewModel.SelectionMode, Mode=TwoWay}"
-                        SelectionChanged="List_SelectionChanged"
-                        ChoosingItemContainer="OnChoosingItemContainer"
-                        ContainerContentChanging="OnContainerContentChanging">
-                        <ListView.Header>
-                            <controls:HeaderedControl x:Name="HeaderFiles">
-                                <controls:SearchTextBox
-                                    x:Name="SearchFiles"
-                                    PlaceholderText="{CustomResource Search}"
-                                    Style="{StaticResource QueryTextBoxStyle}"
-                                    Margin="12,8"
-                                    InputScope="Search"/>
-                            </controls:HeaderedControl>
-                        </ListView.Header>
-                        <ListView.ItemContainerStyle>
-                            <Style TargetType="ListViewItem">
-                                <Setter Property="MinHeight" Value="0"/>
-                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                            </Style>
-                        </ListView.ItemContainerStyle>
-                        <ListView.Footer>
-                            <ContentControl Content="{x:Bind ViewModel.Files, Mode=OneWay}" ContentTemplate="{StaticResource MediaFooterTemplate}"
-                                            HorizontalContentAlignment="Stretch"/>
-                        </ListView.Footer>
-                        <ListView.ItemTemplateSelector>
-                            <selectors:MessageContentTemplateSelector>
-                                <selectors:MessageContentTemplateSelector.MessageTemplate>
-                                    <DataTemplate>
-                                        <cells:SharedFileCell/>
-                                    </DataTemplate>
-                                </selectors:MessageContentTemplateSelector.MessageTemplate>
-                                <selectors:MessageContentTemplateSelector.HeaderDateTemplate>
-                                    <DataTemplate>
-                                        <Border Margin="-12,0" Background="{ThemeResource PageSubHeaderBackgroundBrush}">
-                                            <TextBlock Margin="12,24,12,8" Style="{StaticResource SettingsGroupTextBlockStyle}"/>
-                                        </Border>
-                                    </DataTemplate>
-                                </selectors:MessageContentTemplateSelector.HeaderDateTemplate>
-                            </selectors:MessageContentTemplateSelector>
-                        </ListView.ItemTemplateSelector>
-                        <ListView.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <ItemsStackPanel
-                                    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
-                                    VerticalAlignment="Top"
-                                    Margin="12,0"
-                                    MaxWidth="640"/>
-                            </ItemsPanelTemplate>
-                        </ListView.ItemsPanel>
-                    </controls:SelectListView>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition/>
+                </Grid.RowDefinitions>
+                <controls:HeaderedControl x:Name="HeaderFiles" MaxWidth="640">
+                    <controls:SearchTextBox
+                        x:Name="SearchFiles"
+                        PlaceholderText="{CustomResource Search}"
+                        Style="{StaticResource QueryTextBoxStyle}"
+                        Margin="12,8"
+                        InputScope="Search"/>
+                </controls:HeaderedControl>
+                <controls:SelectListView
+                    x:Name="ScrollingFiles" Grid.Row="1"
+                    ScrollViewer.VerticalScrollMode="Auto"
+                    ScrollViewer.HorizontalScrollMode="Disabled"
+                    ScrollViewer.IsVerticalRailEnabled="True"
+                    ItemsSource="{x:Bind ViewModel.Files, Mode=OneWay}"
+                    SelectionMode="{x:Bind ViewModel.SelectionMode, Mode=TwoWay}"
+                    SelectionChanged="List_SelectionChanged"
+                    ChoosingItemContainer="OnChoosingItemContainer"
+                    ContainerContentChanging="OnContainerContentChanging">
+                    <ListView.ItemContainerStyle>
+                        <Style TargetType="ListViewItem">
+                            <Setter Property="MinHeight" Value="0"/>
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        </Style>
+                    </ListView.ItemContainerStyle>
+                    <ListView.Footer>
+                        <ContentControl Content="{x:Bind ViewModel.Files, Mode=OneWay}" ContentTemplate="{StaticResource MediaFooterTemplate}"
+                                        HorizontalContentAlignment="Stretch"/>
+                    </ListView.Footer>
+                    <ListView.ItemTemplateSelector>
+                        <selectors:MessageContentTemplateSelector>
+                            <selectors:MessageContentTemplateSelector.MessageTemplate>
+                                <DataTemplate>
+                                    <cells:SharedFileCell/>
+                                </DataTemplate>
+                            </selectors:MessageContentTemplateSelector.MessageTemplate>
+                            <selectors:MessageContentTemplateSelector.HeaderDateTemplate>
+                                <DataTemplate>
+                                    <Border Margin="-12,0" Background="{ThemeResource PageSubHeaderBackgroundBrush}">
+                                        <TextBlock Margin="12,24,12,8" Style="{StaticResource SettingsGroupTextBlockStyle}"/>
+                                    </Border>
+                                </DataTemplate>
+                            </selectors:MessageContentTemplateSelector.HeaderDateTemplate>
+                        </selectors:MessageContentTemplateSelector>
+                    </ListView.ItemTemplateSelector>
+                    <ListView.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <ItemsStackPanel
+                                Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+                                VerticalAlignment="Top"
+                                Margin="12,0"
+                                MaxWidth="640"/>
+                        </ItemsPanelTemplate>
+                    </ListView.ItemsPanel>
+                </controls:SelectListView>
             </Grid>
             <Grid x:Name="LinkSection" Visibility="Collapsed">
-                    <controls:SelectListView
-                        x:Name="ScrollingLinks"
-                        ScrollViewer.VerticalScrollMode="Auto"
-                        ScrollViewer.HorizontalScrollMode="Disabled"
-                        ScrollViewer.IsVerticalRailEnabled="True"
-                        ItemsSource="{x:Bind ViewModel.Links, Mode=OneWay}"
-                        SelectionMode="{x:Bind ViewModel.SelectionMode, Mode=TwoWay}"
-                        SelectionChanged="List_SelectionChanged"
-                        ChoosingItemContainer="OnChoosingItemContainer"
-                        ContainerContentChanging="OnContainerContentChanging">
-                        <ListView.Header>
-                            <controls:HeaderedControl x:Name="HeaderLinks">
-                                <controls:SearchTextBox
-                                    x:Name="SearchLinks"
-                                    PlaceholderText="{CustomResource Search}"
-                                    Style="{StaticResource QueryTextBoxStyle}"
-                                    Margin="12,8"
-                                    InputScope="Search"/>
-                            </controls:HeaderedControl>
-                        </ListView.Header>
-                        <ListView.ItemContainerStyle>
-                            <Style TargetType="ListViewItem">
-                                <Setter Property="MinHeight" Value="0"/>
-                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                            </Style>
-                        </ListView.ItemContainerStyle>
-                        <ListView.Footer>
-                            <ContentControl Content="{x:Bind ViewModel.Links, Mode=OneWay}" ContentTemplate="{StaticResource MediaFooterTemplate}"
-                                            HorizontalContentAlignment="Stretch"/>
-                        </ListView.Footer>
-                        <ListView.ItemTemplateSelector>
-                            <selectors:MessageContentTemplateSelector>
-                                <selectors:MessageContentTemplateSelector.MessageTemplate>
-                                    <DataTemplate>
-                                        <cells:SharedLinkCell/>
-                                    </DataTemplate>
-                                </selectors:MessageContentTemplateSelector.MessageTemplate>
-                                <selectors:MessageContentTemplateSelector.HeaderDateTemplate>
-                                    <DataTemplate>
-                                        <Border Margin="-12,0" Background="{ThemeResource PageSubHeaderBackgroundBrush}">
-                                            <TextBlock Margin="12,24,12,8" Style="{StaticResource SettingsGroupTextBlockStyle}"/>
-                                        </Border>
-                                    </DataTemplate>
-                                </selectors:MessageContentTemplateSelector.HeaderDateTemplate>
-                            </selectors:MessageContentTemplateSelector>
-                        </ListView.ItemTemplateSelector>
-                        <ListView.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <ItemsStackPanel
-                                    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
-                                    VerticalAlignment="Top"
-                                    Margin="12,0"
-                                    MaxWidth="640"/>
-                            </ItemsPanelTemplate>
-                        </ListView.ItemsPanel>
-                    </controls:SelectListView>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition/>
+                </Grid.RowDefinitions>
+                <controls:HeaderedControl x:Name="HeaderLinks" MaxWidth="640">
+                    <controls:SearchTextBox
+                        x:Name="SearchLinks"
+                        PlaceholderText="{CustomResource Search}"
+                        Style="{StaticResource QueryTextBoxStyle}"
+                        Margin="12,8"
+                        InputScope="Search"/>
+                </controls:HeaderedControl>
+                <controls:SelectListView
+                    x:Name="ScrollingLinks" Grid.Row="1"
+                    ScrollViewer.VerticalScrollMode="Auto"
+                    ScrollViewer.HorizontalScrollMode="Disabled"
+                    ScrollViewer.IsVerticalRailEnabled="True"
+                    ItemsSource="{x:Bind ViewModel.Links, Mode=OneWay}"
+                    SelectionMode="{x:Bind ViewModel.SelectionMode, Mode=TwoWay}"
+                    SelectionChanged="List_SelectionChanged"
+                    ChoosingItemContainer="OnChoosingItemContainer"
+                    ContainerContentChanging="OnContainerContentChanging">
+                    <ListView.ItemContainerStyle>
+                        <Style TargetType="ListViewItem">
+                            <Setter Property="MinHeight" Value="0"/>
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        </Style>
+                    </ListView.ItemContainerStyle>
+                    <ListView.Footer>
+                        <ContentControl Content="{x:Bind ViewModel.Links, Mode=OneWay}" ContentTemplate="{StaticResource MediaFooterTemplate}"
+                                        HorizontalContentAlignment="Stretch"/>
+                    </ListView.Footer>
+                    <ListView.ItemTemplateSelector>
+                        <selectors:MessageContentTemplateSelector>
+                            <selectors:MessageContentTemplateSelector.MessageTemplate>
+                                <DataTemplate>
+                                    <cells:SharedLinkCell/>
+                                </DataTemplate>
+                            </selectors:MessageContentTemplateSelector.MessageTemplate>
+                            <selectors:MessageContentTemplateSelector.HeaderDateTemplate>
+                                <DataTemplate>
+                                    <Border Margin="-12,0" Background="{ThemeResource PageSubHeaderBackgroundBrush}">
+                                        <TextBlock Margin="12,24,12,8" Style="{StaticResource SettingsGroupTextBlockStyle}"/>
+                                    </Border>
+                                </DataTemplate>
+                            </selectors:MessageContentTemplateSelector.HeaderDateTemplate>
+                        </selectors:MessageContentTemplateSelector>
+                    </ListView.ItemTemplateSelector>
+                    <ListView.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <ItemsStackPanel
+                                Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+                                VerticalAlignment="Top"
+                                Margin="12,0"
+                                MaxWidth="640"/>
+                        </ItemsPanelTemplate>
+                    </ListView.ItemsPanel>
+                </controls:SelectListView>
             </Grid>
             <Grid x:Name="MusicSection" Visibility="Collapsed">
-                    <controls:SelectListView
-                        x:Name="ScrollingMusic"
-                        ScrollViewer.VerticalScrollMode="Auto"
-                        ScrollViewer.HorizontalScrollMode="Disabled"
-                        ScrollViewer.IsVerticalRailEnabled="True"
-                        ItemsSource="{x:Bind ViewModel.Music, Mode=OneWay}"
-                        SelectionMode="{x:Bind ViewModel.SelectionMode, Mode=TwoWay}"
-                        SelectionChanged="List_SelectionChanged"
-                        ChoosingItemContainer="OnChoosingItemContainer"
-                        ContainerContentChanging="OnContainerContentChanging">
-                        <ListView.Header>
-                            <controls:HeaderedControl x:Name="HeaderMusic">
-                                <controls:SearchTextBox
-                                    x:Name="SearchMusic"
-                                    PlaceholderText="{CustomResource Search}"
-                                    Style="{StaticResource QueryTextBoxStyle}"
-                                    Margin="12,8"
-                                    InputScope="Search"/>
-                            </controls:HeaderedControl>
-                        </ListView.Header>
-                        <ListView.ItemContainerStyle>
-                            <Style TargetType="ListViewItem">
-                                <Setter Property="MinHeight" Value="0"/>
-                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                            </Style>
-                        </ListView.ItemContainerStyle>
-                        <ListView.Footer>
-                            <ContentControl Content="{x:Bind ViewModel.Music, Mode=OneWay}" ContentTemplate="{StaticResource MediaFooterTemplate}"
-                                            HorizontalContentAlignment="Stretch"/>
-                        </ListView.Footer>
-                        <ListView.ItemTemplateSelector>
-                            <selectors:MessageContentTemplateSelector>
-                                <selectors:MessageContentTemplateSelector.MessageTemplate>
-                                    <DataTemplate>
-                                        <cells:SharedAudioCell Margin="0,6"/>
-                                    </DataTemplate>
-                                </selectors:MessageContentTemplateSelector.MessageTemplate>
-                                <selectors:MessageContentTemplateSelector.HeaderDateTemplate>
-                                    <DataTemplate>
-                                        <Border Margin="-12,0" Background="{ThemeResource PageSubHeaderBackgroundBrush}">
-                                            <TextBlock Margin="12,24,12,8" Style="{StaticResource SettingsGroupTextBlockStyle}"/>
-                                        </Border>
-                                    </DataTemplate>
-                                </selectors:MessageContentTemplateSelector.HeaderDateTemplate>
-                            </selectors:MessageContentTemplateSelector>
-                        </ListView.ItemTemplateSelector>
-                        <ListView.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <ItemsStackPanel
-                                    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
-                                    VerticalAlignment="Top"
-                                    Margin="12,0"
-                                    MaxWidth="640"/>
-                            </ItemsPanelTemplate>
-                        </ListView.ItemsPanel>
-                    </controls:SelectListView>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition/>
+                </Grid.RowDefinitions>
+                <controls:HeaderedControl x:Name="HeaderMusic" MaxWidth="640">
+                    <controls:SearchTextBox
+                        x:Name="SearchMusic"
+                        PlaceholderText="{CustomResource Search}"
+                        Style="{StaticResource QueryTextBoxStyle}"
+                        Margin="12,8"
+                        InputScope="Search"/>
+                </controls:HeaderedControl>
+                <controls:SelectListView
+                    x:Name="ScrollingMusic" Grid.Row="1"
+                    ScrollViewer.VerticalScrollMode="Auto"
+                    ScrollViewer.HorizontalScrollMode="Disabled"
+                    ScrollViewer.IsVerticalRailEnabled="True"
+                    ItemsSource="{x:Bind ViewModel.Music, Mode=OneWay}"
+                    SelectionMode="{x:Bind ViewModel.SelectionMode, Mode=TwoWay}"
+                    SelectionChanged="List_SelectionChanged"
+                    ChoosingItemContainer="OnChoosingItemContainer"
+                    ContainerContentChanging="OnContainerContentChanging">
+                    <ListView.ItemContainerStyle>
+                        <Style TargetType="ListViewItem">
+                            <Setter Property="MinHeight" Value="0"/>
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        </Style>
+                    </ListView.ItemContainerStyle>
+                    <ListView.Footer>
+                        <ContentControl Content="{x:Bind ViewModel.Music, Mode=OneWay}" ContentTemplate="{StaticResource MediaFooterTemplate}"
+                                        HorizontalContentAlignment="Stretch"/>
+                    </ListView.Footer>
+                    <ListView.ItemTemplateSelector>
+                        <selectors:MessageContentTemplateSelector>
+                            <selectors:MessageContentTemplateSelector.MessageTemplate>
+                                <DataTemplate>
+                                    <cells:SharedAudioCell Margin="0,6"/>
+                                </DataTemplate>
+                            </selectors:MessageContentTemplateSelector.MessageTemplate>
+                            <selectors:MessageContentTemplateSelector.HeaderDateTemplate>
+                                <DataTemplate>
+                                    <Border Margin="-12,0" Background="{ThemeResource PageSubHeaderBackgroundBrush}">
+                                        <TextBlock Margin="12,24,12,8" Style="{StaticResource SettingsGroupTextBlockStyle}"/>
+                                    </Border>
+                                </DataTemplate>
+                            </selectors:MessageContentTemplateSelector.HeaderDateTemplate>
+                        </selectors:MessageContentTemplateSelector>
+                    </ListView.ItemTemplateSelector>
+                    <ListView.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <ItemsStackPanel
+                                Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+                                VerticalAlignment="Top"
+                                Margin="12,0"
+                                MaxWidth="640"/>
+                        </ItemsPanelTemplate>
+                    </ListView.ItemsPanel>
+                </controls:SelectListView>
             </Grid>
             <Grid x:Name="VoiceSection" Visibility="Collapsed">
-                    <controls:SelectListView
-                        x:Name="ScrollingVoice"
-                        ScrollViewer.VerticalScrollMode="Auto"
-                        ScrollViewer.HorizontalScrollMode="Disabled"
-                        ScrollViewer.IsVerticalRailEnabled="True"
-                        ItemsSource="{x:Bind ViewModel.Voice, Mode=OneWay}"
-                        SelectionMode="{x:Bind ViewModel.SelectionMode, Mode=TwoWay}"
-                        SelectionChanged="List_SelectionChanged"
-                        ChoosingItemContainer="OnChoosingItemContainer"
-                        ContainerContentChanging="OnContainerContentChanging">
-                        <ListView.Header>
-                            <controls:HeaderedControl x:Name="HeaderVoice">
-                                <controls:SearchTextBox
-                                    x:Name="SearchVoice"
-                                    PlaceholderText="{CustomResource Search}"
-                                    Style="{StaticResource QueryTextBoxStyle}"
-                                    Margin="12,8"
-                                    InputScope="Search"/>
-                            </controls:HeaderedControl>
-                        </ListView.Header>
-                        <ListView.ItemContainerStyle>
-                            <Style TargetType="ListViewItem">
-                                <Setter Property="MinHeight" Value="0"/>
-                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                            </Style>
-                        </ListView.ItemContainerStyle>
-                        <ListView.Footer>
-                            <ContentControl Content="{x:Bind ViewModel.Voice, Mode=OneWay}" ContentTemplate="{StaticResource MediaFooterTemplate}"
-                                            HorizontalContentAlignment="Stretch"/>
-                        </ListView.Footer>
-                        <ListView.ItemTemplateSelector>
-                            <selectors:MessageContentTemplateSelector>
-                                <selectors:MessageContentTemplateSelector.MessageTemplate>
-                                    <DataTemplate>
-                                        <cells:SharedVoiceCell Margin="0,6"/>
-                                    </DataTemplate>
-                                </selectors:MessageContentTemplateSelector.MessageTemplate>
-                                <selectors:MessageContentTemplateSelector.HeaderDateTemplate>
-                                    <DataTemplate>
-                                        <Border Margin="-12,0" Background="{ThemeResource PageSubHeaderBackgroundBrush}">
-                                            <TextBlock Margin="12,24,12,8" Style="{StaticResource SettingsGroupTextBlockStyle}"/>
-                                        </Border>
-                                    </DataTemplate>
-                                </selectors:MessageContentTemplateSelector.HeaderDateTemplate>
-                            </selectors:MessageContentTemplateSelector>
-                        </ListView.ItemTemplateSelector>
-                        <ListView.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <ItemsStackPanel
-                                    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
-                                    VerticalAlignment="Top"
-                                    Margin="12,0"
-                                    MaxWidth="640"/>
-                            </ItemsPanelTemplate>
-                        </ListView.ItemsPanel>
-                    </controls:SelectListView>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition/>
+                </Grid.RowDefinitions>
+                <controls:HeaderedControl x:Name="HeaderVoice" MaxWidth="640">
+                    <controls:SearchTextBox
+                        x:Name="SearchVoice"
+                        PlaceholderText="{CustomResource Search}"
+                        Style="{StaticResource QueryTextBoxStyle}"
+                        Margin="12,8"
+                        InputScope="Search"/>
+                </controls:HeaderedControl>
+                <controls:SelectListView
+                    x:Name="ScrollingVoice" Grid.Row="1"
+                    ScrollViewer.VerticalScrollMode="Auto"
+                    ScrollViewer.HorizontalScrollMode="Disabled"
+                    ScrollViewer.IsVerticalRailEnabled="True"
+                    ItemsSource="{x:Bind ViewModel.Voice, Mode=OneWay}"
+                    SelectionMode="{x:Bind ViewModel.SelectionMode, Mode=TwoWay}"
+                    SelectionChanged="List_SelectionChanged"
+                    ChoosingItemContainer="OnChoosingItemContainer"
+                    ContainerContentChanging="OnContainerContentChanging">
+                    <ListView.ItemContainerStyle>
+                        <Style TargetType="ListViewItem">
+                            <Setter Property="MinHeight" Value="0"/>
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        </Style>
+                    </ListView.ItemContainerStyle>
+                    <ListView.Footer>
+                        <ContentControl Content="{x:Bind ViewModel.Voice, Mode=OneWay}" ContentTemplate="{StaticResource MediaFooterTemplate}"
+                                        HorizontalContentAlignment="Stretch"/>
+                    </ListView.Footer>
+                    <ListView.ItemTemplateSelector>
+                        <selectors:MessageContentTemplateSelector>
+                            <selectors:MessageContentTemplateSelector.MessageTemplate>
+                                <DataTemplate>
+                                    <cells:SharedVoiceCell Margin="0,6"/>
+                                </DataTemplate>
+                            </selectors:MessageContentTemplateSelector.MessageTemplate>
+                            <selectors:MessageContentTemplateSelector.HeaderDateTemplate>
+                                <DataTemplate>
+                                    <Border Margin="-12,0" Background="{ThemeResource PageSubHeaderBackgroundBrush}">
+                                        <TextBlock Margin="12,24,12,8" Style="{StaticResource SettingsGroupTextBlockStyle}"/>
+                                    </Border>
+                                </DataTemplate>
+                            </selectors:MessageContentTemplateSelector.HeaderDateTemplate>
+                        </selectors:MessageContentTemplateSelector>
+                    </ListView.ItemTemplateSelector>
+                    <ListView.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <ItemsStackPanel
+                                Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+                                VerticalAlignment="Top"
+                                Margin="12,0"
+                                MaxWidth="640"/>
+                        </ItemsPanelTemplate>
+                    </ListView.ItemsPanel>
+                </controls:SelectListView>
             </Grid>
             <Grid x:Name="AnimationSection" Visibility="Collapsed">
                 <controls:SelectGridView

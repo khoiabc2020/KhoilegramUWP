@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Telegram.Td.Api;
 using Khoilegram.Common;
 using Khoilegram.Controls;
@@ -31,6 +31,30 @@ namespace Khoilegram.Views
             NavigationSpacer.Height = height;
         }
 
+        internal void ApplyTextScale(double scale)
+        {
+            Title.FontSize = 21 * scale;
+            Subtitle.FontSize = 14 * scale;
+            foreach (var section in SettingsSections.Children)
+            {
+                if (section is StackPanel panel)
+                {
+                    foreach (var child in panel.Children)
+                    {
+                        if (child is BadgeButtonWithImage row)
+                        {
+                            row.FontSize = 16 * scale;
+                            row.MinHeight = Math.Max(44, Math.Round(50 * scale));
+                        }
+                        else if (child is TextBlock heading)
+                        {
+                            heading.FontSize = 14 * scale;
+                        }
+                    }
+                }
+            }
+        }
+
         public SettingsPage()
         {
             InitializeComponent();
@@ -39,6 +63,7 @@ namespace Khoilegram.Views
             NavigationCacheMode = NavigationCacheMode.Required;
 
             Diagnostics.Text = Package.Current.DisplayName + " " + GetVersion();
+            ApplyTextScale(SettingsService.Current.Appearance.ChatListTextScale / 100d);
 
             if (ApiInfo.CanUseNewFlyoutPlacementMode)
             {

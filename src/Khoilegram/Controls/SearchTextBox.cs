@@ -57,7 +57,10 @@ namespace Khoilegram.Controls
         private void Clear_Click(object sender, RoutedEventArgs e)
         {
             Text = string.Empty;
-            Focus(FocusState.Programmatic);
+            if (FocusState == FocusState.Unfocused)
+            {
+                Focus(FocusState.Programmatic);
+            }
         }
 
         private void Clean_Click(object sender, RoutedEventArgs e)

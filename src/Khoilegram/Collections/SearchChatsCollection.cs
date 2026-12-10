@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Linq;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using Telegram.Td.Api;
 using Khoilegram.Common;
 using Khoilegram.Converters;
@@ -48,7 +49,7 @@ namespace Khoilegram.Collections
             _chatList = null;
             _type = type;
 
-            _internal = filters;
+            _internal = filters ?? Array.Empty<ISearchChatsFilter>();
             _filters = new MvxObservableCollection<ISearchChatsFilter>();
 
             _local = new KeyedList<string, object>(null as string);
@@ -59,6 +60,15 @@ namespace Khoilegram.Collections
             Add(_remote);
             Add(_messages);
         }
+
+
+        private readonly HashSet<(long ChatId, long Id)> _messageIds = new HashSet<(long, long)>();
+        private string _nextMessageOffset = string.Empty;
+        private long _nextChatMessageId;
+        private bool _messageSearchStarted;
+        public bool HasMoreMessages { get; private set; }
+        public bool IsLoadingMessages { get; private set; }
+        public bool MessageSearchFailed { get; private set; }
 
         public string Query => _query;
 
@@ -207,6 +217,7 @@ namespace Khoilegram.Collections
                                     continue;
                                 }
 
+                                _chats.Add(id);
 
                                 if (!hasContent)
                                 {
@@ -225,6 +236,11 @@ namespace Khoilegram.Collections
                     {
                         foreach (var id in chats.ChatIds)
                         {
+                            if (_chats.Contains(id))
+                            {
+                                continue;
+                            }
+
                             var chat = _protoService.GetChat(id);
                             if (chat != null)
                             {
@@ -233,6 +249,12 @@ namespace Khoilegram.Collections
                                     continue;
                                 }
 
+                                if (chat.Type is ChatTypePrivate privata && _users.Contains(privata.UserId))
+                                {
+                                    continue;
+                                }
+
+                                _chats.Add(id);
                                 _remote.Add(new SearchResult(chat, _query, true));
                             }
                         }
@@ -254,35 +276,100 @@ namespace Khoilegram.Collections
                         });
                     }
 
-                    var content = _internal.FirstOrDefault(x => x is SearchChatsFilterContent) as SearchChatsFilterContent;
-                    var range = _internal.FirstOrDefault(x => x is SearchChatsFilterDateRange) as SearchChatsFilterDateRange;
-                    var chat = _internal.FirstOrDefault(x => x is SearchChatsFilterChat) as SearchChatsFilterChat;
-
-                    var minDate = range?.StartDate ?? 0;
-                    var maxDate = range?.EndDate ?? 0;
-
-                    Function function;
-                    if (chat != null)
-                    {
-                        function = ModernTdlibCompatibility.CreateSearchChatMessages(chat.Id, null, _query, null, 0, 0, 100, content?.Filter);
-                    }
-                    else
-                    {
-                        function = ModernTdlibCompatibility.CreateSearchMessages(_chatList, _query, content?.Filter, minDate, maxDate);
-                    }
-
-                    var response = await _protoService.SendAsync(function);
-                    if (response is Messages messages)
-                    {
-                        foreach (var message in messages.MessagesValue)
-                        {
-                            _messages.Add(message);
-                        }
-                    }
+                    await LoadMessagePageAsync();
                 }
 
                 return new LoadMoreItemsResult();
             });
+        }
+
+        public async Task LoadMessagePageAsync()
+        {
+            if (IsLoadingMessages || (_messageSearchStarted && !HasMoreMessages && !MessageSearchFailed))
+            {
+                return;
+            }
+
+            IsLoadingMessages = true;
+            MessageSearchFailed = false;
+            try
+            {
+                var filter = _internal.OfType<SearchChatsFilterContent>().FirstOrDefault()?.Filter;
+                var range = _internal.OfType<SearchChatsFilterDateRange>().FirstOrDefault();
+                var chatId = _internal.OfType<SearchChatsFilterChat>().FirstOrDefault()?.Id;
+                var minDate = range?.StartDate ?? 0;
+                var maxDate = range?.EndDate ?? 0;
+
+                if (!_messageSearchStarted && chatId.HasValue && maxDate != 0)
+                {
+                    var anchor = await _protoService.SendAsync(new GetChatMessageByDate(chatId.Value, maxDate));
+                    if (!(anchor is Message closest))
+                    {
+                        MessageSearchFailed = !(anchor is Error error && error.Code == 404);
+                        _messageSearchStarted = !MessageSearchFailed;
+                        return;
+                    }
+
+                    _nextChatMessageId = closest.Id;
+                }
+
+                // Overlapping pages can contain only already-visible messages.
+                for (var page = 0; page < 3; page++)
+                {
+                    var chatCursor = _nextChatMessageId;
+                    var offset = _nextMessageOffset;
+                    var request = chatId.HasValue
+                        ? (Function)ModernTdlibCompatibility.CreateSearchChatMessages(chatId.Value, null, _query, null, chatCursor, 0, 50, filter)
+                        : ModernTdlibCompatibility.CreateSearchMessages(_chatList, _query, filter, minDate, maxDate, offset);
+                    var response = await _protoService.SendAsync(request);
+                    IList<Message> messages;
+#if MODERN_TDLIB
+                    if (response is FoundMessages global)
+                    {
+                        messages = global.Messages;
+                        _nextMessageOffset = global.NextOffset;
+                        HasMoreMessages = !string.IsNullOrEmpty(global.NextOffset) && global.NextOffset != offset;
+                    }
+                    else
+#endif
+                    if (ModernTdlibCompatibility.TryGetSearchChatMessages(response, out _, out messages, out var next))
+                    {
+                        _nextChatMessageId = next;
+                        HasMoreMessages = chatId.HasValue && next != 0 && next != chatCursor &&
+                            (minDate == 0 || !messages.Any(message => message != null && message.Date < minDate));
+                    }
+                    else
+                    {
+                        MessageSearchFailed = true;
+                        return;
+                    }
+
+                    _messageSearchStarted = true;
+                    var countBefore = _messages.Count;
+                    foreach (var message in messages)
+                    {
+                        if (message != null && (minDate == 0 || message.Date >= minDate) &&
+                            (maxDate == 0 || message.Date <= maxDate) && _messageIds.Add((message.ChatId, message.Id)))
+                        {
+                            _messages.Add(message);
+                        }
+                    }
+
+                    if (!HasMoreMessages || _messages.Count > countBefore)
+                    {
+                        return;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageSearchFailed = true;
+                Logs.PushDiagnostics.Write("search.messages", $"hresult=0x{ex.HResult:X8}");
+            }
+            finally
+            {
+                IsLoadingMessages = false;
+            }
         }
 
         private bool LoadDateRanges(String str)

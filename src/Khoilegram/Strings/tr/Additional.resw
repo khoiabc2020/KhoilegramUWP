@@ -312,4 +312,53 @@
   <data name="CallRequestVideoByRedial" xml:space="preserve"><value>Sesli aramayı bitirip yeni bir görüntülü arama isteği gönderilsin mi?</value></data>
   <data name="TransparentTabBars" xml:space="preserve"><value>Yarı saydam sekme çubukları</value></data>
   <data name="ReduceEffects" xml:space="preserve"><value>Efektleri azalt</value></data>
+  <data name="DoubleTapAction" xml:space="preserve"><value>Mesaja Çift Tıklama</value></data>
+  <data name="DoubleTapActionNone" xml:space="preserve"><value>Hiçbiri</value></data>
+  <data name="DoubleTapActionReaction" xml:space="preserve"><value>Tepki ver</value></data>
+  <data name="InviteLinkHelp" xml:space="preserve"><value>Telegram profilinizi arkadaşlarınızla paylaşın.</value></data>
+  <data name="MessageSeen" xml:space="preserve"><value>Görüldü</value></data>
+  <data name="MessageSeenEmpty" xml:space="preserve"><value>Bu mesaj için okuyucu listesi boş.</value></data>
+  <data name="MessageViewCount" xml:space="preserve"><value>Görüntülenme</value></data>
+  <data name="ChannelViewCountInfo" xml:space="preserve"><value>Telegram bu gönderinin toplam görüntülenme sayısını sağlar.</value></data>
+  <data name="TranslateChat" xml:space="preserve"><value>Sohbeti çevir</value></data>
+  <data name="TranslateRecentMessages" xml:space="preserve"><value>Son mesajları çevir</value></data>
+  <data name="TranslateChatEmpty" xml:space="preserve"><value>Çevrilecek yüklü metin mesajı yok.</value></data>
+  <data name="MuteUntilTurnedOn" xml:space="preserve"><value>Bildirimler açılana kadar sessize al</value></data>
+  <data name="ChatAutoDelete" xml:space="preserve"><value>Otomatik silme süresini ayarla</value></data>
+  <data name="StorageLocalDatabaseInfo" xml:space="preserve"><value>Yerel veritabanı Telegram tarafından yönetilir. İndirilen dosyaların kapladığı alanı boşaltmak için Medya Önbelleğini Temizle'yi kullanın.</value></data>
+  <data name="StorageNoRemovableCache" xml:space="preserve"><value>Kaldırılabilecek medya bulunamadı.</value></data>
+  <data name="StorageFreed" xml:space="preserve"><value>Boşaltılan medya alanı: {0}</value></data>
+  <data name="TranslateDraftWithAi" xml:space="preserve"><value>Taslağı yapay zekâyla çevir</value></data>
+  <data name="ApplyDraftTranslation" xml:space="preserve"><value>Taslağa uygula</value></data>
+  <data name="DraftAiLimitReached" xml:space="preserve"><value>Yapay zekâ düzenleme sınırına ulaştınız. Daha sonra tekrar deneyin veya Telegram Premium kullanın.</value></data>
+  <data name="InterfaceSize" xml:space="preserve"><value>Arayüz boyutu</value></data>
+  <data name="TabBarSize" xml:space="preserve"><value>Alt sekme çubuğu boyutu</value></data>
+  <data name="ChatListTextSize" xml:space="preserve"><value>Ana sekmelerin yazı boyutu</value></data>
+  <data name="AiDraftEditor" xml:space="preserve"><value>Yapay zekâ düzenleyici</value></data>
+  <data name="AiDraftRestyle" xml:space="preserve"><value>Üslubu değiştir</value></data>
+  <data name="AiDraftProofread" xml:space="preserve"><value>Düzelt</value></data>
+  <data name="AiDraftAddEmoji" xml:space="preserve"><value>Emoji ekle</value></data>
+  <data name="AiDraftPreview" xml:space="preserve"><value>Önizleme</value></data>
+  <data name="AiDraftOriginal" xml:space="preserve"><value>Orijinal metin</value></data>
+  <data name="AiDraftTarget" xml:space="preserve"><value>Çeviri dili</value></data>
+  <data name="AiDraftExpand" xml:space="preserve"><value>Daha fazla göster</value></data>
+  <data name="AiDraftCollapse" xml:space="preserve"><value>Daha az göster</value></data>
+  <data name="AiDraftChooseStyle" xml:space="preserve"><value>Bir yazım tarzı seçin</value></data>
+  <data name="AiDraftUnchanged" xml:space="preserve"><value>Sonuç orijinal metinle aynı.</value></data>
+  <data name="AiDraftStylesUnavailable" xml:space="preserve"><value>Telegram bu hesap için henüz yazım üslubu sunmadı.</value></data>
+  <data name="AiDraftAuto" xml:space="preserve"><value>Bu sohbette metni otomatik düzenle</value></data>
+  <data name="AiDraftAutoOff" xml:space="preserve"><value>Otomatik düzenlemeyi kapat</value></data>
+  <data name="AiDraftSendOriginal" xml:space="preserve"><value>Orijinal metni gönder</value></data>
+  <data name="AiDraftAutoFailed" xml:space="preserve"><value>Yapay zekâ bu taslağı düzenleyemedi. Orijinal metin yazı alanında duruyor.</value></data>
+  <data name="ChatSearchViewList" xml:space="preserve"><value>Listeyi göster</value></data>
+  <data name="ChatSearchShowChat" xml:space="preserve"><value>Sohbeti göster</value></data>
+  <data name="ChatSearchResultCount" xml:space="preserve"><value>{0:N0} sonuç</value></data>
+  <data name="InviteShareLink" xml:space="preserve"><value>Daveti paylaş</value></data>
+  <data name="InviteSearchContacts" xml:space="preserve"><value>Kişilerde ara</value></data>
+  <data name="InviteSms" xml:space="preserve"><value>SMS ile davet et</value></data>
+  <data name="InviteSmsCount" xml:space="preserve"><value>SMS ile davet et ({0})</value></data>
+  <data name="InviteContactsUnavailable" xml:space="preserve"><value>Kişilere erişilemiyor. Daveti yine de paylaşabilir veya kopyalayabilirsiniz.</value></data>
+  <data name="InviteMessage" xml:space="preserve"><value>Beni Telegram'da bulun: {0}</value></data>
+  <data name="InviteProfileLinkUnavailable" xml:space="preserve"><value>Profil bağlantısı alınamadı.</value></data>
+  <data name="CallRemoteMicrophoneMuted" xml:space="preserve"><value>Karşı taraf mikrofonunu kapattı</value></data>
 </root>

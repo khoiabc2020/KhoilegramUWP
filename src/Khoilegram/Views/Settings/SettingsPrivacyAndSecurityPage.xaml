@@ -57,7 +57,7 @@
                     <controls:BadgeButton
                         Content="{CustomResource Passcode}"
                         Badge="{x:Bind ConvertOnOff(ViewModel.IsPasscodeEnabled), Mode=OneWay}"
-                        IconUri="ms-appx:///Assets/TelegramIos/SettingsPrivacy.png"
+                        Glyph="&#xE72E;"
                         Command="{x:Bind ViewModel.PasscodeCommand}"
                         Style="{StaticResource TextGlyphButtonStyle}"/>
                     <controls:BadgeButton
@@ -69,7 +69,7 @@
                     <controls:BadgeButton
                         Content="{CustomResource SessionsTitle}"
                         Badge="{x:Bind ViewModel.ActiveSessions, Mode=OneWay}"
-                        IconUri="ms-appx:///Assets/TelegramIos/SettingsDevices.png"
+                        Glyph="&#xE772;"
                         Click="Sessions_Click"
                         Style="{StaticResource TextGlyphButtonStyle}"/>
                 </controls:HeaderedControl>

@@ -1,4 +1,4 @@
-﻿using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -42,6 +42,7 @@ namespace Khoilegram.Controls.Messages
         private double _maxWidth;
 
         private string _query;
+        private bool _hasSearchHighlight;
         private object _contextMenuHighlight;
 
         public MessageBubble()
@@ -54,7 +55,25 @@ namespace Khoilegram.Controls.Messages
         }
         public void UpdateQuery(string text)
         {
+            if (string.Equals(_query, text, StringComparison.Ordinal))
+            {
+                return;
+            }
+
             _query = text;
+            if (_message == null)
+            {
+                return;
+            }
+
+            if (_hasSearchHighlight)
+            {
+                UpdateMessageText(_message);
+            }
+            else
+            {
+                ApplySearchHighlights();
+            }
         }
 
         public void UpdateKnockout(double top, double bottom)
@@ -80,12 +99,18 @@ namespace Khoilegram.Controls.Messages
 
         public void UpdateMessage(MessageViewModel message)
         {
+            UpdateMessage(message, _query);
+        }
+
+        public void UpdateMessage(MessageViewModel message, string query)
+        {
             if (_contextMenuHighlight != null && !ReferenceEquals(_message, message))
             {
                 ClearContextHighlight(_contextMenuHighlight);
             }
 
             _message = message;
+            _query = message == null ? null : query;
             Tag = message;
 
             if (message != null)
@@ -101,6 +126,7 @@ namespace Khoilegram.Controls.Messages
             }
             else
             {
+                _hasSearchHighlight = false;
                 Span.Inlines.Clear();
                 Media.Child = null;
                 Reactions.Children.Clear();
@@ -1067,6 +1093,8 @@ namespace Khoilegram.Controls.Messages
             }
         }
 
+        internal Border MediaPresenter => Media;
+
         public void UpdateFile(MessageViewModel message, File file)
         {
             if (Media.Child is IContentWithFile content)
@@ -1161,6 +1189,128 @@ namespace Khoilegram.Controls.Messages
             if (adjust)
             {
                 Span.Inlines.Add(new LineBreak());
+            }
+
+            ApplySearchHighlights();
+        }
+
+        private void ApplySearchHighlights()
+        {
+            _hasSearchHighlight = false;
+            if (string.IsNullOrEmpty(_query) || Message.Visibility != Visibility.Visible)
+            {
+                return;
+            }
+
+            var text = new StringBuilder();
+            var runs = new List<(InlineCollection Inlines, Run Run, int Offset)>();
+            CollectSearchRuns(Span.Inlines, text, runs);
+            var visibleText = text.ToString();
+            var match = visibleText.IndexOf(_query, StringComparison.OrdinalIgnoreCase);
+            if (match < 0)
+            {
+                return;
+            }
+
+            // Windows 10 Mobile lacks TextHighlighters. Keep each highlighted run
+            // inside its original span or hyperlink so formatting and actions survive.
+            var foreground = (Message.Foreground as SolidColorBrush)?.Color ?? Colors.White;
+            var lightText = 299 * foreground.R + 587 * foreground.G + 114 * foreground.B >= 128000;
+            var accent = new SolidColorBrush(lightText ? Color.FromArgb(255, 255, 224, 125) : Color.FromArgb(255, 131, 70, 0));
+            _hasSearchHighlight = true;
+            foreach (var entry in runs)
+            {
+                while (match >= 0 && match + _query.Length <= entry.Offset)
+                {
+                    match = visibleText.IndexOf(_query, match + _query.Length, StringComparison.OrdinalIgnoreCase);
+                }
+
+                var original = entry.Run.Text;
+                var end = entry.Offset + original.Length;
+                if (match < 0 || match >= end)
+                {
+                    continue;
+                }
+
+                var index = entry.Inlines.IndexOf(entry.Run);
+                var cursor = 0;
+                while (match >= 0 && match < end)
+                {
+                    var start = Math.Max(match - entry.Offset, 0);
+                    var matchEnd = match + _query.Length;
+                    var stop = Math.Min(matchEnd, end) - entry.Offset;
+                    if (start > cursor)
+                    {
+                        entry.Inlines.Insert(index++, CopySearchRun(entry.Run, original.Substring(cursor, start - cursor)));
+                    }
+
+                    var highlighted = CopySearchRun(entry.Run, original.Substring(start, stop - start));
+                    highlighted.Foreground = accent;
+                    highlighted.TextDecorations = entry.Run.TextDecorations | TextDecorations.Underline;
+                    entry.Inlines.Insert(index++, highlighted);
+                    cursor = stop;
+                    if (matchEnd > end)
+                    {
+                        break;
+                    }
+
+                    match = visibleText.IndexOf(_query, matchEnd, StringComparison.OrdinalIgnoreCase);
+                }
+
+                if (cursor < original.Length)
+                {
+                    entry.Inlines.Insert(index++, CopySearchRun(entry.Run, original.Substring(cursor)));
+                }
+
+                entry.Inlines.RemoveAt(index);
+            }
+        }
+
+        private static void CollectSearchRuns(InlineCollection inlines, StringBuilder text,
+            List<(InlineCollection Inlines, Run Run, int Offset)> runs)
+        {
+            foreach (var inline in inlines)
+            {
+                if (inline is Run run && !string.IsNullOrEmpty(run.Text))
+                {
+                    runs.Add((inlines, run, text.Length));
+                    text.Append(run.Text);
+                }
+                else if (inline is Span span)
+                {
+                    CollectSearchRuns(span.Inlines, text, runs);
+                }
+                else if (inline is LineBreak)
+                {
+                    text.Append('\n');
+                }
+                else if (inline is InlineUIContainer)
+                {
+                    text.Append('\uFFFC');
+                }
+            }
+        }
+
+        private static Run CopySearchRun(Run original, string text)
+        {
+            var copy = new Run { Text = text };
+            CopyLocalValue(TextElement.ForegroundProperty);
+            CopyLocalValue(TextElement.FontFamilyProperty);
+            CopyLocalValue(TextElement.FontSizeProperty);
+            CopyLocalValue(TextElement.FontStretchProperty);
+            CopyLocalValue(TextElement.FontStyleProperty);
+            CopyLocalValue(TextElement.FontWeightProperty);
+            CopyLocalValue(TextElement.CharacterSpacingProperty);
+            CopyLocalValue(TextElement.TextDecorationsProperty);
+            return copy;
+
+            void CopyLocalValue(DependencyProperty property)
+            {
+                var value = original.ReadLocalValue(property);
+                if (value != DependencyProperty.UnsetValue)
+                {
+                    copy.SetValue(property, value);
+                }
             }
         }
 
@@ -1358,28 +1508,6 @@ namespace Khoilegram.Controls.Messages
             {
                 span.Inlines.Add(new Run { Text = text.Substring(previous) });
             }
-
-            //if (string.IsNullOrWhiteSpace(_query))
-            //{
-            //    Message.TextHighlighters.Clear();
-            //}
-            //else
-            //{
-            //    var find = text.IndexOf(_query, StringComparison.OrdinalIgnoreCase);
-            //    if (find != -1)
-            //    {
-            //        var highligher = new TextHighlighter();
-            //        highligher.Foreground = new SolidColorBrush(Colors.White);
-            //        highligher.Background = new SolidColorBrush(Colors.Orange);
-            //        highligher.Ranges.Add(new TextRange { StartIndex = find, Length = _query.Length });
-
-            //        Message.TextHighlighters.Add(highligher);
-            //    }
-            //    else
-            //    {
-            //        Message.TextHighlighters.Clear();
-            //    }
-            //}
 
             if (AdjustEmojis(span, text))
             {

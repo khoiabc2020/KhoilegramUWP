@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
@@ -1351,9 +1351,10 @@ namespace Khoilegram.ViewModels
             }
         }
 
-        public async Task LoadMessageSliceAsync(long? previousId, long maxId, VerticalAlignment alignment = VerticalAlignment.Center, double? pixel = null, ScrollIntoViewAlignment? direction = null, bool? disableAnimation = null, bool second = false)
+        public async Task LoadMessageSliceAsync(long? previousId, long maxId, VerticalAlignment alignment = VerticalAlignment.Center, double? pixel = null, ScrollIntoViewAlignment? direction = null, bool? disableAnimation = null, bool second = false, Func<bool> isCurrent = null)
         {
-            if (_type != DialogType.History && _type != DialogType.Thread && _type != DialogType.Pinned)
+            if (isCurrent?.Invoke() == false ||
+                (_type != DialogType.History && _type != DialogType.Thread && _type != DialogType.Pinned))
             {
                 return;
             }
@@ -1389,7 +1390,7 @@ namespace Khoilegram.ViewModels
                 var field = ListField;
                 if (field != null)
                 {
-                    await field.ScrollToItem(already, alignment, alignment == VerticalAlignment.Center, pixel, direction ?? ScrollIntoViewAlignment.Leading, disableAnimation);
+                    await field.ScrollToItem(already, alignment, alignment == VerticalAlignment.Center, pixel, direction ?? ScrollIntoViewAlignment.Leading, disableAnimation, isCurrent);
                 }
 
                 return;
@@ -1415,15 +1416,18 @@ namespace Khoilegram.ViewModels
 
             using (await _loadMoreLock.WaitAsync())
             {
-                if (_isLoadingNextSlice || _isLoadingPreviousSlice || _chat?.Id != chat.Id)
+                if (_isLoadingNextSlice || _isLoadingPreviousSlice || _chat?.Id != chat.Id || isCurrent?.Invoke() == false)
                 {
                     return;
                 }
 
                 _isLoadingNextSlice = true;
                 _isLoadingPreviousSlice = true;
-                IsLastSliceLoaded = null;
-                IsFirstSliceLoaded = null;
+                if (isCurrent == null)
+                {
+                    IsLastSliceLoaded = null;
+                    IsFirstSliceLoaded = null;
+                }
                 IsLoading = true;
 
                 System.Diagnostics.Debug.WriteLine("DialogViewModel: LoadMessageSliceAsync");
@@ -1472,7 +1476,13 @@ namespace Khoilegram.ViewModels
 #endif
                 if (TryGetMessageList(response, out IList<Message> messages))
                 {
-                    if (_chat?.Id != chat.Id || _threadId != threadId)
+                    var replied = messages.OrderBy(x => x.Id).Select(x => _messageFactory.Create(this, x)).ToList();
+                    if (!ProtoService.Options.DisableAnimatedEmoji && Settings.IsLargeEmojiEnabled)
+                    {
+                        await ProcessEmojiAsync(chat, replied);
+                    }
+
+                    if (_chat?.Id != chat.Id || _threadId != threadId || isCurrent?.Invoke() == false)
                     {
                         _isLoadingNextSlice = false;
                         _isLoadingPreviousSlice = false;
@@ -1489,8 +1499,7 @@ namespace Khoilegram.ViewModels
                         Logs.Logger.Debug(Logs.Target.Chat, "Setting scroll mode to KeepLastItemInView");
                     }
 
-                    var replied = messages.OrderBy(x => x.Id).Select(x => _messageFactory.Create(this, x)).ToList();
-                    await ProcessMessagesAsync(chat, replied);
+                    ProcessMessageDetails(chat, replied);
 
                     GetThreadReadState(chat, out var lastReadMessageId, out var lastMessageId);
 
@@ -1530,7 +1539,7 @@ namespace Khoilegram.ViewModels
                                 Logs.Logger.Debug(Logs.Target.Chat, "Looking for first unread message, can't find it");
                             }
 
-                            if (maxId == lastReadMessageId)
+                            if (maxId == lastReadMessageId && isCurrent == null)
                             {
                                 maxId = target.Id;
                                 pixel = 28 + 48 + 4;
@@ -1555,18 +1564,17 @@ namespace Khoilegram.ViewModels
                         }
                     }
 
-                    Items.ReplaceWith(replied);
-
-                    IsLastSliceLoaded = null;
-                    IsFirstSliceLoaded = IsEndReached();
-
-                    if (_thread != null && _thread.Messages.Any(x => x.Id == maxId))
+                    if (isCurrent?.Invoke() != false)
                     {
-                        await AddHeaderAsync();
-                    }
-                    else if (replied.IsEmpty())
-                    {
-                        await AddHeaderAsync();
+                        Items.ReplaceWith(replied);
+
+                        IsLastSliceLoaded = null;
+                        IsFirstSliceLoaded = IsEndReached();
+
+                        if ((_thread != null && _thread.Messages.Any(x => x.Id == maxId)) || replied.IsEmpty())
+                        {
+                            await AddHeaderAsync();
+                        }
                     }
                 }
 
@@ -1574,10 +1582,13 @@ namespace Khoilegram.ViewModels
                 _isLoadingPreviousSlice = false;
                 IsLoading = false;
 
-                LoadPinnedMessagesSliceAsync(maxId, VerticalAlignment.Center);
+                if (isCurrent?.Invoke() != false)
+                {
+                    LoadPinnedMessagesSliceAsync(maxId, VerticalAlignment.Center);
+                }
             }
 
-            await LoadMessageSliceAsync(null, maxId, alignment, pixel, direction, disableAnimation, true);
+            await LoadMessageSliceAsync(null, maxId, alignment, pixel, direction, disableAnimation, true, isCurrent);
         }
 
 
@@ -1706,6 +1717,11 @@ namespace Khoilegram.ViewModels
                 await ProcessEmojiAsync(chat, messages);
             }
 
+            ProcessMessageDetails(chat, messages);
+        }
+
+        private void ProcessMessageDetails(Chat chat, IList<MessageViewModel> messages)
+        {
             ProcessAlbums(chat, messages, out var albums);
             ProcessReplies(chat, messages);
             ProcessFiles(chat, messages);
@@ -3696,7 +3712,7 @@ namespace Khoilegram.ViewModels
             }
             else
             {
-                Search = null;
+                DisposeSearch();
             }
         }
 
@@ -3705,14 +3721,16 @@ namespace Khoilegram.ViewModels
         #region Jump to date
 
         public RelayCommand JumpDateCommand { get; }
-        private async void JumpDateExecute()
+        private async void JumpDateExecute() => await JumpToDateAsync();
+
+        public async Task JumpToDateAsync(Func<bool> onDateSelected = null)
         {
             var dialog = new CalendarPopup();
             dialog.MaxDate = DateTimeOffset.Now.Date;
-            //dialog.SelectedDates.Add(BindConvert.Current.DateTime(message.Date));
 
             var confirm = await dialog.ShowQueuedAsync();
-            if (confirm == ContentDialogResult.Primary && dialog.SelectedDates.Count > 0)
+            if (confirm == ContentDialogResult.Primary && dialog.SelectedDates.Count > 0 &&
+                (onDateSelected == null || onDateSelected()))
             {
                 var first = dialog.SelectedDates.FirstOrDefault();
                 var offset = first.Date.ToTimestamp();
@@ -3966,12 +3984,22 @@ namespace Khoilegram.ViewModels
             dialog.Value = ModernTdlibCompatibility.GetChatMessageTtlSetting(chat);
 
             var confirm = await dialog.ShowQueuedAsync();
-            if (confirm != ContentDialogResult.Primary)
+            if (confirm != ContentDialogResult.Primary || _chat?.Id != chat.Id)
             {
                 return;
             }
 
-            ProtoService.Send(ModernTdlibCompatibility.CreateSetChatMessageTtlSetting(chat.Id, dialog.Value));
+            if (dialog.Value == ModernTdlibCompatibility.GetChatMessageTtlSetting(chat)) return;
+            var response = await ProtoService.SendAsync(ModernTdlibCompatibility.CreateSetChatMessageTtlSetting(chat.Id, dialog.Value));
+            if (response is Error && _chat?.Id == chat.Id)
+            {
+                await new MessagePopup
+                {
+                    Title = Strings.Resources.SetTimer,
+                    Message = Strings.Resources.ErrorOccurred,
+                    PrimaryButtonText = Strings.Resources.Close
+                }.ShowQueuedAsync();
+            }
         }
 
         #endregion

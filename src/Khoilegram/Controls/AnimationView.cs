@@ -1,8 +1,9 @@
-﻿using Microsoft.Graphics.Canvas;
+using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.UI;
 using Microsoft.Graphics.Canvas.UI.Xaml;
 using System;
 using System.IO;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
 using Khoilegram.Common;
@@ -27,6 +28,18 @@ namespace Khoilegram.Controls
         private bool? _hideThumbnail;
 
         private string _source;
+        private string _filePath;
+        private long _nextFrameAt;
+        private static readonly Lazy<bool> SupportsGif = new Lazy<bool>(VideoAnimation.CanPlayGif);
+
+        internal static bool CanPlayGif => SupportsGif.Value;
+        internal event EventHandler FirstFrameDrawn;
+
+        internal void SetFileSource(string path)
+        {
+            _filePath = path;
+            OnSourceChanged(path, _source);
+        }
         private VideoAnimation _animation;
 
         private bool _shouldPlay;
@@ -63,7 +76,7 @@ namespace Khoilegram.Controls
 
             _thumbnail = (Image)GetTemplateChild("Thumbnail");
 
-            OnSourceChanged(UriToPath(Source), _source);
+            OnSourceChanged(_filePath ?? UriToPath(Source), _source);
 
             base.OnApplyTemplate();
         }
@@ -108,8 +121,9 @@ namespace Khoilegram.Controls
             {
                 Invalidate();
             }
-            catch
+            catch (Exception ex)
             {
+                Logs.PushDiagnostics.Write("media.animation", $"result=render_failed;hresult=0x{ex.HResult:X8}");
                 _ = Dispatcher.RunIdleAsync(idle => Subscribe(false));
             }
         }
@@ -124,25 +138,41 @@ namespace Khoilegram.Controls
 
         private void OnCreateResources(CanvasControl sender, CanvasCreateResourcesEventArgs args)
         {
+            var source = _source;
+            if (string.IsNullOrEmpty(source))
+            {
+                return;
+            }
+
             args.TrackAsyncAction(Task.Run(() =>
             {
-                var animation = VideoAnimation.LoadFromFile(_source, false, true);
+                var extension = Path.GetExtension(source);
+                var animation = VideoAnimation.LoadFromFile(source, false, true);
                 if (animation == null)
                 {
+                    Logs.PushDiagnostics.Write("media.animation", $"result=decoder_unavailable;extension={extension}");
                     return;
                 }
 
-                _animation = animation;
+                if (!ReferenceEquals(sender, _canvas) || !string.Equals(source, _source, StringComparison.OrdinalIgnoreCase))
+                {
+                    animation.Dispose();
+                    return;
+                }
 
                 lock (_reusableLock)
                 {
-                    if (_reusableBuffer == null || _reusableBuffer.Length < _animation.PixelWidth * _animation.PixelHeight * 4)
+                    if (_reusableBuffer == null || _reusableBuffer.Length < animation.PixelWidth * animation.PixelHeight * 4)
                     {
-                        _reusableBuffer = new byte[_animation.PixelWidth * _animation.PixelHeight * 4];
+                        _reusableBuffer = new byte[animation.PixelWidth * animation.PixelHeight * 4];
                     }
+
+                    _bitmap = CanvasBitmap.CreateFromBytes(sender, _reusableBuffer, animation.PixelWidth, animation.PixelHeight, DirectXPixelFormat.R8G8B8A8UIntNormalized);
                 }
 
-                _bitmap = CanvasBitmap.CreateFromBytes(sender, _reusableBuffer, _animation.PixelWidth, _animation.PixelHeight, DirectXPixelFormat.R8G8B8A8UIntNormalized);
+                _animation = animation;
+                _nextFrameAt = 0;
+                _hideThumbnail = null;
                 _device = sender;
 
                 // Invalidate to render the first frame
@@ -158,7 +188,7 @@ namespace Khoilegram.Controls
         {
             _device = args.DrawingSession.Device;
 
-            if (_animation == null)
+            if (_animation == null || _bitmap == null || _hideThumbnail == null)
             {
                 return;
             }
@@ -189,10 +219,14 @@ namespace Khoilegram.Controls
 
             args.DrawingSession.DrawImage(_bitmap, new Rect(x, y, width, height));
 
-            if (_hideThumbnail == true && _thumbnail != null)
+            if (_hideThumbnail == true)
             {
                 _hideThumbnail = false;
-                _thumbnail.Opacity = 0;
+                if (_thumbnail != null)
+                {
+                    _thumbnail.Opacity = 0;
+                }
+                FirstFrameDrawn?.Invoke(this, EventArgs.Empty);
             }
         }
 
@@ -204,12 +238,26 @@ namespace Khoilegram.Controls
                 return;
             }
 
-            //_bitmap = animation.RenderSync(_device, index, 256, 256);
-            animation.RenderSync(_bitmap, false);
-
-            if (_hideThumbnail == null)
+            var now = Stopwatch.GetTimestamp();
+            if (now < _nextFrameAt)
             {
-                _hideThumbnail = true;
+                return;
+            }
+
+            if (animation.RenderSync(_bitmap, false) != 0)
+            {
+                if (_hideThumbnail == null)
+                {
+                    _hideThumbnail = true;
+                    Logs.PushDiagnostics.Write("media.animation", $"result=first_frame;extension={Path.GetExtension(_source)}");
+                }
+
+                var delay = animation.FrameDelay;
+                if (delay > 0)
+                {
+                    var ticks = Stopwatch.Frequency * delay / 1000;
+                    _nextFrameAt = (_nextFrameAt == 0 ? now : Math.Max(now - ticks / 2, _nextFrameAt)) + ticks;
+                }
             }
         }
 
@@ -276,6 +324,7 @@ namespace Khoilegram.Controls
             }
 
             _shouldPlay = false;
+            _nextFrameAt = 0;
 
             //canvas.Paused = false;
             Subscribe(true);

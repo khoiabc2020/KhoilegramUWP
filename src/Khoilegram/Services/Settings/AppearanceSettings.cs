@@ -650,6 +650,52 @@ namespace Khoilegram.Services.Settings
 
         public event EventHandler TabBarTransparencyChanged;
         public event EventHandler EffectsModeChanged;
+        public event EventHandler TabBarScaleChanged;
+        public event EventHandler ChatListTextScaleChanged;
+
+        private const int DefaultLayoutScale = 100;
+        private const int MinimumLayoutScale = 80;
+        private const int MaximumLayoutScale = 125;
+        private int? _tabBarScale;
+        private int? _chatListTextScale;
+
+        public int TabBarScale
+        {
+            get => ReadLayoutScale(nameof(TabBarScale), ref _tabBarScale);
+            set => SetLayoutScale(nameof(TabBarScale), ref _tabBarScale, value, TabBarScaleChanged);
+        }
+
+        public int ChatListTextScale
+        {
+            get => ReadLayoutScale(nameof(ChatListTextScale), ref _chatListTextScale);
+            set => SetLayoutScale(nameof(ChatListTextScale), ref _chatListTextScale, value, ChatListTextScaleChanged);
+        }
+
+        private int ReadLayoutScale(string key, ref int? cached)
+        {
+            if (!cached.HasValue)
+            {
+                cached = ClampLayoutScale(GetValueOrDefault(key, DefaultLayoutScale));
+            }
+
+            return cached.Value;
+        }
+
+        private void SetLayoutScale(string key, ref int? cached, int value, EventHandler changed)
+        {
+            value = ClampLayoutScale(value);
+            if (ReadLayoutScale(key, ref cached) != value)
+            {
+                AddOrUpdateValue(key, value);
+                cached = value;
+                changed?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
+        private static int ClampLayoutScale(int value)
+        {
+            return Math.Max(MinimumLayoutScale, Math.Min(MaximumLayoutScale, value));
+        }
 
         private bool? _reduceEffects;
         public bool ReduceEffects

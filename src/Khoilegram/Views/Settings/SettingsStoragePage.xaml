@@ -67,10 +67,17 @@
                     </controls:HeaderedControl>
 
                     <controls:HeaderedControl
-                        Margin="0,0,0,16">
-                        <controls:BadgeButton
-                            Content="{CustomResource LocalDatabase}"
-                            Badge="{x:Bind ConvertDatabaseSize(ViewModel.StatisticsFast), Mode=OneWay}"/>
+                        Margin="0,0,0,16" Footer="{CustomResource Additional.StorageLocalDatabaseInfo}">
+                        <Grid MinHeight="44" Padding="12,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{CustomResource LocalDatabase}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center"
+                                       Foreground="{ThemeResource PageHeaderDisabledBrush}"
+                                       Text="{x:Bind ConvertDatabaseSize(ViewModel.StatisticsFast), Mode=OneWay}"/>
+                        </Grid>
                         <controls:BadgeButton
                             Command="{x:Bind ViewModel.ClearCacheCommand}"
                             Content="{CustomResource ClearMediaCache}"

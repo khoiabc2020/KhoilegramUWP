@@ -2,22 +2,71 @@
     x:Class="Khoilegram.Views.InvitePage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="using:Khoilegram.Views"
-    xmlns:controls="using:Khoilegram.Controls"
-    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    mc:Ignorable="d">
+    xmlns:controls="using:Khoilegram.Controls">
 
     <Grid Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition />
-            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <controls:PageHeader Text="{CustomResource InviteFriends}"/>
 
-        <ListView Grid.Row="1">
-            
-        </ListView>
+        <StackPanel Grid.Row="1" Margin="12,8,12,8">
+            <Border CornerRadius="18" Padding="12" Background="{ThemeResource KhoilegramSurfaceBrush}">
+                <StackPanel>
+                    <TextBlock Text="{CustomResource Additional.InviteLinkHelp}" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="ProfileLink" Margin="0,8,0,0" TextWrapping="Wrap"
+                               Foreground="{ThemeResource KhoilegramAccentBrush}"/>
+                    <Grid Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="ShareButton" IsEnabled="False" Content="{CustomResource Additional.InviteShareLink}" Click="ShareInvite_Click" Margin="0,0,6,0"
+                                HorizontalAlignment="Stretch" MinHeight="44" Style="{StaticResource KhoilegramPillButtonStyle}"/>
+                        <Button x:Name="CopyButton" IsEnabled="False" Grid.Column="1" Content="{CustomResource CopyLink}" Click="CopyInvite_Click" MinHeight="44"
+                                Style="{StaticResource KhoilegramPillButtonStyle}"/>
+                    </Grid>
+                    <Button x:Name="RetryLinkButton" Content="{CustomResource Retry}" Visibility="Collapsed"
+                            Click="RetryLink_Click" Margin="0,8,0,0" Style="{StaticResource KhoilegramPillButtonStyle}"/>
+                    <TextBlock x:Name="InviteStatus" Margin="0,8,0,0" Visibility="Collapsed" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                </StackPanel>
+            </Border>
+            <TextBox x:Name="ContactQuery" Margin="0,8,0,0" PlaceholderText="{CustomResource Additional.InviteSearchContacts}"
+                     AutomationProperties.Name="{CustomResource Additional.InviteSearchContacts}"
+                     TextChanged="ContactQuery_TextChanged" Style="{StaticResource QueryTextBoxStyle}"/>
+        </StackPanel>
+
+        <Grid Grid.Row="2">
+            <ListView x:Name="ContactList" Margin="12,0" SelectionMode="None">
+                <ListView.ItemContainerStyle>
+                    <Style TargetType="ListViewItem">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        <Setter Property="Padding" Value="0"/>
+                    </Style>
+                </ListView.ItemContainerStyle>
+                <ListView.ItemTemplate>
+                    <DataTemplate>
+                        <CheckBox IsChecked="{Binding Selected, Mode=TwoWay}" MinHeight="52" HorizontalAlignment="Stretch"
+                                  AutomationProperties.Name="{Binding Name}" Checked="ContactSelectionChanged" Unchecked="ContactSelectionChanged">
+                            <StackPanel>
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{Binding Number}" Foreground="{ThemeResource PageHeaderDisabledBrush}"
+                                           FontSize="12" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </CheckBox>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+            <ProgressRing x:Name="ContactsProgress" Width="26" Height="26" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <TextBlock x:Name="ContactsStatus" Margin="18,8" TextWrapping="Wrap" TextAlignment="Center"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"
+                       Foreground="{ThemeResource PageHeaderDisabledBrush}"/>
+        </Grid>
+        <Button x:Name="SmsButton" Grid.Row="3" IsEnabled="False" Margin="12,6,12,9" MinHeight="44"
+                HorizontalAlignment="Stretch" Click="InviteSms_Click"
+                Content="{CustomResource Additional.InviteSms}" Style="{StaticResource KhoilegramPillButtonStyle}"/>
     </Grid>
 </Page>

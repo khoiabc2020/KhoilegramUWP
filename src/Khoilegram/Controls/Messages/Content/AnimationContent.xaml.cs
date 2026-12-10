@@ -1,4 +1,5 @@
-﻿using System;
+using System;
+using System.Linq;
 using Telegram.Td.Api;
 using Khoilegram.Common;
 using Khoilegram.Converters;
@@ -10,16 +11,20 @@ namespace Khoilegram.Controls.Messages.Content
     public sealed partial class AnimationContent : AspectView, IContentWithFile
     {
         private MessageViewModel _message;
+        private AnimationView _manualPlayer;
+        private bool _playWhenDownloaded;
         public MessageViewModel Message => _message;
 
         public AnimationContent(MessageViewModel message)
         {
             InitializeComponent();
+            Unloaded += (_, __) => StopManualPlayback();
             UpdateMessage(message);
         }
 
         public void UpdateMessage(MessageViewModel message)
         {
+            StopManualPlayback();
             _message = message;
 
             var animation = GetContent(message.Content);
@@ -118,7 +123,38 @@ namespace Khoilegram.Controls.Messages.Content
 
                     Subtitle.Text = Strings.Resources.AttachGif;
                     Overlay.Opacity = 1;
+                    if (_playWhenDownloaded && file.Local.IsDownloadingCompleted)
+                    {
+                        _playWhenDownloaded = false;
+                        TryPlayGif(file, animation.MimeType);
+                    }
                 }
+            }
+        }
+
+        private bool TryPlayGif(File file, string mimeType)
+        {
+            if (_message.IsSecret() || !file.IsGif(mimeType) || !AnimationView.CanPlayGif ||
+                string.IsNullOrEmpty(file.Local.Path) || Children.OfType<AnimationView>().Any())
+            {
+                return false;
+            }
+
+            Logs.PushDiagnostics.Write("media.animation", "result=gif_start;source=tap");
+            _manualPlayer = new AnimationView { AutoPlay = true, IsHitTestVisible = false };
+            _manualPlayer.SetFileSource(file.Local.Path);
+            Children.Insert(1, _manualPlayer);
+            return true;
+        }
+
+        private void StopManualPlayback()
+        {
+            _playWhenDownloaded = false;
+            if (_manualPlayer != null)
+            {
+                _manualPlayer.Pause();
+                Children.Remove(_manualPlayer);
+                _manualPlayer = null;
             }
         }
 
@@ -185,6 +221,7 @@ namespace Khoilegram.Controls.Messages.Content
             var file = animation.AnimationValue;
             if (file.Local.IsDownloadingActive)
             {
+                _playWhenDownloaded = false;
                 _message.ProtoService.CancelDownloadFile(file.Id);
             }
             else if (file.Remote.IsUploadingActive || _message.SendingState is MessageSendingStateFailed)
@@ -193,9 +230,14 @@ namespace Khoilegram.Controls.Messages.Content
             }
             else if (file.Local.CanBeDownloaded && !file.Local.IsDownloadingActive && !file.Local.IsDownloadingCompleted)
             {
+                _playWhenDownloaded = file.IsGif(animation.MimeType) && !Message.IsSecret();
                 _message.ProtoService.DownloadFile(file.Id, 32);
             }
-            else
+            else if (_manualPlayer != null)
+            {
+                StopManualPlayback();
+            }
+            else if (!TryPlayGif(file, animation.MimeType))
             {
                 _message.Delegate.OpenMedia(_message, this);
             }

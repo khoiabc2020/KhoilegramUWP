@@ -658,9 +658,8 @@ namespace Khoilegram.Common
 #endif
             }
 
-            // Only TGS (Lottie) stickers can animate here. WebM video stickers need
-            // VP9 + matroska, which the bundled ffmpeg 4.1.3 build doesn't include,
-            // so they're rendered statically from their thumbnail (see GetIsVideo).
+            // Only TGS stickers go to the Lottie renderer. Video stickers
+            // use GetIsVideo and the separate WebM playback path.
             public static bool GetIsAnimated(this Sticker sticker)
             {
 #if MODERN_TDLIB
@@ -1188,9 +1187,10 @@ namespace Khoilegram.Common
             switch (content)
             {
                 case MessageSticker sticker:
-                    return sticker.Sticker.GetIsAnimated() ? sticker.Sticker.StickerValue.Local.IsDownloadingCompleted : false;
+                    return (sticker.Sticker.GetIsAnimated() || sticker.Sticker.GetIsVideo()) && sticker.Sticker.StickerValue.Local.IsDownloadingCompleted;
                 case MessageText text:
-                    return text.WebPage?.Sticker?.GetIsAnimated() == true ? text.WebPage.Sticker.StickerValue.Local.IsDownloadingCompleted : false;
+                    var webSticker = text.WebPage?.Sticker;
+                    return (webSticker.GetIsAnimated() || webSticker.GetIsVideo()) && webSticker.StickerValue.Local.IsDownloadingCompleted;
                 case MessageDice dice:
                     var state = dice.InitialState;
                     if (state is DiceStickersRegular regular)

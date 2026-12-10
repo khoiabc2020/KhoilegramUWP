@@ -1,4 +1,4 @@
-﻿using libtgvoip;
+using libtgvoip;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -46,6 +46,7 @@ namespace Khoilegram.Views
         private VoIPControllerWrapper _controller;
         private Call _call;
         private int? _acceptingCallId;
+        private int? _endingCallId;
 
         private libtgvoip.CallState _state;
 
@@ -499,26 +500,30 @@ namespace Khoilegram.Views
 
         public void EnableModernVideoControls()
         {
-            if (_disposed || _call?.IsVideo != true || _call.State is CallStateHangingUp || _call.State is CallStateDiscarded)
+            if (_disposed || _call == null || _call.State is CallStateHangingUp || _call.State is CallStateDiscarded ||
+                _call.State is CallStateError)
             {
                 return;
             }
 
+            _hasCameraControls = true;
             VideoToggle.Visibility = Visibility.Visible;
             VideoToggle.IsEnabled = true;
+            CallModeLabel.Text = Strings.Resources.VideoCall;
+            CallModeIcon.UriSource = new Uri("ms-appx:///Assets/TelegramIos/ProfileVideo.png");
             UpdateCameraControls();
         }
 
         private void UpdateVideoRequestControl()
         {
-            if (_call?.IsVideo != false)
+            if (_hasCameraControls || _call == null)
             {
                 return;
             }
 
-            VideoToggle.Visibility = _modernEstablished && ModernVideoRedialRequested != null
+            VideoToggle.Visibility = _modernEstablished && ModernVideoStartRequested != null
                 ? Visibility.Visible : Visibility.Collapsed;
-            VideoToggleLabel.Text = LocaleService.Current.GetString("Additional.CallRequestVideo");
+            VideoToggleLabel.Text = Strings.Resources.VoipStartVideo;
             Windows.UI.Xaml.Automation.AutomationProperties.SetName(VideoToggle, VideoToggleLabel.Text);
             ToolTipService.SetToolTip(VideoToggle, VideoToggleLabel.Text);
             SetCameraActionStyle(false);
@@ -535,6 +540,14 @@ namespace Khoilegram.Views
             UpdateCameraControls();
             HideLocalPreviewWhenVideoIsOff();
             ToolTipService.SetToolTip(VideoToggle, Strings.Resources.VoipVideoUnavailable);
+        }
+
+        public void SetRemoteMicrophoneMuted(bool muted)
+        {
+            if (!_disposed)
+            {
+                RemoteMutedLabel.Visibility = muted ? Visibility.Visible : Visibility.Collapsed;
+            }
         }
 
         public void SetRemoteCameraActive(bool active)
@@ -653,34 +666,19 @@ namespace Khoilegram.Views
         {
 #if MODERN_TGCALLS
             var call = _call;
-            if (!_disposed && _modernEstablished && call?.IsVideo == false && ModernVideoRedialRequested != null)
+            if (!_disposed && _modernEstablished && !_hasCameraControls && call != null && ModernVideoStartRequested != null)
             {
                 VideoToggle.IsEnabled = false;
-                var queued = false;
                 try
                 {
-                    var locale = LocaleService.Current;
-                    var choice = await MessagePopup.ShowAsync(locale.GetString("Additional.CallRequestVideoByRedial"),
-                        VideoToggleLabel.Text, locale.GetString("Additional.CallRequestVideo"), Strings.Resources.Cancel);
-                    if (choice != ContentDialogResult.Primary || _disposed || !_modernEstablished || _call?.Id != call.Id)
-                    {
-                        return;
-                    }
-
-                    var duration = Math.Max(0, (int)(DateTime.Now - _started).TotalSeconds);
-                    queued = await ModernVideoRedialRequested(duration);
-                    if (!_disposed && !queued)
+                    if (!await ModernVideoStartRequested() && !_disposed && _call?.Id == call.Id)
                     {
                         await MessagePopup.ShowAsync(Strings.Resources.VoipVideoUnavailable, VideoToggleLabel.Text, Strings.Resources.OK);
                     }
                 }
-                catch (Exception error)
-                {
-                    ModernTdlibCompatibility.LogAudioCallRequestException("video_redial_ui", error);
-                }
                 finally
                 {
-                    if (!_disposed && !queued)
+                    if (!_disposed && _call?.Id == call.Id)
                     {
                         VideoToggle.IsEnabled = true;
                     }
@@ -751,7 +749,21 @@ namespace Khoilegram.Views
                 _localPreviewManuallyToggled = false;
 #endif
             }
+#if MODERN_TGCALLS
+            if (_call?.Id != call.Id)
+            {
+                _hasCameraControls = false;
+                _videoSending = true;
+                _localPreviewManuallyToggled = false;
+                SetRemoteMicrophoneMuted(false);
+            }
+#endif
             _call = call;
+            if (_endingCallId != call.Id)
+            {
+                _endingCallId = null;
+                HangupButton.IsEnabled = true;
+            }
             if (!(call.State is CallStatePending) || _acceptingCallId != call.Id)
             {
                 _acceptingCallId = null;
@@ -766,9 +778,11 @@ namespace Khoilegram.Views
             CallProgress.Visibility = connecting ? Visibility.Visible : Visibility.Collapsed;
 
 #if MODERN_TGCALLS
-            if (call.State is CallStateDiscarded || call.State is CallStateHangingUp)
+            if (call.State is CallStateDiscarded || call.State is CallStateHangingUp || call.State is CallStateError)
             {
+                _hasCameraControls = false;
                 _videoSending = true;
+                SetRemoteMicrophoneMuted(false);
                 VideoToggle.Visibility = Visibility.Collapsed;
                 Camera.Visibility = Visibility.Collapsed;
                 SelfPreview.Visibility = Visibility.Collapsed;
@@ -776,7 +790,7 @@ namespace Khoilegram.Views
                 LocalVideoPanel.Visibility = Visibility.Collapsed;
                 ShowRemoteCamera(false);
             }
-            else if (!call.IsVideo)
+            else
             {
                 UpdateVideoRequestControl();
             }
@@ -1176,22 +1190,38 @@ namespace Khoilegram.Views
             }
         }
 
-        private void Hangup_Click(object sender, RoutedEventArgs e)
+        private async void Hangup_Click(object sender, RoutedEventArgs e)
         {
             var call = _call;
-            if (call == null)
+            if (_disposed || call == null || _endingCallId == call.Id)
             {
                 return;
             }
 
-            var relay = 0L;
-            if (_controller != null)
-            {
-                relay = _controller.GetPreferredRelayID();
-            }
-
+            _endingCallId = call.Id;
+            HangupButton.IsEnabled = false;
+            var relay = _controller?.GetPreferredRelayID() ?? 0;
             var duration = _state == libtgvoip.CallState.Established || _modernEstablished ? DateTime.Now - _started : TimeSpan.Zero;
-            _protoService.Send(ModernTdlibCompatibility.CreateDiscardCall(call.Id, false, (int)duration.TotalSeconds, relay));
+            var accepted = false;
+            try
+            {
+                var reply = await _protoService.SendAsync(
+                    ModernTdlibCompatibility.CreateDiscardCall(call.Id, false, Math.Max(0, (int)duration.TotalSeconds), relay));
+                accepted = reply is Ok;
+                ModernTdlibCompatibility.LogAudioCallRequestResult("hangup", reply);
+            }
+            catch (Exception error)
+            {
+                ModernTdlibCompatibility.LogAudioCallRequestException("hangup", error);
+            }
+            finally
+            {
+                if (!accepted && !_disposed && _call?.Id == call.Id && _endingCallId == call.Id)
+                {
+                    _endingCallId = null;
+                    HangupButton.IsEnabled = true;
+                }
+            }
         }
 
         private void Routing_Click(object sender, RoutedEventArgs e)
@@ -1316,10 +1346,11 @@ namespace Khoilegram.Views
 
 #if MODERN_TGCALLS
         private bool _modernCameraSwitchPending;
+        private bool _hasCameraControls;
         private bool _localPreviewManuallyToggled;
         private bool _videoSending = true;
         public Func<bool, bool> ModernVideoSendingRequested { get; set; }
-        public Func<int, Task<bool>> ModernVideoRedialRequested { get; set; }
+        public Func<Task<bool>> ModernVideoStartRequested { get; set; }
         /// <summary>
         /// Supplied by CallsService so the mute toggle can reach the modern tgcalls session.
         /// </summary>

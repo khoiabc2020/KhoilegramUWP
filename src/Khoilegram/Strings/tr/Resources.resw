@@ -11749,4 +11749,5 @@ Eğer şifrenizi unutursanız, Telegram hesabınıza erişimi kaybedersiniz. Ger
   <data name="ZoomOut" xml:space="preserve">
     <value>Uzaklaştır</value>
   </data>
+  <data name="HideSystemNavigationBar" xml:space="preserve"><value>Sistem gezinti çubuğunu gizle</value></data>
 </root>

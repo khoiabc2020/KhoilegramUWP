@@ -71,8 +71,10 @@ namespace {
 extern "C" {
 PVOID WINAPI AddVectoredExceptionHandler(ULONG First, PVECTORED_EXCEPTION_HANDLER Handler);
 HMODULE WINAPI GetModuleHandleW(LPCWSTR lpModuleName);
+#ifndef TGCALLS_NO_CAPTURE_INIT_DIAGNOSTICS
 extern volatile LONG g_unigram_webrtc_capture_init_stage;
 extern volatile LONG g_unigram_webrtc_capture_init_hresult;
+#endif
 }
 
 // Supplied by the linker at the base of the module this code is linked into, which lets
@@ -1286,6 +1288,7 @@ public:
 
         const auto result = Guarded("init_recording", &webrtc::AudioDeviceModule::InitRecording);
         if (result != 0) {
+#ifndef TGCALLS_NO_CAPTURE_INIT_DIAGNOSTICS
             const auto platformStage =
                 InterlockedCompareExchange(&g_unigram_webrtc_capture_init_stage, 0, 0);
             const auto platformHresult =
@@ -1299,6 +1302,9 @@ public:
                 "step=init_recording;phase=platform_failure;stage=" +
                 std::to_string(platformStage) +
                 ";hresult=" + hresult);
+#else
+            Report("step=init_recording;phase=platform_failure;details=unavailable");
+#endif
             _recordingInitializationFailed = true;
         }
         return result;
@@ -1633,17 +1639,7 @@ public:
 
         const auto weak = std::weak_ptr<CallSession>(shared_from_this());
         if (_configuration.isVideo) {
-            _videoCapture = tgcalls::VideoCaptureInterface::Create(
-                tgcalls::StaticThreads::getThreads(),
-                ToUtf8(_configuration.cameraDeviceId));
-            if (!_videoCapture) {
-                throw std::runtime_error("The UWP camera capture could not be created.");
-            }
-            _videoCapture->setOnFatalError([weak] {
-                if (const auto strong = weak.lock()) {
-                    strong->VideoCaptureFailed();
-                }
-            });
+            _videoCapture = CreateVideoCapture(_configuration.cameraDeviceId);
         }
 
         auto descriptor = tgcalls::Descriptor{
@@ -1790,6 +1786,21 @@ public:
             throw std::logic_error("The TgCalls session has no video capture.");
         }
         _videoCapture->setState(static_cast<tgcalls::VideoState>(state));
+    }
+
+    void StartVideoCapture(const std::wstring& deviceId, bool isFrontCamera) {
+        std::lock_guard<std::mutex> lock(_mutex);
+        EnsureActive();
+        if (!_instance->supportsVideo()) {
+            throw std::logic_error("The TgCalls session does not support video.");
+        }
+        if (!_videoCapture) {
+            SetCameraDeviceOrientationHint(ToUtf8(deviceId), isFrontCamera);
+            auto capture = CreateVideoCapture(deviceId);
+            _instance->setVideoCapture(capture);
+            _videoCapture = std::move(capture);
+        }
+        _videoCapture->setState(tgcalls::VideoState::Active);
     }
 
     void SwitchVideoCaptureDevice(const std::wstring& deviceId, bool isFrontCamera) {
@@ -2086,6 +2097,20 @@ private:
         }
     }
 
+    std::shared_ptr<tgcalls::VideoCaptureInterface> CreateVideoCapture(const std::wstring& deviceId) {
+        auto capture = tgcalls::VideoCaptureInterface::Create(tgcalls::StaticThreads::getThreads(), ToUtf8(deviceId));
+        if (!capture) {
+            throw std::runtime_error("The UWP camera capture could not be created.");
+        }
+        const auto weak = std::weak_ptr<CallSession>(shared_from_this());
+        capture->setOnFatalError([weak] {
+            if (const auto strong = weak.lock()) {
+                strong->VideoCaptureFailed();
+            }
+        });
+        return capture;
+    }
+
     void VideoCaptureFailed() {
         if (_callbacks.videoCaptureFailed) {
             _callbacks.videoCaptureFailed();
@@ -2231,6 +2256,13 @@ void SetVideoState(const CallSessionPtr& session, VideoState state) {
         throw std::invalid_argument("The TgCalls session is unavailable.");
     }
     session->SetVideoState(state);
+}
+
+void StartVideoCapture(const CallSessionPtr& session, const std::wstring& deviceId, bool isFrontCamera) {
+    if (!session) {
+        throw std::invalid_argument("The TgCalls session is unavailable.");
+    }
+    session->StartVideoCapture(deviceId, isFrontCamera);
 }
 
 void SwitchVideoCaptureDevice(

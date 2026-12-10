@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.Immutable;
 using System.Linq;
 using System.Threading.Tasks;
 using Telegram.Td.Api;
@@ -101,42 +100,28 @@ namespace Khoilegram.ViewModels.Chats
 
         public void Handle(UpdateDeleteMessages update)
         {
-            //TODO: Does not work (yet)
             if (update.ChatId == _chat?.Id && !update.FromCache)
             {
-                var table = update.MessageIds.ToImmutableHashSet();
+                var table = new HashSet<long>(update.MessageIds);
 
                 BeginOnUIThread(() =>
                 {
-                    UpdateDeleteMessages(Media, table);
+                    if (Chat?.Id != update.ChatId)
+                    {
+                        return;
+                    }
+
+                    Media?.RemoveMessages(table);
                     if (!ReferenceEquals(_recentMedia, Media))
                     {
-                        UpdateDeleteMessages(_recentMedia, table);
+                        _recentMedia?.RemoveMessages(table);
                     }
-                    UpdateDeleteMessages(Files, table);
-                    UpdateDeleteMessages(Links, table);
-                    UpdateDeleteMessages(Music, table);
-                    UpdateDeleteMessages(Voice, table);
-                    UpdateDeleteMessages(Animations, table);
+                    Files?.RemoveMessages(table);
+                    Links?.RemoveMessages(table);
+                    Music?.RemoveMessages(table);
+                    Voice?.RemoveMessages(table);
+                    Animations?.RemoveMessages(table);
                 });
-            }
-        }
-
-        private void UpdateDeleteMessages(IList<Message> target, ImmutableHashSet<long> table)
-        {
-            if (target == null)
-            {
-                return;
-            }
-
-            for (int i = 0; i < target.Count; i++)
-            {
-                var message = target[i];
-                if (table.Contains(message.Id))
-                {
-                    target.RemoveAt(i);
-                    i--;
-                }
             }
         }
 
@@ -409,44 +394,46 @@ namespace Khoilegram.ViewModels.Chats
 
         private async void MessagesDelete(Chat chat, IList<Message> messages)
         {
-            var first = messages.FirstOrDefault();
-            if (first == null)
+            var requestedIds = messages.Where(message => message != null && message.ChatId == chat.Id)
+                .Select(message => message.Id).Distinct().ToArray();
+            if (requestedIds.Length == 0 || Chat?.Id != chat.Id)
             {
                 return;
             }
 
-            var response = await ProtoService.SendAsync(new GetMessages(chat.Id, messages.Select(x => x.Id).ToArray()));
-            if (response is Messages updated)
+            var response = await ProtoService.SendAsync(new GetMessages(chat.Id, requestedIds));
+            if (!(response is Messages updated) || Chat?.Id != chat.Id)
             {
-                for (int i = 0; i < updated.MessagesValue.Count; i++)
-                {
-                    if (updated.MessagesValue[i] != null)
-                    {
-                        messages[i] = updated.MessagesValue[i];
-                    }
-                    else
-                    {
-                        messages.RemoveAt(i);
-                        updated.MessagesValue.RemoveAt(i);
+                return;
+            }
 
-                        i--;
-                    }
+            var valid = new List<Message>();
+            var properties = new Dictionary<long, BaseObject>();
+            foreach (var item in updated.MessagesValue.Where(item => item != null && item.ChatId == chat.Id))
+            {
+                var detail = await ProtoService.SendAsync(new GetMessageProperties(chat.Id, item.Id));
+                if (Chat?.Id != chat.Id)
+                {
+                    return;
+                }
+                if (ModernTdlibCompatibility.GetMessageCanBeDeletedForAllUsers(item, detail) ||
+                    ModernTdlibCompatibility.GetMessageCanBeDeletedOnlyForSelf(item, detail))
+                {
+                    valid.Add(item);
+                    properties[item.Id] = detail;
                 }
             }
-            
-            var sameUser = messages.All(x => x.SenderId.IsEqual(first.SenderId));
-            var valid = messages.Where(x => x != null).ToArray();
-            var properties = new Dictionary<long, BaseObject>();
-
-            foreach (var item in valid)
+            if (valid.Count == 0)
             {
-                properties[item.Id] = await ProtoService.SendAsync(new GetMessageProperties(item.ChatId, item.Id));
+                return;
             }
 
+            var first = valid[0];
+            var sameUser = valid.All(item => item.SenderId.IsEqual(first.SenderId));
             var dialog = new DeleteMessagesPopup(ProtoService, valid, properties);
 
             var confirm = await dialog.ShowQueuedAsync();
-            if (confirm != ContentDialogResult.Primary)
+            if (confirm != ContentDialogResult.Primary || Chat?.Id != chat.Id)
             {
                 return;
             }
@@ -459,7 +446,7 @@ namespace Khoilegram.ViewModels.Chats
             }
             else
             {
-                ProtoService.Send(new DeleteMessages(chat.Id, messages.Select(x => x.Id).ToList(), dialog.Revoke));
+                ProtoService.Send(new DeleteMessages(chat.Id, valid.Select(x => x.Id).ToList(), dialog.Revoke));
             }
 
             if (dialog.BanUser && sameUser)
@@ -469,7 +456,7 @@ namespace Khoilegram.ViewModels.Chats
 
             if (dialog.ReportSpam && sameUser && chat.Type is ChatTypeSupergroup supertype)
             {
-                ProtoService.Send(new ReportSupergroupSpam(supertype.SupergroupId, messages.Select(x => x.Id).ToList()));
+                ProtoService.Send(new ReportSupergroupSpam(supertype.SupergroupId, valid.Select(x => x.Id).ToList()));
             }
         }
 

@@ -808,4 +808,50 @@
   <data name="CallRequestVideoByRedial" xml:space="preserve"><value>End the voice call and send a new video call request?</value></data>
   <data name="TransparentTabBars" xml:space="preserve"><value>Translucent tab bars</value></data>
   <data name="ReduceEffects" xml:space="preserve"><value>Reduce effects</value></data>
+  <data name="InviteLinkHelp" xml:space="preserve"><value>Share your Telegram profile with friends.</value></data>
+  <data name="MessageSeen" xml:space="preserve"><value>Seen</value></data>
+  <data name="MessageSeenEmpty" xml:space="preserve"><value>No viewers are listed for this message.</value></data>
+  <data name="MessageViewCount" xml:space="preserve"><value>Views</value></data>
+  <data name="ChannelViewCountInfo" xml:space="preserve"><value>Telegram provides the total number of views for this post.</value></data>
+  <data name="TranslateChat" xml:space="preserve"><value>Translate chat</value></data>
+  <data name="TranslateRecentMessages" xml:space="preserve"><value>Translate recent messages</value></data>
+  <data name="TranslateChatEmpty" xml:space="preserve"><value>No loaded text messages to translate.</value></data>
+  <data name="MuteUntilTurnedOn" xml:space="preserve"><value>Mute until turned on</value></data>
+  <data name="ChatAutoDelete" xml:space="preserve"><value>Set auto-delete timer</value></data>
+  <data name="StorageLocalDatabaseInfo" xml:space="preserve"><value>The local database is managed by Telegram. Use Clear Media Cache to free storage used by downloaded files.</value></data>
+  <data name="StorageNoRemovableCache" xml:space="preserve"><value>No removable media was found.</value></data>
+  <data name="StorageFreed" xml:space="preserve"><value>Media storage freed: {0}</value></data>
+  <data name="TranslateDraftWithAi" xml:space="preserve"><value>Translate draft with AI</value></data>
+  <data name="ApplyDraftTranslation" xml:space="preserve"><value>Apply to draft</value></data>
+  <data name="DraftAiLimitReached" xml:space="preserve"><value>You have reached the AI editing limit. Try again later or use Telegram Premium.</value></data>
+  <data name="InterfaceSize" xml:space="preserve"><value>Interface size</value></data>
+  <data name="TabBarSize" xml:space="preserve"><value>Bottom tab bar size</value></data>
+  <data name="ChatListTextSize" xml:space="preserve"><value>Main tab text size</value></data>
+  <data name="AiDraftEditor" xml:space="preserve"><value>AI editor</value></data>
+  <data name="AiDraftRestyle" xml:space="preserve"><value>Restyle</value></data>
+  <data name="AiDraftProofread" xml:space="preserve"><value>Proofread</value></data>
+  <data name="AiDraftAddEmoji" xml:space="preserve"><value>Add emoji</value></data>
+  <data name="AiDraftPreview" xml:space="preserve"><value>Preview</value></data>
+  <data name="AiDraftOriginal" xml:space="preserve"><value>Original text</value></data>
+  <data name="AiDraftTarget" xml:space="preserve"><value>Translate to</value></data>
+  <data name="AiDraftExpand" xml:space="preserve"><value>Show more</value></data>
+  <data name="AiDraftCollapse" xml:space="preserve"><value>Show less</value></data>
+  <data name="AiDraftChooseStyle" xml:space="preserve"><value>Choose a writing style</value></data>
+  <data name="AiDraftUnchanged" xml:space="preserve"><value>The result matches the original text.</value></data>
+  <data name="AiDraftStylesUnavailable" xml:space="preserve"><value>Telegram hasn’t provided any writing styles for this account.</value></data>
+  <data name="AiDraftAuto" xml:space="preserve"><value>Auto-rewrite text in this chat</value></data>
+  <data name="AiDraftAutoOff" xml:space="preserve"><value>Turn off auto-rewrite</value></data>
+  <data name="AiDraftSendOriginal" xml:space="preserve"><value>Send original text</value></data>
+  <data name="AiDraftAutoFailed" xml:space="preserve"><value>AI couldn’t rewrite this draft. Your original text is still in the composer.</value></data>
+  <data name="ChatSearchViewList" xml:space="preserve"><value>View results</value></data>
+  <data name="ChatSearchShowChat" xml:space="preserve"><value>Show chat</value></data>
+  <data name="ChatSearchResultCount" xml:space="preserve"><value>{0:N0} results</value></data>
+  <data name="InviteShareLink" xml:space="preserve"><value>Share invitation</value></data>
+  <data name="InviteSearchContacts" xml:space="preserve"><value>Search contacts</value></data>
+  <data name="InviteSms" xml:space="preserve"><value>Invite by SMS</value></data>
+  <data name="InviteSmsCount" xml:space="preserve"><value>Invite by SMS ({0})</value></data>
+  <data name="InviteContactsUnavailable" xml:space="preserve"><value>Contacts are unavailable. You can still share or copy the invitation.</value></data>
+  <data name="InviteMessage" xml:space="preserve"><value>Find me on Telegram: {0}</value></data>
+  <data name="InviteProfileLinkUnavailable" xml:space="preserve"><value>Your profile link is unavailable.</value></data>
+  <data name="CallRemoteMicrophoneMuted" xml:space="preserve"><value>The other person muted their microphone</value></data>
 </root>

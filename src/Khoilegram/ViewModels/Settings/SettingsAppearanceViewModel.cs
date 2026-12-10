@@ -101,6 +101,26 @@ namespace Khoilegram.ViewModels.Settings
             }
         }
 
+        public double TabBarScale
+        {
+            get => Settings.Appearance.TabBarScale;
+            set
+            {
+                Settings.Appearance.TabBarScale = (int)Math.Round(value);
+                RaisePropertyChanged();
+            }
+        }
+
+        public double ChatListTextScale
+        {
+            get => Settings.Appearance.ChatListTextScale;
+            set
+            {
+                Settings.Appearance.ChatListTextScale = (int)Math.Round(value);
+                RaisePropertyChanged();
+            }
+        }
+
         public int BubbleRadius
         {
             get

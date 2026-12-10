@@ -45,6 +45,11 @@
       <ProgramDataBaseFileName>$(IntDir)%(Filename).pdb</ProgramDataBaseFileName>
     </ClCompile>
   </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(WebRtcCaptureInitDiagnostics)'=='false'">
+    <ClCompile>
+      <PreprocessorDefinitions>TGCALLS_NO_CAPTURE_INIT_DIAGNOSTICS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="TgCallsEngineFacade.h" />
     <ClInclude Include="UwpCameraCaptureControl.h" />

@@ -634,7 +634,7 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="36"/>
                             <ColumnDefinition/>
-                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="38"/>
                         </Grid.ColumnDefinitions>
                         <Border x:Name="SearchSurface" Grid.ColumnSpan="3" CornerRadius="21"
                                 Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"

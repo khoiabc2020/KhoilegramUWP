@@ -546,7 +546,8 @@ namespace Khoilegram.ViewModels
 
         public void OpenHashtag(string hashtag)
         {
-            var search = Search = new ChatSearchViewModel(ProtoService, CacheService, Settings, Aggregator, this);
+            DisposeSearch();
+            var search = Search = new ChatSearchViewModel(ProtoService, CacheService, Settings, Aggregator, this) { Query = hashtag };
             search.Search(hashtag, null, null);
         }
 

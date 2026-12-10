@@ -13,9 +13,11 @@ using Khoilegram.Converters;
 using Khoilegram.Navigation;
 using Khoilegram.Navigation.Services;
 using Khoilegram.Services;
+using Khoilegram.Services.Settings;
 using Khoilegram.ViewModels.Delegates;
 using Windows.UI;
 using Windows.UI.Composition;
+using Windows.UI.Core;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Automation.Peers;
 using Windows.UI.Xaml.Controls;
@@ -38,9 +40,10 @@ namespace Khoilegram.Controls.Cells
 
     public sealed partial class ChatCell : ToggleButton
     {
-        private const int AvatarSize = 50;
+        private const int AvatarSize = 44;
 
         private Chat _chat;
+        private Message _searchResult;
         private ChatList _chatList;
 
         private IProtoService _protoService;
@@ -49,6 +52,8 @@ namespace Khoilegram.Controls.Cells
         private Visual _onlineBadge;
 
         private bool _expanded = false;
+        private AppearanceSettings _appearance;
+        private double _textScale = 1;
 
         private MessageTicksState _ticksState;
 
@@ -62,6 +67,74 @@ namespace Khoilegram.Controls.Cells
             _onlineBadge.CenterPoint = new Vector3(6.5f);
             _onlineBadge.Opacity = 0;
             _onlineBadge.Scale = new Vector3(0);
+
+            Loaded += ChatCell_Loaded;
+            Unloaded += ChatCell_Unloaded;
+        }
+
+        private void ChatCell_Loaded(object sender, RoutedEventArgs e)
+        {
+            if (_appearance == null)
+            {
+                _appearance = SettingsService.Current.Appearance;
+                _appearance.ChatListTextScaleChanged += ChatListTextScaleChanged;
+            }
+            ApplyChatListSize();
+        }
+
+        private void ChatCell_Unloaded(object sender, RoutedEventArgs e)
+        {
+            if (_appearance != null)
+            {
+                _appearance.ChatListTextScaleChanged -= ChatListTextScaleChanged;
+                _appearance = null;
+            }
+        }
+
+        private async void ChatListTextScaleChanged(object sender, EventArgs e)
+        {
+            if (Dispatcher.HasThreadAccess)
+            {
+                ApplyChatListSize();
+            }
+            else
+            {
+                await Dispatcher.RunAsync(CoreDispatcherPriority.Normal, ApplyChatListSize);
+            }
+        }
+
+        private void ApplyChatListSize()
+        {
+            if (_appearance == null)
+            {
+                return;
+            }
+
+            var scale = _appearance.ChatListTextScale / 100d;
+            if (_textScale == scale)
+            {
+                return;
+            }
+
+            _textScale = scale;
+            var verticalPadding = Math.Round(7 + (scale - 1) * 12);
+            var avatarSize = Math.Round(AvatarSize * Math.Min(1, (1 + scale) / 2));
+            PhotoViewport.Width = PhotoViewport.Height = avatarSize;
+            RowSeparator.Margin = new Thickness(74 + avatarSize - AvatarSize, 0, 12, 0);
+            ChatRow.MinHeight = Math.Round(64 * scale);
+            ChatRowContent.Margin = new Thickness(0, verticalPadding, 12, verticalPadding);
+            TitleLabel.FontSize = 18 * scale;
+            UpdatePreviewFontSize();
+            TypingLabel.FontSize = 16 * scale;
+            TimeLabel.FontSize = 12 * scale;
+            UnreadLabel.FontSize = 13 * scale;
+            UnreadBadge.Height = 22 * Math.Max(1, scale);
+            UnreadBadge.CornerRadius = new CornerRadius(UnreadBadge.Height / 2);
+        }
+
+        private void UpdatePreviewFontSize()
+        {
+            BriefInfo.FontSize = (_expanded ? 15 : 16) * _textScale;
         }
 
         protected override AutomationPeer OnCreateAutomationPeer()
@@ -83,12 +156,14 @@ namespace Khoilegram.Controls.Cells
             Update(chat, chatList, loadPhoto);
         }
 
-        public void UpdateMessage(IProtoService protoService, IChatListDelegate delegato, Message message)
+        public void UpdateMessage(IProtoService protoService, IChatListDelegate delegato, Message message, string query)
         {
             _protoService = protoService;
             _delegate = delegato;
 
             var chat = protoService.GetChat(message.ChatId);
+            _chat = chat;
+            _searchResult = message;
             if (chat == null)
             {
                 return;
@@ -104,18 +179,43 @@ namespace Khoilegram.Controls.Cells
             PinnedIcon.Visibility = Visibility.Collapsed;
             UnreadBadge.Visibility = Visibility.Collapsed;
             UnreadMentionsBadge.Visibility = Visibility.Collapsed;
+            FailedBadge.Visibility = Visibility.Collapsed;
 
             DraftLabel.Text = string.Empty;
             FromLabel.Text = UpdateFromLabel(chat, message);
-            BriefLabel.Text = UpdateBriefLabel(chat, message, true, false);
+            var preview = UpdateBriefLabel(chat, message, true, false).Replace('\r', ' ');
+            if (string.IsNullOrWhiteSpace(preview) && message.Content is MessageDocument document)
+            {
+                preview = document.Document.FileName ?? string.Empty;
+            }
+            UpdateSearchPreview(preview, query);
             TimeLabel.Text = UpdateTimeLabel(message);
             StateIcon.Glyph = UpdateStateIcon(chat.LastReadOutboxMessageId, chat, null, message, message.SendingState);
+        }
+
+        private void UpdateSearchPreview(string preview, string query)
+        {
+            var match = string.IsNullOrEmpty(query) ? -1 : preview.IndexOf(query, StringComparison.OrdinalIgnoreCase);
+            if (match < 0)
+            {
+                BriefLabel.Text = preview;
+                SearchMatchLabel.Text = SearchSuffixLabel.Text = string.Empty;
+                return;
+            }
+
+            var start = Math.Max(0, match - 18);
+            if (start > 0 && char.IsLowSurrogate(preview[start])) start--;
+            BriefLabel.Text = (start == 0 ? string.Empty : "…") + preview.Substring(start, match - start);
+            SearchMatchLabel.Text = preview.Substring(match, query.Length);
+            SearchSuffixLabel.Text = preview.Substring(match + query.Length);
         }
 
         public async void UpdateChatList(IProtoService protoService, IChatListDelegate delegato, ChatList chatList)
         {
             _protoService = protoService;
             _delegate = delegato;
+            _chat = null;
+            _searchResult = null;
 
             TitleLabel.Text = Strings.Resources.ArchivedChats;
             Photo.Source = new BitmapImage(new Uri("ms-appx:///Assets/TelegramIos/ArchiveAvatar.png"));
@@ -181,7 +281,7 @@ namespace Khoilegram.Controls.Cells
                 return null;
             }
 
-            return UpdateAutomation(_protoService, _chat, _chat.LastMessage);
+            return UpdateAutomation(_protoService, _chat, _searchResult ?? _chat.LastMessage);
         }
 
         private string UpdateAutomation(IProtoService protoService, Chat chat, Message message)
@@ -432,6 +532,8 @@ namespace Khoilegram.Controls.Cells
         private void Update(Chat chat, ChatList chatList, bool loadPhoto)
         {
             _chat = chat;
+            _searchResult = null;
+            SearchMatchLabel.Text = SearchSuffixLabel.Text = string.Empty;
             _chatList = chatList;
 
             Tag = chat;
@@ -479,6 +581,7 @@ namespace Khoilegram.Controls.Cells
             if (threeLines != _expanded && _protoService != null)
             {
                 _expanded = threeLines;
+                UpdatePreviewFontSize();
 
                 var position = chat.GetPosition(_chatList);
 
@@ -497,6 +600,7 @@ namespace Khoilegram.Controls.Cells
             if (threeLines != _expanded && _protoService != null)
             {
                 _expanded = threeLines;
+                UpdatePreviewFontSize();
 
                 UpdateChatList(_protoService, _delegate, chatList);
             }

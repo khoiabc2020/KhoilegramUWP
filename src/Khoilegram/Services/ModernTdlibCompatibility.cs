@@ -752,10 +752,10 @@ namespace Khoilegram.Services
 #endif
         }
 
-        public static Function CreateSearchMessages(ChatList chatList, string query, SearchMessagesFilter filter, int minDate, int maxDate)
+        public static Function CreateSearchMessages(ChatList chatList, string query, SearchMessagesFilter filter, int minDate, int maxDate, string offset = null)
         {
 #if MODERN_TDLIB
-            return new Telegram.Td.Api.SearchMessages(chatList, query, string.Empty, 100, filter, null, minDate, maxDate);
+            return new Telegram.Td.Api.SearchMessages(chatList, query, offset ?? string.Empty, 50, filter, null, minDate, maxDate);
 #else
             return new Telegram.Td.Api.SearchMessages(new long[0], query, int.MaxValue, 0, 0, 100, filter, minDate, maxDate);
 #endif

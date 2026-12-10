@@ -1,4 +1,4 @@
-﻿using libtgvoip;
+using libtgvoip;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -79,7 +79,6 @@ namespace Khoilegram.Services
         private readonly object _modernSignalingLock = new object();
         private ModernCalls.AudioCallSession _modernController;
         private int _modernCallId;
-        private int _videoRedialCallId;
         private volatile bool _modernCallStarting;
         private readonly Dictionary<int, List<List<byte>>> _pendingModernSignalingData = new Dictionary<int, List<List<byte>>>();
         private const float ModernAudibleLevel = 0.01f;
@@ -115,6 +114,7 @@ namespace Khoilegram.Services
         private int _modernSignalingSentCallId;
         private int _modernSignalingReceivedCallId;
         private ModernCalls.RemoteAudioState? _modernRemoteAudioState;
+        private ModernCalls.VideoState _modernRemoteVideoState;
         private ModernCalls.CallState? _modernTransportState;
         private bool _modernMuted;
         private int _modernRequestedSpeakerphone = -1;
@@ -298,10 +298,22 @@ namespace Khoilegram.Services
                 return;
             }
 
+            var incomingState = update.Call.State;
+            var terminating = incomingState is CallStateDiscarded || incomingState is CallStateError;
+            if (IsCallDiscarded(update.Call.Id) || (terminating && _call?.Id != update.Call.Id))
+            {
+                if (terminating && !update.Call.IsOutgoing && _call?.UserId != update.Call.UserId)
+                {
+                    RemoveIncomingCallToast(update.Call);
+                }
+                WriteAudioCallDiagnostic("voip.update", "result=ignored;reason=stale_call");
+                return;
+            }
+
             _call = update.Call;
 
             // Budgets and first-occurrence flags belong to a call, not to an app launch.
-            // Resetting on the first update for a new call id — rather than at Ready —
+            // Resetting on the first update for a new call id â€” rather than at Ready â€”
             // means a call that is declined, errors out, or is discarded while pending is
             // still recorded, and those are exactly the failures worth having evidence for.
             //
@@ -355,13 +367,6 @@ namespace Khoilegram.Services
                 {
                     WriteAudioCallDiagnostic("voip.ready", "result=skipped;reason=invalid_parameters");
                     ProtoService.Send(ModernTdlibCompatibility.CreateDiscardCall(update.Call.Id, true, 0, 0));
-                    return;
-                }
-
-                var user = CacheService.GetUser(update.Call.UserId);
-                if (user == null)
-                {
-                    WriteAudioCallDiagnostic("voip.ready", "result=skipped;reason=user_unavailable");
                     return;
                 }
 
@@ -528,6 +533,17 @@ namespace Khoilegram.Services
 #endif
                 _call = null;
             }
+            else if (update.Call.State is CallStateError)
+            {
+                MarkCallDiscarded(update.Call.Id);
+                _controller?.Dispose();
+                _controller = null;
+#if MODERN_TGCALLS
+                ClearPendingModernSignalingData(update.Call.Id);
+                DisposeModernCall();
+#endif
+                _call = null;
+            }
 
             if (!update.Call.IsOutgoing && !(update.Call.State is CallStatePending))
             {
@@ -545,17 +561,14 @@ namespace Khoilegram.Services
 
             await dispatcher.DispatchAsync(() =>
             {
+                if (_call != null && _call.Id != update.Call.Id)
+                {
+                    return;
+                }
+
                 switch (update.Call.State)
                 {
                     case CallStateDiscarded discarded:
-#if MODERN_TGCALLS
-                        if (System.Threading.Interlocked.CompareExchange(ref _videoRedialCallId, 0, update.Call.Id) == update.Call.Id)
-                        {
-                            StopTone();
-                            _ = CompleteVideoRedialAsync(update.Call);
-                            break;
-                        }
-#endif
                         if (update.Call.IsOutgoing && discarded.Reason is CallDiscardReasonDeclined)
                         {
                             PlayTone("voip_busy.mp3", true);
@@ -570,9 +583,6 @@ namespace Khoilegram.Services
                         }
                         break;
                     case CallStateError error:
-#if MODERN_TGCALLS
-                        System.Threading.Interlocked.CompareExchange(ref _videoRedialCallId, 0, update.Call.Id);
-#endif
                         WriteAudioCallDiagnostic(
                             "voip.error",
                             $"code={error.Error?.Code ?? 0};message={Logs.PushDiagnostics.SanitizeErrorMessage(error.Error?.Message)}");
@@ -659,13 +669,14 @@ namespace Khoilegram.Services
 
         private void ShowUnlessDiscarded(Call call, VoIPControllerWrapper controller)
         {
-            if (IsCallDiscarded(call.Id))
+            var current = _call;
+            if (current?.Id != call.Id || IsCallDiscarded(call.Id))
             {
-                WriteAudioCallDiagnostic("voip.ui", "result=skipped;reason=already_discarded");
+                WriteAudioCallDiagnostic("voip.ui", "result=skipped;reason=stale_call");
                 return;
             }
 
-            Show(call, controller, _callStarted);
+            Show(current, controller, _callStarted);
         }
 
 #if MODERN_TGCALLS
@@ -977,7 +988,8 @@ namespace Khoilegram.Services
 
         private bool ConfigureModernVideoControls(VoIPPage callPage, int callId)
         {
-            if (callPage == null || _modernController == null || _modernCallId != callId)
+            if (callPage == null || _modernController == null || _modernCallId != callId ||
+                string.IsNullOrEmpty(_modernVideoCaptureDeviceId))
             {
                 return false;
             }
@@ -989,61 +1001,51 @@ namespace Khoilegram.Services
             return true;
         }
 
-        private async Task<bool> RequestVideoRedialAsync(int callId, int duration)
+        private async Task<bool> StartVideoInModernCallAsync(int callId)
         {
-            if (_call?.Id != callId || _call.IsVideo || _modernCallId != callId
-                || _modernTransportState != ModernCalls.CallState.Established)
+            var session = _modernController;
+            if (session == null || _call?.Id != callId || _modernCallId != callId ||
+                _modernTransportState != ModernCalls.CallState.Established)
             {
                 return false;
             }
 
-            var cameraProbe = AcquireVideoCaptureAsync();
-            if (await Task.WhenAny(cameraProbe, Task.Delay(ModernMicrophoneWaitMs)) != cameraProbe
-                || (await cameraProbe).Result != 0 || _call?.Id != callId || _modernCallId != callId
-                || _modernTransportState != ModernCalls.CallState.Established
-                || System.Threading.Interlocked.CompareExchange(ref _videoRedialCallId, callId, 0) != 0)
-            {
-                return false;
-            }
-
-            var queued = false;
             try
             {
-                var response = await ProtoService.SendAsync(ModernTdlibCompatibility.CreateDiscardCall(callId, false, duration, 0));
-                ModernTdlibCompatibility.LogAudioCallRequestResult("video_redial_discard", response);
-                queued = response is Ok;
-                return queued;
-            }
-            finally
-            {
-                if (!queued)
+                if (!session.SupportsVideo())
                 {
-                    System.Threading.Interlocked.CompareExchange(ref _videoRedialCallId, 0, callId);
-                }
-            }
-        }
-
-        private async Task CompleteVideoRedialAsync(Call previous)
-        {
-            try
-            {
-                await HideAsync();
-                if (_call != null)
-                {
-                    return;
+                    return false;
                 }
 
-                var request = ModernTdlibCompatibility.CreateCall(previous.UserId, ModernTdlibCompatibility.CreateAudioCallProtocol(), true);
-                var response = await ProtoService.SendAsync(request);
-                ModernTdlibCompatibility.LogAudioCallRequestResult("video_redial", response);
-                if (response is Telegram.Td.Api.Error)
+                var cameraProbe = AcquireVideoCaptureAsync();
+                if (await Task.WhenAny(cameraProbe, Task.Delay(ModernMicrophoneWaitMs)) != cameraProbe)
                 {
-                    await MessagePopup.ShowAsync(Strings.Resources.VoipFailed, Strings.Resources.AppName, Strings.Resources.OK);
+                    return false;
                 }
+
+                var camera = await cameraProbe;
+                if (camera.Result != 0 || _call?.Id != callId || _modernCallId != callId ||
+                    _modernTransportState != ModernCalls.CallState.Established)
+                {
+                    return false;
+                }
+
+                await Task.Run(() => session.StartVideoCapture(camera.DeviceId, camera.IsFrontCamera));
+                if (!ReferenceEquals(_modernController, session) || _modernCallId != callId)
+                {
+                    return false;
+                }
+
+                _modernVideoCaptureDeviceId = camera.DeviceId;
+                EnableModernVideoControls(callId);
+                EnableModernVideoOutputs(callId);
+                WriteModernMediaDiagnostic("result=video_capture;state=enabled_in_existing_call");
+                return true;
             }
             catch (Exception error)
             {
-                ModernTdlibCompatibility.LogAudioCallRequestException("video_redial", error);
+                WriteModernMediaDiagnostic($"result=video_capture;state=start_failed;hresult=0x{error.HResult:X8}");
+                return false;
             }
         }
 
@@ -1276,11 +1278,14 @@ namespace Khoilegram.Services
                 videoCapture = WaitForVideoCapture();
                 if (videoCapture == null)
                 {
-                    WriteAudioCallDiagnostic("voip.ready", "result=rejected;reason=video_capture_unavailable;transport=modern_tgcalls");
-                    return false;
+                    configuration.IsVideo = false;
+                    WriteAudioCallDiagnostic("voip.ready", "result=local_camera_unavailable;transport=modern_tgcalls");
                 }
-                configuration.CameraDeviceId = videoCapture.DeviceId;
-                configuration.CameraIsFront = videoCapture.IsFrontCamera;
+                else
+                {
+                    configuration.CameraDeviceId = videoCapture.DeviceId;
+                    configuration.CameraIsFront = videoCapture.IsFrontCamera;
+                }
             }
 
             EnableModernCrashDiagnostics();
@@ -1290,7 +1295,7 @@ namespace Khoilegram.Services
             {
                 WriteAudioCallDiagnostic("voip.ready", "result=creating;transport=modern_tgcalls");
                 session = ModernCalls.AudioCallSession.Create(configuration);
-                if (call.IsVideo)
+                if (videoCapture != null)
                 {
                     WriteModernMediaDiagnostic(
                         $"result=video_encoder;transport=modern_tgcalls;capture=1280x720;fps=30;max_bitrate_kbps={ModernV2H264MaxBitrateKbps}");
@@ -1321,23 +1326,7 @@ namespace Khoilegram.Services
                 session.RemoteAudioStateChanged += (sender, state) =>
                     GuardModernCallback("remote_audio_state", () => OnModernRemoteAudioStateChanged(call.Id, state));
                 session.RemoteVideoStateChanged += (sender, state) =>
-                    GuardModernCallback("remote_video_state", () =>
-                    {
-                        WriteModernMediaDiagnostic($"result=remote_video;transport=modern_tgcalls;state={state}");
-                        var page = _callPage;
-                        page?.BeginOnUIThread(() =>
-                        {
-                            if (_modernCallId == call.Id && _callPage == page)
-                            {
-                                var active = state == ModernCalls.VideoState.Active;
-                                if (active)
-                                {
-                                    EnableModernVideoOutputs(call.Id, remoteCameraActive: true);
-                                }
-                                page.SetRemoteCameraActive(active);
-                            }
-                        });
-                    });
+                    GuardModernCallback("remote_video_state", () => OnModernRemoteVideoStateChanged(call.Id, state));
                 session.VideoCaptureFailed += (sender, ignored) =>
                     GuardModernCallback("video_capture_failed", () =>
                     {
@@ -1399,7 +1388,7 @@ namespace Khoilegram.Services
                 {
                     SetModernAudioOutputEndpoint(requestedSpeakerphone != 0);
                 }
-                if (call.IsVideo)
+                if (videoCapture != null)
                 {
                     EnableModernVideoControls(call.Id);
                 }
@@ -1630,6 +1619,43 @@ namespace Khoilegram.Services
 
             _modernRemoteAudioState = state;
             WriteModernMediaDiagnostic($"result=remote_audio;transport=modern_tgcalls;state={state}");
+            var page = _callPage;
+            page?.BeginOnUIThread(() =>
+            {
+                if (_modernCallId == callId && ReferenceEquals(_callPage, page))
+                {
+                    page.SetRemoteMicrophoneMuted(_modernRemoteAudioState == ModernCalls.RemoteAudioState.Muted);
+                }
+            });
+        }
+
+        private void OnModernRemoteVideoStateChanged(int callId, ModernCalls.VideoState state)
+        {
+            if (_modernCallId != callId)
+            {
+                return;
+            }
+
+            _modernRemoteVideoState = state;
+            WriteModernMediaDiagnostic($"result=remote_video;transport=modern_tgcalls;state={state}");
+            var page = _callPage;
+            page?.BeginOnUIThread(() =>
+            {
+                if (_modernCallId == callId && ReferenceEquals(_callPage, page))
+                {
+                    ApplyRemoteVideoState(page, callId);
+                }
+            });
+        }
+
+        private void ApplyRemoteVideoState(VoIPPage page, int callId)
+        {
+            var active = _modernRemoteVideoState == ModernCalls.VideoState.Active;
+            if (active)
+            {
+                EnableModernVideoOutputs(callId, remoteCameraActive: true);
+            }
+            page.SetRemoteCameraActive(active);
         }
 
         /// <summary>
@@ -1751,6 +1777,7 @@ namespace Khoilegram.Services
             System.Threading.Interlocked.Exchange(ref _modernSignalingSentCallId, 0);
             System.Threading.Interlocked.Exchange(ref _modernSignalingReceivedCallId, 0);
             _modernRemoteAudioState = null;
+            _modernRemoteVideoState = ModernCalls.VideoState.Inactive;
             _modernTransportState = null;
             _modernMuted = false;
             _modernVideoOutputsEnabled = false;
@@ -1771,7 +1798,13 @@ namespace Khoilegram.Services
             var callPage = _callPage;
             if (callPage != null)
             {
-                callPage.BeginOnUIThread(() => callPage.UpdateModernTransportState(state));
+                callPage.BeginOnUIThread(() =>
+                {
+                    if (_modernCallId == callId && ReferenceEquals(_callPage, callPage))
+                    {
+                        callPage.UpdateModernTransportState(state);
+                    }
+                });
             }
             else
             {
@@ -1843,12 +1876,13 @@ namespace Khoilegram.Services
             }
 
             var call = _call;
-            if (call?.Id != callId || (!call.IsVideo && !remoteCameraActive))
+            var hasLocalCamera = !string.IsNullOrEmpty(_modernVideoCaptureDeviceId);
+            if (call?.Id != callId || (!call.IsVideo && !hasLocalCamera && !remoteCameraActive))
             {
                 WriteModernMediaDiagnostic("result=video_output;state=disabled;reason=audio_call");
                 return;
             }
-            var enableLocalPreview = call.IsVideo && ModernVideoLocalPreviewEnabled;
+            var enableLocalPreview = hasLocalCamera && ModernVideoLocalPreviewEnabled;
             var attachLocalImmediately = enableLocalPreview && ApiInfo.IsFullExperience;
 
             if (!ModernVideoLocalPreviewEnabled && !ModernVideoRemotePreviewEnabled)
@@ -1872,9 +1906,14 @@ namespace Khoilegram.Services
                 }
                 if (_modernVideoOutputsEnabled)
                 {
-                    if (enableLocalPreview && !attachLocalImmediately && page.CanAutoShowLocalPreview)
+                    if (enableLocalPreview)
                     {
-                        _ = AttachLocalPreviewAfterConnectAsync(page, callId);
+                        page.ModernLocalPreviewRequested = visible => SetLocalVideoPreview(page, callId, visible);
+                        page.EnableLocalPreviewButton();
+                        if (page.CanAutoShowLocalPreview)
+                        {
+                            _ = AttachLocalPreviewAfterConnectAsync(page, callId);
+                        }
                     }
                     return;
                 }
@@ -2408,11 +2447,8 @@ namespace Khoilegram.Services
                         callPage.ModernMuteRequested = SetModernMuted;
                         callPage.ModernAudioOutputEndpointRequested = SetModernAudioOutputEndpoint;
                         callPage.ModernVideoDeviceRequested = SwitchModernVideoCaptureDevice;
-                        callPage.ModernVideoRedialRequested = duration => RequestVideoRedialAsync(call.Id, duration);
-                        if (call.IsVideo)
-                        {
-                            ConfigureModernVideoControls(callPage, call.Id);
-                        }
+                        callPage.ModernVideoStartRequested = () => StartVideoInModernCallAsync(call.Id);
+                        ConfigureModernVideoControls(callPage, call.Id);
 
                         // The page can be created after the bridge already reported its
                         // transport state, so replay the latest values instead of waiting
@@ -2427,6 +2463,12 @@ namespace Khoilegram.Services
                         if (transportState.HasValue && !terminal)
                         {
                             callPage.UpdateModernTransportState(transportState.Value);
+                        }
+
+                        if (_modernCallId == call.Id && !terminal)
+                        {
+                            callPage.SetRemoteMicrophoneMuted(_modernRemoteAudioState == ModernCalls.RemoteAudioState.Muted);
+                            ApplyRemoteVideoState(callPage, call.Id);
                         }
 
                         if (_modernSignalBars >= 0 && !terminal)

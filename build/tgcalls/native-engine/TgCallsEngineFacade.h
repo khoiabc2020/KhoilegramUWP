@@ -137,6 +137,7 @@ void ReceiveSignalingData(const CallSessionPtr& session, std::vector<uint8_t> da
 void SetMuted(const CallSessionPtr& session, bool value);
 bool SupportsVideo(const CallSessionPtr& session);
 void SetVideoState(const CallSessionPtr& session, VideoState state);
+void StartVideoCapture(const CallSessionPtr& session, const std::wstring& deviceId, bool isFrontCamera);
 void SwitchVideoCaptureDevice(
     const CallSessionPtr& session,
     const std::wstring& deviceId,

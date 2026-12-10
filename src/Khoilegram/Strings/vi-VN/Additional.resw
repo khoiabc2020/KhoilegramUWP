@@ -634,4 +634,50 @@
   <data name="CallRequestVideoByRedial" xml:space="preserve"><value>Kết thúc cuộc gọi thoại và gửi yêu cầu gọi video mới?</value></data>
   <data name="TransparentTabBars" xml:space="preserve"><value>Thanh tab trong suốt</value></data>
   <data name="ReduceEffects" xml:space="preserve"><value>Giảm hiệu ứng</value></data>
+  <data name="InviteLinkHelp" xml:space="preserve"><value>Chia sẻ trang Telegram của bạn với bạn bè.</value></data>
+  <data name="MessageSeen" xml:space="preserve"><value>Đã xem</value></data>
+  <data name="MessageSeenEmpty" xml:space="preserve"><value>Chưa có người xem nào trong danh sách của tin nhắn này.</value></data>
+  <data name="MessageViewCount" xml:space="preserve"><value>Lượt xem</value></data>
+  <data name="ChannelViewCountInfo" xml:space="preserve"><value>Telegram cung cấp tổng số lượt xem của bài đăng này.</value></data>
+  <data name="TranslateChat" xml:space="preserve"><value>Dịch cuộc trò chuyện</value></data>
+  <data name="TranslateRecentMessages" xml:space="preserve"><value>Dịch các tin nhắn gần đây</value></data>
+  <data name="TranslateChatEmpty" xml:space="preserve"><value>Chưa có tin nhắn văn bản đã tải để dịch.</value></data>
+  <data name="MuteUntilTurnedOn" xml:space="preserve"><value>Tắt thông báo đến khi bật lại</value></data>
+  <data name="ChatAutoDelete" xml:space="preserve"><value>Đặt thời gian tự động xóa</value></data>
+  <data name="StorageLocalDatabaseInfo" xml:space="preserve"><value>Telegram quản lý cơ sở dữ liệu cục bộ. Dùng Xóa bộ nhớ đệm phương tiện để giải phóng dung lượng tệp đã tải.</value></data>
+  <data name="StorageNoRemovableCache" xml:space="preserve"><value>Không có tệp phương tiện có thể dọn.</value></data>
+  <data name="StorageFreed" xml:space="preserve"><value>Đã giải phóng {0} bộ nhớ phương tiện.</value></data>
+  <data name="TranslateDraftWithAi" xml:space="preserve"><value>Dịch bản nháp bằng AI</value></data>
+  <data name="ApplyDraftTranslation" xml:space="preserve"><value>Áp dụng vào bản nháp</value></data>
+  <data name="DraftAiLimitReached" xml:space="preserve"><value>Đã đạt giới hạn biên tập AI. Hãy thử lại sau hoặc dùng Telegram Premium.</value></data>
+  <data name="InterfaceSize" xml:space="preserve"><value>Kích thước giao diện</value></data>
+  <data name="TabBarSize" xml:space="preserve"><value>Kích thước thanh tab dưới</value></data>
+  <data name="ChatListTextSize" xml:space="preserve"><value>Cỡ chữ các tab chính</value></data>
+  <data name="AiDraftEditor" xml:space="preserve"><value>Biên tập AI</value></data>
+  <data name="AiDraftRestyle" xml:space="preserve"><value>Đổi văn phong</value></data>
+  <data name="AiDraftProofread" xml:space="preserve"><value>Sửa lỗi</value></data>
+  <data name="AiDraftAddEmoji" xml:space="preserve"><value>Thêm emoji</value></data>
+  <data name="AiDraftPreview" xml:space="preserve"><value>Bản xem trước</value></data>
+  <data name="AiDraftOriginal" xml:space="preserve"><value>Nội dung gốc</value></data>
+  <data name="AiDraftTarget" xml:space="preserve"><value>Dịch sang</value></data>
+  <data name="AiDraftExpand" xml:space="preserve"><value>Xem thêm</value></data>
+  <data name="AiDraftCollapse" xml:space="preserve"><value>Thu gọn</value></data>
+  <data name="AiDraftChooseStyle" xml:space="preserve"><value>Chọn văn phong</value></data>
+  <data name="AiDraftUnchanged" xml:space="preserve"><value>Kết quả giống nội dung gốc.</value></data>
+  <data name="AiDraftStylesUnavailable" xml:space="preserve"><value>Telegram chưa cung cấp văn phong cho tài khoản này.</value></data>
+  <data name="AiDraftAuto" xml:space="preserve"><value>Tự động biên tập tin nhắn trong chat này</value></data>
+  <data name="AiDraftAutoOff" xml:space="preserve"><value>Tắt tự động biên tập</value></data>
+  <data name="AiDraftSendOriginal" xml:space="preserve"><value>Gửi nguyên văn</value></data>
+  <data name="AiDraftAutoFailed" xml:space="preserve"><value>AI chưa xử lý được. Bản nháp gốc vẫn nằm trong ô soạn.</value></data>
+  <data name="ChatSearchViewList" xml:space="preserve"><value>Xem danh sách</value></data>
+  <data name="ChatSearchShowChat" xml:space="preserve"><value>Hiện chat</value></data>
+  <data name="ChatSearchResultCount" xml:space="preserve"><value>{0:N0} kết quả</value></data>
+  <data name="InviteShareLink" xml:space="preserve"><value>Chia sẻ lời mời</value></data>
+  <data name="InviteSearchContacts" xml:space="preserve"><value>Tìm trong danh bạ</value></data>
+  <data name="InviteSms" xml:space="preserve"><value>Mời qua SMS</value></data>
+  <data name="InviteSmsCount" xml:space="preserve"><value>Mời qua SMS ({0})</value></data>
+  <data name="InviteContactsUnavailable" xml:space="preserve"><value>Không thể mở danh bạ. Bạn vẫn có thể chia sẻ hoặc sao chép liên kết.</value></data>
+  <data name="InviteMessage" xml:space="preserve"><value>Tìm mình trên Telegram nhé: {0}</value></data>
+  <data name="InviteProfileLinkUnavailable" xml:space="preserve"><value>Chưa lấy được liên kết trang Telegram.</value></data>
+  <data name="CallRemoteMicrophoneMuted" xml:space="preserve"><value>Người bên kia đã tắt mic</value></data>
 </root>

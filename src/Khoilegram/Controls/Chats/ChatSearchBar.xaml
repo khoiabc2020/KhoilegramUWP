@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Khoilegram.Controls.Chats"
     xmlns:controls="using:Khoilegram.Controls"
-    xmlns:triggers="using:Khoilegram.Triggers"
+    xmlns:cells="using:Khoilegram.Controls.Cells"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d"
@@ -71,142 +71,125 @@
         </Style>
     </UserControl.Resources>
 
-    <Grid>
-        <VisualStateManager.VisualStateGroups>
-            <VisualStateGroup>
-                <VisualState x:Name="WideSearch"/>
-                <VisualState x:Name="CompactSearch">
-                    <VisualState.Setters>
-                        <Setter Target="SearchSurface.(Grid.Column)" Value="0"/>
-                        <Setter Target="SearchSurface.(Grid.ColumnSpan)" Value="4"/>
-                        <Setter Target="SearchPrevious.(Grid.Row)" Value="1"/>
-                        <Setter Target="SearchNext.(Grid.Row)" Value="1"/>
-                        <Setter Target="ToolsPanel.(Grid.Row)" Value="1"/>
-                        <Setter Target="ToolsPanel.(Grid.Column)" Value="2"/>
-                        <Setter Target="ToolsPanel.(Grid.ColumnSpan)" Value="3"/>
-                    </VisualState.Setters>
-                </VisualState>
-            </VisualStateGroup>
-        </VisualStateManager.VisualStateGroups>
+    <Grid x:Name="SearchLayout">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <Border Grid.Row="1">
-            <Grid x:Name="TopPanel" SizeChanged="OnSearchSizeChanged" Background="{ThemeResource PageSubHeaderBackgroundBrush}">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" MinWidth="12"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                </Grid.RowDefinitions>
-                <Border x:Name="SearchSurface" CornerRadius="21" BorderThickness="1" Margin="6,3"
-                        Background="{ThemeResource KhoilegramControlBrush}" BorderBrush="{ThemeResource KhoilegramOutlineBrush}"
-                        VerticalAlignment="Center" Grid.Column="2">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="34"/>
-                            <ColumnDefinition/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <Button x:Name="QueryButton" Click="Search_Click" Width="34"
-                                Style="{StaticResource KhoilegramSearchActionStyle}"
-                                AutomationProperties.Name="{CustomResource Search}">
-                            <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/Search.png" Width="16" Height="16"/>
-                        </Button>
-                        <local:ChatSearchTextBox x:Name="Field" Grid.Column="1"
-                                                 PlaceholderText="{CustomResource Search}"
-                                                 AutomationProperties.Name="{CustomResource Search}"
-                                                 TextChanged="OnTextChanged" SelectionChanged="OnSelectionChanged"
-                                                 Style="{StaticResource ChatFilterSearchStyle}"/>
-                        <Button x:Name="DeleteButton" Click="Delete_Click" Grid.Column="2" Width="34" Visibility="Collapsed"
-                                Style="{StaticResource KhoilegramSearchActionStyle}"
-                                AllowFocusOnInteraction="False"
-                                AutomationProperties.Name="{CustomResource ClearSearch}">
-                            <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/NavClose.png" Width="13" Height="13"/>
-                        </Button>
-                    </Grid>
-                </Border>
 
-                <controls:GlyphButton
-                    x:Name="SearchPrevious"
-                    Command="{x:Bind ViewModel.PreviousCommand}"
-                    Glyph="&#xE0A0;" IconUri="ms-appx:///Assets/TelegramIos/SearchUp.png"
-                    AllowFocusOnInteraction="False"
-                    FontSize="{StaticResource GlyphButtonFontSize}"
-                    AutomationProperties.Name="{CustomResource AccDescrSearchNext}"
-                    ToolTipService.ToolTip="{CustomResource AccDescrSearchNext}"
-                    Width="40"/>
-                <controls:GlyphButton
-                    x:Name="SearchNext"
-                    Command="{x:Bind ViewModel.NextCommand}"
-                    Glyph="&#xE0A1;" IconUri="ms-appx:///Assets/TelegramIos/SearchDown.png"
-                    AllowFocusOnInteraction="False"
-                    FontSize="{StaticResource GlyphButtonFontSize}"
-                    AutomationProperties.Name="{CustomResource AccDescrSearchPrev}"
-                    ToolTipService.ToolTip="{CustomResource AccDescrSearchPrev}"
-                    Width="40"
-                    Grid.Column="1"/>
-
-                    <Grid x:Name="ToolsPanel" Grid.Column="3" HorizontalAlignment="Right">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <controls:GlyphButton
-                            Click="FilterByMember_Click"
-                            Glyph="&#xE2AF;" IconUri="ms-appx:///Assets/TelegramIos/SearchMembers.png"
+        <Grid x:Name="SearchHeader" Background="{ThemeResource KhoilegramSurfaceBrush}" Padding="8,4">
+            <Border CornerRadius="21" BorderThickness="1"
+                    Background="{ThemeResource KhoilegramControlBrush}" BorderBrush="{ThemeResource KhoilegramOutlineBrush}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="40"/>
+                        <ColumnDefinition/>
+                        <ColumnDefinition Width="40"/>
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="QueryButton" Click="Search_Click" Height="42" Padding="0"
+                            Style="{StaticResource KhoilegramSearchActionStyle}"
+                            AutomationProperties.Name="{CustomResource Search}">
+                        <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/Search.png" Width="17" Height="17"/>
+                    </Button>
+                    <local:ChatSearchTextBox x:Name="Field" Grid.Column="1"
+                                             InputScope="Search"
+                                             PlaceholderText="{CustomResource Search}"
+                                             AutomationProperties.Name="{CustomResource Search}"
+                                             TextChanged="OnTextChanged"
+                                             Style="{StaticResource ChatFilterSearchStyle}"/>
+                    <Button x:Name="DeleteButton" Click="Delete_Click" Grid.Column="2" Height="42" Padding="0"
+                            Style="{StaticResource KhoilegramSearchActionStyle}"
                             AllowFocusOnInteraction="False"
-                            Visibility="{x:Bind ViewModel.IsFromEnabled, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}"
-                            AutomationProperties.Name="{CustomResource AccDescrSearchByUser}"
-                            ToolTipService.ToolTip="{CustomResource AccDescrSearchByUser}"
-                            FontSize="{StaticResource GlyphButtonFontSize}"/>
-                        <controls:GlyphButton
-                            Click="FilterByMedia_Click"
-                            Glyph="&#xEA69;" IconUri="ms-appx:///Assets/TelegramIos/ProfileMedia.png"
-                            AllowFocusOnInteraction="False"
-                            FontSize="{StaticResource GlyphButtonFontSize}"
-                            Visibility="Collapsed"
-                            Grid.Column="1"/>
-                        <controls:GlyphButton
-                            Command="{x:Bind ViewModel.Dialog.JumpDateCommand}"
-                            Glyph="&#xE163;" IconUri="ms-appx:///Assets/TelegramIos/ActionSchedule.png"
-                            AllowFocusOnInteraction="False"
-                            FontSize="{StaticResource GlyphButtonFontSize}"
-                            Grid.Column="2"/>
-                    </Grid>
+                            AutomationProperties.Name="{CustomResource ClearSearch}">
+                        <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/NavClose.png" Width="16" Height="16"/>
+                    </Button>
+                </Grid>
+            </Border>
+        </Grid>
 
-                    <controls:GlyphButton
-                        Click="Close_Click"
-                        Glyph="&#xE10A;" IconUri="ms-appx:///Assets/TelegramIos/NavClose.png"
-                        FontSize="16" Width="44"
-                        Grid.Column="4"/>
-            </Grid>
-        </Border>
-
-        <ListView x:Name="ListAutocomplete"
-                  ItemsSource="{x:Bind ViewModel.Autocomplete, Mode=OneWay}"
-                  Visibility="{x:Bind ViewModel.Autocomplete, Mode=OneWay, Converter={StaticResource NullToVisibilityConverter}}"
-                  ItemTemplateSelector="{StaticResource AutocompleteTemplate}"
-                  Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
-                  AllowFocusOnInteraction="False"
-                  IsItemClickEnabled="True"
-                  ItemClick="Autocomplete_ItemClick"
-                  ContainerContentChanging="OnContainerContentChanging"
-                  VerticalAlignment="Top"
-                  MaxHeight="320"
-                  Grid.Row="2">
+        <ListView x:Name="ResultList" Grid.Row="1" Visibility="Collapsed"
+                  Background="{ThemeResource KhoilegramSurfaceBrush}"
+                  ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}"
+                  SelectionMode="None" IsItemClickEnabled="True" ItemClick="Result_ItemClick"
+                  ContainerContentChanging="Result_ContainerContentChanging"
+                  IncrementalLoadingThreshold="1" DataFetchSize="2">
+            <ListView.ItemTemplate>
+                <DataTemplate>
+                    <cells:ChatCell IsTabStop="False" IsHitTestVisible="False"/>
+                </DataTemplate>
+            </ListView.ItemTemplate>
             <ListView.ItemContainerTransitions>
                 <TransitionCollection/>
             </ListView.ItemContainerTransitions>
         </ListView>
+
+        <StackPanel x:Name="ResultArrows" Grid.Row="1" Visibility="Collapsed"
+                    VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="0,0,8,8">
+            <Button Command="{x:Bind ViewModel.PreviousCommand}" Width="44" Height="44" Padding="0" Margin="0,0,0,6"
+                    Style="{StaticResource KhoilegramPillButtonStyle}" AllowFocusOnInteraction="False"
+                    AutomationProperties.Name="{CustomResource AccDescrSearchNext}">
+                <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/SearchUp.png" Width="20" Height="20"/>
+            </Button>
+            <Button Command="{x:Bind ViewModel.NextCommand}" Width="44" Height="44" Padding="0"
+                    Style="{StaticResource KhoilegramPillButtonStyle}" AllowFocusOnInteraction="False"
+                    AutomationProperties.Name="{CustomResource AccDescrSearchPrev}">
+                <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/SearchDown.png" Width="20" Height="20"/>
+            </Button>
+        </StackPanel>
+
+        <ListView x:Name="ListAutocomplete" Grid.Row="1"
+                  ItemsSource="{x:Bind ViewModel.Autocomplete, Mode=OneWay}"
+                  Visibility="{x:Bind ViewModel.Autocomplete, Mode=OneWay, Converter={StaticResource NullToVisibilityConverter}}"
+                  ItemTemplateSelector="{StaticResource AutocompleteTemplate}"
+                  Background="{ThemeResource KhoilegramSurfaceBrush}"
+                  AllowFocusOnInteraction="False" SelectionMode="None"
+                  IsItemClickEnabled="True" ItemClick="Autocomplete_ItemClick"
+                  ContainerContentChanging="OnContainerContentChanging"
+                  VerticalAlignment="Top" MaxHeight="320">
+            <ListView.ItemContainerTransitions>
+                <TransitionCollection/>
+            </ListView.ItemContainerTransitions>
+        </ListView>
+
+        <Grid Grid.Row="2" Background="{ThemeResource KhoilegramSurfaceBrush}" Padding="6,4,6,6">
+            <Grid x:Name="ToolsPanel" Height="44" SizeChanged="ToolsPanel_SizeChanged" CornerRadius="20" BorderThickness="1"
+                  Background="{ThemeResource KhoilegramControlBrush}" BorderBrush="{ThemeResource KhoilegramOutlineBrush}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Button x:Name="DateButton" Click="Date_Click" Width="44" Height="42" Padding="0"
+                        Style="{StaticResource KhoilegramSearchActionStyle}" AllowFocusOnInteraction="False"
+                        AutomationProperties.Name="{CustomResource JumpToDate}"
+                        ToolTipService.ToolTip="{CustomResource JumpToDate}">
+                    <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/ActionSchedule.png" Width="22" Height="22"/>
+                </Button>
+                <Button Grid.Column="1" Click="FilterByMember_Click" Width="44" Height="42" Padding="0"
+                        Style="{StaticResource KhoilegramSearchActionStyle}" AllowFocusOnInteraction="False"
+                        Visibility="{x:Bind ViewModel.IsFromEnabled, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}"
+                        AutomationProperties.Name="{CustomResource AccDescrSearchByUser}"
+                        ToolTipService.ToolTip="{CustomResource AccDescrSearchByUser}">
+                    <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/SearchMembers.png" Width="22" Height="22"/>
+                </Button>
+                <TextBlock x:Name="ResultStatus" Grid.Column="2" Margin="3,0"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Text="{x:Bind ViewModel.ResultStatus, Mode=OneWay}" TextTrimming="CharacterEllipsis"
+                           FontSize="13" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
+                <Button x:Name="ToggleResults" Grid.Column="3" Click="ToggleResults_Click" Height="42" Padding="4,0"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" MinWidth="0"
+                        Background="Transparent" Foreground="{ThemeResource KhoilegramAccentBrush}"
+                        Style="{StaticResource KhoilegramPillButtonStyle}" AllowFocusOnInteraction="False">
+                    <Grid>
+                        <TextBlock x:Name="ToggleResultsLabel" Text="{CustomResource ChatSearchViewList}"
+                                   FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                        <FontIcon x:Name="ToggleResultsIcon" FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                  Glyph="&#xE179;" FontSize="20" Visibility="Collapsed"/>
+                    </Grid>
+                </Button>
+            </Grid>
+        </Grid>
     </Grid>
 </UserControl>

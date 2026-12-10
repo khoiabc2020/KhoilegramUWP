@@ -1,7 +1,10 @@
-﻿using Telegram.Td.Api;
+using System;
+using Telegram.Td.Api;
 using Khoilegram.Common;
 using Khoilegram.Services;
 using Khoilegram.ViewModels;
+using Khoilegram.Views;
+using Unigram.Native;
 using Windows.UI.Composition;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
@@ -10,10 +13,16 @@ using Windows.UI.Xaml.Media.Imaging;
 
 namespace Khoilegram.Controls.Messages.Content
 {
-    public sealed partial class StickerContent : ImageView, IContentWithFile, IContentWithMask
+    public sealed partial class StickerContent : ImageView, IContentWithFile, IContentWithMask, IPlayerView
     {
+        private static readonly System.Lazy<bool> SupportsWebm = new System.Lazy<bool>(VideoAnimation.CanPlayWebm);
         private MessageViewModel _message;
+        private AnimationView _videoPlayer;
+        private ImageSource _videoThumbnail;
+        private bool _playWhenDownloaded;
         public MessageViewModel Message => _message;
+        public bool IsLoopingEnabled => true;
+        internal bool CanPlayVideo => SupportsWebm.Value;
 
         public StickerContent(MessageViewModel message)
         {
@@ -23,6 +32,8 @@ namespace Khoilegram.Controls.Messages.Content
 
         public void UpdateMessage(MessageViewModel message)
         {
+            Pause();
+            _videoThumbnail = null;
             _message = message;
 
             var sticker = GetContent(message.Content);
@@ -40,6 +51,10 @@ namespace Khoilegram.Controls.Messages.Content
                 if (sticker.Thumbnail != null)
                 {
                     UpdateVideoThumbnail(message, sticker.Thumbnail, sticker.Thumbnail.File);
+                }
+                if (CanPlayVideo && SettingsService.Current.Stickers.PlayStickers)
+                {
+                    DownloadVideo(message, sticker.StickerValue);
                 }
 
                 return;
@@ -68,6 +83,10 @@ namespace Khoilegram.Controls.Messages.Content
                 if (sticker.Thumbnail != null && sticker.Thumbnail.File.Id == file.Id)
                 {
                     UpdateVideoThumbnail(message, sticker.Thumbnail, file);
+                }
+                else if (_playWhenDownloaded && file.Id == sticker.StickerValue.Id && file.Local.IsDownloadingCompleted)
+                {
+                    PlayVideo(file);
                 }
 
                 return;
@@ -105,22 +124,95 @@ namespace Khoilegram.Controls.Messages.Content
             }
         }
 
-        // WebM video stickers can't be decoded on W10M, so show the static
-        // thumbnail (WEBP, or JPEG/PNG) at full sticker size instead.
         private void UpdateVideoThumbnail(MessageViewModel message, Thumbnail thumbnail, File file)
         {
             if (file.Local.IsDownloadingCompleted)
             {
                 if (thumbnail.Format is ThumbnailFormatWebp)
                 {
-                    Texture.Source = PlaceholderHelper.GetWebPFrame(file.Local.Path);
+                    _videoThumbnail = PlaceholderHelper.GetWebPFrame(file.Local.Path);
                 }
                 else if (thumbnail.Format is ThumbnailFormatJpeg || thumbnail.Format is ThumbnailFormatPng)
                 {
-                    Texture.Source = new BitmapImage(UriEx.GetLocal(file.Local.Path));
+                    _videoThumbnail = new BitmapImage(UriEx.GetLocal(file.Local.Path));
+                }
+
+                if (_videoPlayer == null)
+                {
+                    Texture.Source = _videoThumbnail;
                 }
             }
             else if (file.Local.CanBeDownloaded && !file.Local.IsDownloadingActive)
+            {
+                message.ProtoService.DownloadFile(file.Id, 1);
+            }
+        }
+
+        public void Play()
+        {
+            var message = _message;
+            var sticker = message != null ? GetContent(message.Content) : null;
+            if (sticker?.GetIsVideo() != true || !CanPlayVideo)
+            {
+                return;
+            }
+
+            var file = sticker.StickerValue;
+            if (file.Local.IsDownloadingCompleted)
+            {
+                PlayVideo(file);
+            }
+            else
+            {
+                _playWhenDownloaded = true;
+                DownloadVideo(message, file);
+            }
+        }
+
+        public void Pause()
+        {
+            _playWhenDownloaded = false;
+            if (_videoPlayer != null)
+            {
+                _videoPlayer.FirstFrameDrawn -= VideoFirstFrameDrawn;
+                _videoPlayer.Pause();
+                Content = null;
+                _videoPlayer = null;
+                Texture.Source = _videoThumbnail;
+            }
+        }
+
+        private void PlayVideo(File file)
+        {
+            _playWhenDownloaded = false;
+            if (_videoPlayer != null || string.IsNullOrEmpty(file.Local.Path))
+            {
+                return;
+            }
+
+            _videoPlayer = new AnimationView
+            {
+                AutoPlay = true,
+                IsLoopingEnabled = true,
+                Thumbnail = _videoThumbnail
+            };
+            Logs.PushDiagnostics.Write("media.animation", "result=sticker_start;format=webm");
+            _videoPlayer.FirstFrameDrawn += VideoFirstFrameDrawn;
+            _videoPlayer.SetFileSource(file.Local.Path);
+            Content = _videoPlayer;
+        }
+
+        private void VideoFirstFrameDrawn(object sender, EventArgs e)
+        {
+            if (ReferenceEquals(sender, _videoPlayer))
+            {
+                Texture.Source = null;
+            }
+        }
+
+        private static void DownloadVideo(MessageViewModel message, File file)
+        {
+            if (!file.Local.IsDownloadingCompleted && file.Local.CanBeDownloaded && !file.Local.IsDownloadingActive)
             {
                 message.ProtoService.DownloadFile(file.Id, 1);
             }
@@ -170,6 +262,18 @@ namespace Khoilegram.Controls.Messages.Content
             if (sticker == null)
             {
                 return;
+            }
+
+            if (sticker.GetIsVideo() && _videoPlayer == null)
+            {
+                Logs.PushDiagnostics.Write("media.animation", CanPlayVideo
+                    ? "result=sticker_tapped;decoder=available"
+                    : "result=sticker_tapped;decoder=unavailable");
+                if (CanPlayVideo)
+                {
+                    Play();
+                    return;
+                }
             }
 
             _message.Delegate.OpenSticker(sticker);

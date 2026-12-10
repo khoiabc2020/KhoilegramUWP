@@ -1,47 +1,37 @@
-﻿using System.Collections.Generic;
-using System.Linq;
+using System;
 using System.Threading.Tasks;
-using Telegram.Td.Api;
-using Khoilegram.Collections;
+using Khoilegram.Common;
 using Khoilegram.Services;
-using Windows.UI.Xaml.Navigation;
+using Telegram.Td.Api;
 
 namespace Khoilegram.ViewModels
 {
     public class InviteViewModel : TLViewModelBase
     {
-        private IContactsService _contactsService;
-
-        public InviteViewModel(IProtoService protoService, ICacheService cacheService, ISettingsService settingsService, IEventAggregator aggregator, IContactsService contactsService)
+        public InviteViewModel(IProtoService protoService, ICacheService cacheService, ISettingsService settingsService, IEventAggregator aggregator)
             : base(protoService, cacheService, settingsService, aggregator)
         {
-            _contactsService = contactsService;
-
-            Items = new MvxObservableCollection<object>();
         }
 
-        public MvxObservableCollection<object> Items { get; private set; }
-
-        public override async Task OnNavigatedToAsync(object parameter, NavigationMode mode, IDictionary<string, object> state)
+        public async Task<(Uri Url, DateTimeOffset? ExpiresAt)> GetProfileLinkAsync()
         {
-            var response = await _contactsService.ImportAsync();
-            if (response is ImportedContacts importedContacts)
+            var user = CacheService.GetUser(CacheService.Options.MyId)
+                ?? await ProtoService.SendAsync(new GetMe()) as User;
+            var username = user?.GetUsername();
+            if (!string.IsNullOrEmpty(username))
             {
-                var result = new List<ImportedContact>();
-
-                for (int i = 0; i < importedContacts.UserIds.Count; i++)
-                {
-                    result.Add(new ImportedContact { UserId = importedContacts.UserIds[i], ImporterCount = importedContacts.ImporterCount[i] });
-                }
-
-                Items.ReplaceWith(result.OrderByDescending(x => x.ImporterCount));
+                return (new Uri("https://t.me/" + Uri.EscapeDataString(username) + "?profile"), null);
             }
-        }
-    }
 
-    public class ImportedContact
-    {
-        public long UserId { get; set; }
-        public int ImporterCount { get; set; }
+#if MODERN_TDLIB
+            if (await ProtoService.SendAsync(new GetUserLink()) is UserLink link &&
+                Uri.TryCreate(link.Url, UriKind.Absolute, out var uri) && uri.Scheme == "https")
+            {
+                DateTimeOffset? expiresAt = link.ExpiresIn > 0 ? DateTimeOffset.UtcNow.AddSeconds(link.ExpiresIn) : (DateTimeOffset?)null;
+                return (uri, expiresAt);
+            }
+#endif
+            return (null, null);
+        }
     }
 }

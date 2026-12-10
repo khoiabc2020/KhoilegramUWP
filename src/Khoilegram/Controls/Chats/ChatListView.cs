@@ -238,7 +238,7 @@ namespace Khoilegram.Controls.Chats
             return -1;
         }
 
-        public async Task ScrollToItem(object item, VerticalAlignment alignment, bool highlight, double? pixel = null, ScrollIntoViewAlignment direction = ScrollIntoViewAlignment.Leading, bool? disableAnimation = null)
+        public async Task ScrollToItem(object item, VerticalAlignment alignment, bool highlight, double? pixel = null, ScrollIntoViewAlignment direction = ScrollIntoViewAlignment.Leading, bool? disableAnimation = null, Func<bool> isCurrent = null)
         {
             var scrollViewer = ScrollingHost;
             if (scrollViewer == null)
@@ -259,6 +259,11 @@ namespace Khoilegram.Controls.Chats
 
                 // call task-based ScrollIntoViewAsync to realize the item
                 await this.ScrollIntoViewAsync(item, direction);
+
+                if (isCurrent?.Invoke() == false)
+                {
+                    return;
+                }
 
                 // this time the item shouldn't be null again
                 selectorItem = (SelectorItem)ContainerFromItem(item);

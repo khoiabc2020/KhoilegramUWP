@@ -11,7 +11,7 @@
     d:DesignWidth="400">
 
     <UserControl x:Name="LayoutRoot">
-        <Grid MinHeight="66" Padding="14,8">
+        <Grid x:Name="CallRow" MinHeight="66" Padding="14,8">
             <VisualStateManager.VisualStateGroups>
                 <VisualStateGroup>
                     <VisualState x:Name="Missed">
