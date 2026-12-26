@@ -22,6 +22,7 @@ namespace Khoilegram.Controls
     public sealed partial class StickerPanel : UserControl, IFileDelegate
     {
         public FrameworkElement Presenter => BackgroundElement;
+        public bool IsExpanded => ButtonExpand.IsChecked == true;
 
         public Action<string> EmojiClick { get; set; }
 
@@ -103,6 +104,14 @@ namespace Khoilegram.Controls
                 : mode == StickersPanelMode.Sidebar
                 ? "SidebarState"
                 : "NarrowState", false);
+        }
+
+        public void SelectEmojiTab()
+        {
+            if (Pivot.SelectedIndex != 0)
+            {
+                Pivot.SelectedIndex = 0;
+            }
         }
 
         private void OnLoaded(object sender, RoutedEventArgs e)

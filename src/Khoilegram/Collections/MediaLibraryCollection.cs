@@ -87,15 +87,23 @@ namespace Khoilegram.Collections
                         }
 
                         var items = new List<StorageMedia>();
-                        const uint pageSize = 10;
+                        var pageSize = _startIndex == 0 ? 6u : 10u;
                         var result = await _query.GetFilesAsync(_startIndex, pageSize);
                         _startIndex += (uint)result.Count;
                         _hasMoreFiles = result.Count == pageSize;
 
-                        foreach (var file in result)
+                        for (var index = 0; index < result.Count; index += 2)
                         {
-                            if (await StorageMedia.CreateAsync(file) is StorageMedia storage)
-                                items.Add(storage);
+                            var first = StorageMedia.CreateAsync(result[index]);
+                            var second = index + 1 < result.Count ? StorageMedia.CreateAsync(result[index + 1]) : null;
+                            if (await first is StorageMedia firstItem)
+                            {
+                                items.Add(firstItem);
+                            }
+                            if (second != null && await second is StorageMedia secondItem)
+                            {
+                                items.Add(secondItem);
+                            }
                         }
 
                         Logs.PushDiagnostics.Write("media.library", $"result=ok;count={items.Count}");

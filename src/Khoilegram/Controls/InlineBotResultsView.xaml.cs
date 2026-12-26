@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading;
 using Telegram.Td.Api;
 using Khoilegram.Common;
 using Khoilegram.Converters;
@@ -23,6 +24,41 @@ namespace Khoilegram.Controls
 
         private FileContext<InlineQueryResult> _files = new FileContext<InlineQueryResult>();
         private FileContext<InlineQueryResult> _thumbnails = new FileContext<InlineQueryResult>();
+        private readonly Dictionary<Image, CancellationTokenSource> _pendingDecodes = new Dictionary<Image, CancellationTokenSource>();
+
+        private void CancelDecode(Image image)
+        {
+            if (image != null && _pendingDecodes.TryGetValue(image, out var cts))
+            {
+                _pendingDecodes.Remove(image);
+                cts.Cancel();
+                cts.Dispose();
+            }
+        }
+
+        private void ScheduleBitmap(Image image, ImageDecodePriority priority, int requestId, Func<BitmapImage> factory)
+        {
+            CancelDecode(image);
+            image.Tag = requestId;
+            var cts = new CancellationTokenSource();
+            _pendingDecodes[image] = cts;
+            var token = cts.Token;
+
+            ImageDecodeQueue.Enqueue(Dispatcher, priority, token, () =>
+            {
+                if (token.IsCancellationRequested || !(image.Tag is int current) || current != requestId)
+                {
+                    return;
+                }
+
+                image.Source = factory();
+                if (_pendingDecodes.TryGetValue(image, out var active) && ReferenceEquals(active, cts))
+                {
+                    _pendingDecodes.Remove(image);
+                    cts.Dispose();
+                }
+            });
+        }
 
         public InlineBotResultsView()
         {
@@ -57,6 +93,13 @@ namespace Khoilegram.Controls
 
         private void OnUnloaded(object sender, RoutedEventArgs e)
         {
+            foreach (var cts in _pendingDecodes.Values)
+            {
+                cts.Cancel();
+                cts.Dispose();
+            }
+            _pendingDecodes.Clear();
+
             Bindings.StopTracking();
         }
 
@@ -123,18 +166,21 @@ namespace Khoilegram.Controls
                     {
                         if (result is InlineQueryResultAnimation || result is InlineQueryResultPhoto || result is InlineQueryResultVideo)
                         {
-                            image.Source = new BitmapImage(new Uri("file:///" + file.Local.Path));
+                            ScheduleBitmap(image, ImageDecodePriority.Low, file.Id,
+                                () => PerformanceManager.CreateDownsampledBitmap(file.Local.Path, PerformanceManager.ThumbnailDecodeWidth));
                         }
                         else if (result is InlineQueryResultSticker)
                         {
-                            image.Source = PlaceholderHelper.GetWebPFrame(file.Local.Path);
+                            ScheduleBitmap(image, ImageDecodePriority.High, file.Id,
+                                () => PlaceholderHelper.GetWebPFrame(file.Local.Path) as BitmapImage);
                         }
                     }
                     else if (content.Children[0] is Grid presenter)
                     {
                         //var presenter = content.Children[0] as Grid;
                         var thumb = presenter.Children[0] as Image;
-                        thumb.Source = new BitmapImage(new Uri("file:///" + file.Local.Path));
+                        ScheduleBitmap(thumb, ImageDecodePriority.High, file.Id,
+                            () => PerformanceManager.CreateDownsampledBitmap(file.Local.Path, 48, 48, DecodePixelType.Logical));
                     }
                 }
             }
@@ -247,10 +293,13 @@ namespace Khoilegram.Controls
 
                     if (file.Local.IsDownloadingCompleted)
                     {
-                        image.Source = new BitmapImage(new Uri("file:///" + file.Local.Path));
+                        ScheduleBitmap(image, ImageDecodePriority.Low, file.Id,
+                            () => PerformanceManager.CreateDownsampledBitmap(file.Local.Path, PerformanceManager.ThumbnailDecodeWidth));
                     }
                     else if (file.Local.CanBeDownloaded && !file.Local.IsDownloadingActive)
                     {
+                        CancelDecode(image);
+                        image.Tag = file.Id;
                         image.Source = null;
                         DownloadFile(_thumbnails, file.Id, result);
                     }
@@ -327,10 +376,6 @@ namespace Khoilegram.Controls
                 }
                 else if (result is InlineQueryResultLocation location)
                 {
-                    var latitude = location.Location.Latitude.ToString(CultureInfo.InvariantCulture);
-                    var longitude = location.Location.Longitude.ToString(CultureInfo.InvariantCulture);
-
-                    uri = new Uri(string.Format("https://dev.virtualearth.net/REST/v1/Imagery/Map/Road/{0},{1}/{2}?mapSize={3}&key=FgqXCsfOQmAn9NRf4YJ2~61a_LaBcS6soQpuLCjgo3g~Ah_T2wZTc8WqNe9a_yzjeoa5X00x4VJeeKH48wAO1zWJMtWg6qN-u4Zn9cmrOPcL", latitude, longitude, 15, "96,96"));
                     file = location.Thumbnail?.File;
                     title.Text = location.Title;
                     description.Text = $"{location.Location.Latitude};{location.Location.Longitude}";
@@ -343,10 +388,6 @@ namespace Khoilegram.Controls
                 }
                 else if (result is InlineQueryResultVenue venue)
                 {
-                    var latitude = venue.Venue.Location.Latitude.ToString(CultureInfo.InvariantCulture);
-                    var longitude = venue.Venue.Location.Longitude.ToString(CultureInfo.InvariantCulture);
-
-                    uri = new Uri(string.Format("https://dev.virtualearth.net/REST/v1/Imagery/Map/Road/{0},{1}/{2}?mapSize={3}&key=FgqXCsfOQmAn9NRf4YJ2~61a_LaBcS6soQpuLCjgo3g~Ah_T2wZTc8WqNe9a_yzjeoa5X00x4VJeeKH48wAO1zWJMtWg6qN-u4Zn9cmrOPcL", latitude, longitude, 15, "96,96"));
                     file = venue.Thumbnail?.File;
 
                     title.Text = venue.Venue.Title;
@@ -368,20 +409,26 @@ namespace Khoilegram.Controls
                 {
                     if (file.Local.IsDownloadingCompleted)
                     {
-                        thumb.Source = new BitmapImage(new Uri("file:///" + file.Local.Path));
+                        ScheduleBitmap(thumb, ImageDecodePriority.High, file.Id,
+                            () => PerformanceManager.CreateDownsampledBitmap(file.Local.Path, 48, 48, DecodePixelType.Logical));
                     }
                     else if (file.Local.CanBeDownloaded && !file.Local.IsDownloadingActive)
                     {
+                        CancelDecode(thumb);
+                        thumb.Tag = file.Id;
                         thumb.Source = null;
                         DownloadFile(_thumbnails, file.Id, result);
                     }
                 }
                 else if (uri != null)
                 {
-                    thumb.Source = new BitmapImage(uri);
+                    ScheduleBitmap(thumb, ImageDecodePriority.High, uri.GetHashCode(),
+                        () => PerformanceManager.CreateDownsampledBitmap(uri, 48, 48, DecodePixelType.Logical));
                 }
                 else
                 {
+                    CancelDecode(thumb);
+                    thumb.Tag = null;
                     thumb.Source = PlaceholderHelper.GetNameForChat(title.Text, 96, title.Text.GetHashCode());
                 }
             }
@@ -391,14 +438,25 @@ namespace Khoilegram.Controls
         {
             _zoomer.ElementClearing(args.Element);
 
-            if (args.Element is Button button && button.Content is Grid content && content.Children[0] is Image image)
+            if (args.Element is Button button && button.Content is Grid content)
             {
-                if (content.Children.Count > 1)
+                if (content.Children[0] is Image image)
                 {
-                    content.Children.RemoveAt(1);
-                }
+                    if (content.Children.Count > 1)
+                    {
+                        content.Children.RemoveAt(1);
+                    }
 
-                image.Source = null;
+                    CancelDecode(image);
+                    image.Tag = null;
+                    image.Source = null;
+                }
+                else if (content.Children[0] is Grid presenter && presenter.Children.Count > 0 && presenter.Children[0] is Image thumb)
+                {
+                    CancelDecode(thumb);
+                    thumb.Tag = null;
+                    thumb.Source = null;
+                }
             }
         }
 

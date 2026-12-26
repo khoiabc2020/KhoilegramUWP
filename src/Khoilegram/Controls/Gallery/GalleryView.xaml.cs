@@ -537,12 +537,16 @@ namespace Khoilegram.Controls.Gallery
             catch { }
         }
 
-        private void Play(Grid parent, GalleryContent item, File file)
+        private int _playRequestId;
+
+        private async void Play(Grid parent, GalleryContent item, File file)
         {
             if (file.IsGif(item.MimeType))
             {
                 return;
             }
+
+            var requestId = ++_playRequestId;
 
             try
             {
@@ -559,12 +563,29 @@ namespace Khoilegram.Controls.Gallery
 
                 if (_mediaPlayer == null)
                 {
-                    _mediaPlayer = Task.Run(() => new MediaPlayer()).Result;
-                    _mediaPlayer.VolumeChanged += OnVolumeChanged;
-                    _mediaPlayer.SourceChanged += OnSourceChanged;
-                    _mediaPlayer.MediaOpened += OnMediaOpened;
-                    _mediaPlayer.PlaybackSession.PlaybackStateChanged += OnPlaybackStateChanged;
-                    _mediaPlayerElement.SetMediaPlayer(_mediaPlayer);
+                    var player = await Task.Run(() => new MediaPlayer());
+                    if (requestId != _playRequestId || _mediaPlayerElement == null)
+                    {
+                        if (_mediaPlayer == null)
+                        {
+                            player.Dispose();
+                        }
+                        return;
+                    }
+
+                    if (_mediaPlayer == null)
+                    {
+                        _mediaPlayer = player;
+                        _mediaPlayer.VolumeChanged += OnVolumeChanged;
+                        _mediaPlayer.SourceChanged += OnSourceChanged;
+                        _mediaPlayer.MediaOpened += OnMediaOpened;
+                        _mediaPlayer.PlaybackSession.PlaybackStateChanged += OnPlaybackStateChanged;
+                        _mediaPlayerElement.SetMediaPlayer(_mediaPlayer);
+                    }
+                    else
+                    {
+                        player.Dispose();
+                    }
                 }
 
                 var dpi = DisplayInformation.GetForCurrentView().LogicalDpi / 96.0f;
@@ -603,6 +624,7 @@ namespace Khoilegram.Controls.Gallery
 
         private void Dispose()
         {
+            _playRequestId++;
             Element2.Reset();
             Element0.Reset();
             Element1.Reset();
@@ -883,9 +905,10 @@ namespace Khoilegram.Controls.Gallery
                 return;
             }
 
+            var preloadMode = PerformanceManager.GalleryPreloadMode;
             var set = TrySet(target, viewModel.Items[index]);
-            TrySet(previous, index > 0 ? viewModel.Items[index - 1] : null);
-            TrySet(next, index < viewModel.Items.Count - 1 ? viewModel.Items[index + 1] : null);
+            TrySet(previous, preloadMode == GalleryPreloadMode.Both && index > 0 ? viewModel.Items[index - 1] : null);
+            TrySet(next, preloadMode != GalleryPreloadMode.None && index < viewModel.Items.Count - 1 ? viewModel.Items[index + 1] : null);
 
             if (initialize)
             {

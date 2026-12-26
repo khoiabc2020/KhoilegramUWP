@@ -24,8 +24,8 @@
     <!-- This experimental branch is modern-TDLib-only. Do not allow an
          unqualified VS/MSBuild invocation to silently select the legacy SDK. -->
     <UseModernTdlib Condition="'$(UseModernTdlib)' == ''">true</UseModernTdlib>
-    <ModernTdlibVersion>1.8.66</ModernTdlibVersion>
-    <ModernTdlibCommit>022d60202e446ad1287b9fb68e687c8a0760788b</ModernTdlibCommit>
+    <ModernTdlibVersion>1.8.72</ModernTdlibVersion>
+    <ModernTdlibCommit>ba53e6aefe05047ca11c476bfad519c5d580e7d5</ModernTdlibCommit>
     <AppxBundlePlatforms Condition="'$(UseModernTdlib)' == 'true' and '$(Platform)' == 'ARM'">arm</AppxBundlePlatforms>
     <AppxBundlePlatforms Condition="'$(UseModernTdlib)' == 'true' and '$(Platform)' == 'x64'">x64</AppxBundlePlatforms>
     <AppxBundlePlatforms Condition="'$(UseModernTdlib)' != 'true'">x64|arm</AppxBundlePlatforms>
@@ -204,6 +204,8 @@
     <Compile Include="Collections\SearchUsersCollection.cs" />
     <Compile Include="Collections\TopChatsCollection.cs" />
     <Compile Include="Common\AlbumLayout.cs" />
+    <Compile Include="Common\ChatListLayoutMetrics.cs" />
+    <Compile Include="Common\ChatMediaLayout.cs" />
     <Compile Include="Common\AnimatedRepeaterHandler.cs" />
     <Compile Include="Common\AnimatedListHandler.cs" />
     <Compile Include="Common\ApiInfo.cs" />
@@ -272,9 +274,11 @@
     <Compile Include="Common\MosaicMedia.cs" />
     <Compile Include="Common\MessageDialogExtensions.cs" />
     <Compile Include="Common\PhoneNumber.cs" />
+    <Compile Include="Common\ChatHistoryCache.cs" />
+    <Compile Include="Common\ImageDecodeQueue.cs" />
+    <Compile Include="Common\PerformanceManager.cs" />
     <Compile Include="Common\PlaceholderHelper.cs" />
     <Compile Include="Common\RatioControl.cs" />
-    <Compile Include="Common\BackgroundSync.cs" />
     <Compile Include="Common\TdExtensions.cs" />
     <Compile Include="Common\TextBlockHelper.cs" />
     <Compile Include="Common\TouchMotion.cs" />
@@ -653,8 +657,11 @@
     <Compile Include="Services\Factories\MessageFactory.cs" />
     <Compile Include="Services\GenerationService.cs" />
     <Compile Include="Services\CloudUpdateService.cs" />
+    <Compile Include="Services\FreeTranslatorService.cs" />
+    <Compile Include="Services\GroqWhisperService.cs" />
     <Compile Include="Services\LifetimeService.cs" />
     <Compile Include="Services\LocaleService.cs" />
+    <Compile Include="Services\LocalSpeechService.cs" />
     <Compile Include="Services\LocationService.cs" />
     <Compile Include="Services\NetworkService.cs" />
     <Compile Include="Services\NotificationsService.cs" />
@@ -900,6 +907,9 @@
     <Compile Include="Views\LiveLocationPage.xaml.cs">
       <DependentUpon>LiveLocationPage.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Views\LocationViewPage.xaml.cs">
+      <DependentUpon>LocationViewPage.xaml</DependentUpon>
+    </Compile>
     <Compile Include="Views\LogOutPage.xaml.cs">
       <DependentUpon>LogOutPage.xaml</DependentUpon>
     </Compile>
@@ -1089,6 +1099,7 @@
     <Compile Include="Views\Popups\ProfileStoriesPopup.xaml.cs">
       <DependentUpon>ProfileStoriesPopup.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Views\Popups\PostStoryPopup.cs" />
     <Compile Include="Views\ChatView.Transcript.cs" />
     <Compile Include="Views\Settings\PremiumCatalog.cs" />
     <Compile Include="Views\Settings\SettingsPremiumPage.xaml.cs">
@@ -1571,6 +1582,7 @@
     <Compile Include="Common\LinqToVisualTree.cs" />
     <Compile Include="Common\MessageHelper.cs" />
     <Compile Include="Controls\GlyphButton.cs" />
+    <Compile Include="Controls\ChatIcon.cs" />
     <Compile Include="Controls\InputDialog.xaml.cs">
       <DependentUpon>InputDialog.xaml</DependentUpon>
     </Compile>
@@ -1632,6 +1644,7 @@
     <Compile Include="Views\MainPage.xaml.cs">
       <DependentUpon>MainPage.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Views\MainPage.Stories.cs" />
     <Compile Include="Views\SettingsPage.xaml.cs">
       <DependentUpon>SettingsPage.xaml</DependentUpon>
     </Compile>
@@ -1664,8 +1677,11 @@
     </Compile>
   </ItemGroup>
   <ItemGroup>
-    <AppxManifest Include="Package.appxmanifest">
+    <AppxManifest Include="Package.appxmanifest" Condition="'$(KhoilegramPackageManifest)' == ''">
       <SubType>Designer</SubType>
+    </AppxManifest>
+    <AppxManifest Include="$(KhoilegramPackageManifest)" Condition="'$(KhoilegramPackageManifest)' != ''">
+      <Link>Package.appxmanifest</Link>
     </AppxManifest>
     <Content Include="Assets\Filters\all.png" />
     <Content Include="Assets\Filters\bots.png" />
@@ -1711,6 +1727,9 @@
     <Content Include="Assets\Animations\TwoFactorSetupMonkeyCloseAndPeekToIdle.tgs" />
     <Content Include="Assets\Animations\Compass.tgs" />
     <Content Include="Assets\Animations\ChatListFolders.tgs" />
+    <PRIResource Include="Strings\be\Additional.resw" />
+    <PRIResource Include="Strings\ca\Additional.resw" />
+    <PRIResource Include="Strings\uz\Additional.resw" />
     <PRIResource Include="Strings\uk\Additional.resw">
       <SubType>Designer</SubType>
     </PRIResource>
@@ -2323,6 +2342,10 @@
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>
+    <Page Include="Views\LocationViewPage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
     <Page Include="Views\LogOutPage.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
@@ -2876,6 +2899,10 @@
     <ReferenceCopyLocalPaths Include="$(ModernTdlibRoot)\libcrypto-3-$(ModernTdlibDependencyArchitecture).dll" Condition="'$(UseModernTdlib)' == 'true'" />
     <ReferenceCopyLocalPaths Include="$(ModernTdlibRoot)\libssl-3-$(ModernTdlibDependencyArchitecture).dll" Condition="'$(UseModernTdlib)' == 'true'" />
     <ReferenceCopyLocalPaths Include="$(ModernTdlibRoot)\z.dll" Condition="'$(UseModernTdlib)' == 'true'" />
+    <ReferenceCopyLocalPaths Include="$(ProjectDir)..\..\..\Build\dependencies\tinyasr-arm\TinyAsrBridge.dll" Condition="'$(Platform)' == 'ARM' and Exists('$(ProjectDir)..\..\..\Build\dependencies\tinyasr-arm\TinyAsrBridge.dll')" />
+    <AppxPackagePayload Include="$(ProjectDir)..\..\..\Build\dependencies\tinyasr-arm\TinyAsrBridge.dll" Condition="'$(Platform)' == 'ARM' and Exists('$(ProjectDir)..\..\..\Build\dependencies\tinyasr-arm\TinyAsrBridge.dll')">
+      <TargetPath>TinyAsrBridge.dll</TargetPath>
+    </AppxPackagePayload>
   </ItemGroup>
   <ItemGroup Condition="'$(UseModernTgCalls)' == 'true'">
     <Reference Include="Unigram.Native.Calls.Proof">
@@ -2958,6 +2985,7 @@
     <ErrorReport>prompt</ErrorReport>
     <Prefer32Bit>true</Prefer32Bit>
   </PropertyGroup>
+  <Import Project="..\..\build\MobileBuildPaths.props" Condition="'$(KhoilegramBuildRoot)' != ''" />
   <Import Project="$(MSBuildExtensionsPath)\Microsoft\WindowsXaml\v$(VisualStudioVersion)\Microsoft.Windows.UI.Xaml.CSharp.targets" />
   <Target Name="EnsureModernTdlib" BeforeTargets="ValidateModernTdlib" Inputs="$(ModernTdlibBuildScript);$(MSBuildThisFileDirectory)..\..\build\tdlib\vcpkg.json;@(ModernTdlibBuildInput)" Outputs="$(ModernTdlibBuildManifest)" Condition="'$(UseModernTdlib)' == 'true' and '$(ModernTdlibDependencyArchitecture)' != '' and '$(ModernTdlibPrebuilt)' != 'true'">
     <Message Importance="High" Text="Preparing pinned TDLib $(ModernTdlibVersion) in $(ModernTdlibWorkRoot)..." />

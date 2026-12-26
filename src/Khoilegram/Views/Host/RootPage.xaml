@@ -183,9 +183,25 @@
             <settings:SettingsThemePage x:Name="ThemePage" x:Load="False" Width="320" Grid.Row="1"/>
         </Grid>
 
+        <Grid x:Name="StartupStatus" Grid.ColumnSpan="2" Canvas.ZIndex="31" Visibility="Collapsed"
+              Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+            <StackPanel Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <ProgressRing x:Name="StartupProgress" Width="30" Height="30"
+                              HorizontalAlignment="Center"/>
+                <TextBlock x:Name="StartupStatusText" Margin="0,12" TextWrapping="Wrap"
+                           TextAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+                <Button x:Name="StartupRetry" Click="StartupRetry_Click" Content="{CustomResource Retry}"
+                        HorizontalAlignment="Center" MinHeight="44" Visibility="Collapsed"/>
+                <Button x:Name="StartupExport" Click="StartupExport_Click" Content="{CustomResource Additional.StartupExportLog}"
+                        HorizontalAlignment="Center" MinHeight="44" Margin="0,8,0,0" Visibility="Collapsed"/>
+                <TextBlock x:Name="StartupExportStatus" Margin="0,8,0,0" MaxWidth="300" TextWrapping="Wrap"
+                           TextAlignment="Center" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>
+            </StackPanel>
+        </Grid>
+
         <Grid x:Name="EdgeBackSurface" Grid.ColumnSpan="2" Canvas.ZIndex="30" Margin="0,44,0,8"
               FlowDirection="LeftToRight" Visibility="Collapsed">
-            <Border x:Name="EdgeBackZone" HorizontalAlignment="Left" Width="20" Background="Transparent"
+            <Border x:Name="EdgeBackZone" HorizontalAlignment="Left" Width="24" Background="Transparent"
                     AutomationProperties.AccessibilityView="Raw"
                     PointerPressed="EdgeBack_PointerPressed" PointerMoved="EdgeBack_PointerMoved"
                     PointerReleased="EdgeBack_PointerReleased" PointerCanceled="EdgeBack_PointerCanceled"

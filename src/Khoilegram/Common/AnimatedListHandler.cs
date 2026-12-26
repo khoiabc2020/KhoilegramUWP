@@ -92,7 +92,6 @@ namespace Khoilegram.Common
 
         public void LoadVisibleItems(bool intermediate)
         {
-            if (!Services.SettingsService.Current.Stickers.PlayStickers || !Services.SettingsService.Current.Diagnostics.AnimateStickersInPanel) return;
             if (intermediate && _old.Count < 1)
             {
                 return;
@@ -151,7 +150,7 @@ namespace Khoilegram.Common
                 }
             }
 
-            if (animations.Count > 0)
+            if (animations.Count > 0 || _old.Count > 0)
             {
                 Play(animations, !intermediate);
             }
@@ -193,7 +192,7 @@ namespace Khoilegram.Common
 
         private void Play(IEnumerable<(SelectorItem Contaner, T Sticker)> items, bool auto)
         {
-            if (Services.SettingsService.Current.Appearance.ReduceEffects)
+            if (!Services.SettingsService.Current.Stickers.PlayStickers || !Services.SettingsService.Current.Diagnostics.AnimateStickersInPanel)
             {
                 UnloadVisibleItems();
                 return;
@@ -201,8 +200,10 @@ namespace Khoilegram.Common
 
             var news = new Dictionary<long, MediaPlayerItem>();
 
+            var maxPlayers = Services.SettingsService.Current.Appearance.ReduceEffects ? 4 : 8;
             foreach (var item in items)
             {
+                if (news.Count >= maxPlayers) break;
                 File animation;
                 if (item.Sticker is StickerViewModel viewModel)
                 {

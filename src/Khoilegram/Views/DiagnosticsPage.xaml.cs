@@ -78,12 +78,20 @@ namespace Khoilegram.Views
             {
                 // Returns the app's existing channel; the URI itself is never written to the log.
                 var channel = await PushNotificationChannelManager.CreatePushNotificationChannelForApplicationAsync();
+                var diagnostics = await ApplicationData.Current.LocalFolder.CreateFolderAsync(
+                    Logs.PushDiagnostics.DirectoryName,
+                    CreationCollisionOption.OpenIfExists);
+                var channelFile = await diagnostics.CreateFileAsync(
+                    "wns-channel.txt",
+                    CreationCollisionOption.ReplaceExisting);
+                await FileIO.WriteTextAsync(channelFile, channel.Uri);
+
                 var package = new DataPackage();
                 package.SetText(channel.Uri);
                 ClipboardEx.TrySetContent(package);
 
                 Logs.PushDiagnostics.Write("wns.channel.copied", $"uri_hash={Logs.PushDiagnostics.HashIdentifier(channel.Uri)};expires={channel.ExpirationTime:O}");
-                await MessagePopup.ShowAsync("The WNS channel URI was copied to the clipboard. Close the app before sending a test push.", "Push Notification Diagnostics", "OK");
+                await MessagePopup.ShowAsync("The WNS channel URI was saved to Diagnostics\\wns-channel.txt and copied to the clipboard. Retrieve the file through Device Portal, then close the app before sending a test push.", "Push Notification Diagnostics", "OK");
             }
             catch (Exception ex)
             {

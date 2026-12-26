@@ -173,15 +173,6 @@ task<void> NotificationTask::UpdateToastAndTiles(String^ content /*, std::wofstr
 				session = GetSession(receiver->Id);
 				LogDiagnostic(L"native.receiver.resolve", L"result=success");
 
-				// A real Telegram push arrived, so the managed periodic sync can pause itself.
-				try
-				{
-					ApplicationData::Current->LocalSettings->Values->Insert(L"LastTelegramPushTime", PropertyValue::CreateInt64(static_cast<int64>(std::time(nullptr))));
-				}
-				catch (Exception ^ ex)
-				{
-					LogError(L"recording push time", ex);
-				}
 			}
 			else
 			{
@@ -217,6 +208,11 @@ task<void> NotificationTask::UpdateToastAndTiles(String^ content /*, std::wofstr
 			std::wstring details = L"type=";
 			details += SanitizePushType(data->GetNamedString("loc_key", L""))->Data();
 			details += muted ? L";mute=1" : L";mute=0";
+			auto serverTime = static_cast<time_t>(notification->GetNamedNumber(L"date", 0));
+			if (serverTime > 0)
+			{
+				details += L";server_age_seconds=" + std::to_wstring(static_cast<long long>(std::difftime(std::time(nullptr), serverTime)));
+			}
 			LogDiagnostic(L"native.payload.type", ref new String(details.c_str()));
 		}
 
@@ -755,39 +751,92 @@ void NotificationTask::UpdateBadgeFromPush(String^ session, String^ loc_key, Jso
 	}
 }
 
+static bool IsLiveTileEnabled()
+{
+	auto values = ApplicationData::Current->LocalSettings->Values;
+	if (!values->HasKey(L"LiveTileEnabled"))
+	{
+		return true;
+	}
+
+	auto enabled = dynamic_cast<IBox<bool>^>(values->Lookup(L"LiveTileEnabled"));
+	return enabled == nullptr || enabled->Value;
+}
+
 void NotificationTask::UpdatePrimaryTile(String^ launch, String^ caption, String^ message, String^ picture)
 {
 	try
 	{
-		std::wstring image;
-		if (picture != nullptr && picture->Length() > 0)
+		if (!IsLiveTileEnabled())
 		{
-			image = L"<image hint-crop='circle' src='";
+			return;
+		}
+
+		auto hasPicture = picture != nullptr && picture->Length() > 0;
+		std::wstring image;
+		if (hasPicture)
+		{
+			image = L"<image hint-crop='circle' hint-removeMargin='true' src='";
 			image += Escape(picture->Data());
 			image += L"'/>";
 		}
 
 		// The body is repeated in three bindings and the payload limit is 5 KB.
-		std::wstring body = L"<text hint-style='body'>";
-		body += Escape(TruncateTileText(caption->Data(), 48));
-		body += L"</text><text hint-style='captionSubtle' hint-wrap='true'>";
-		body += Escape(TruncateTileText(message->Data(), 160));
+		auto safeCaption = Escape(TruncateTileText(caption->Data(), 48));
+		auto safeMessage = Escape(TruncateTileText(message->Data(), 160));
+		std::wstring body = L"<text hint-style='base' hint-wrap='false'>";
+		body += safeCaption;
+		body += L"</text><text hint-style='captionSubtle' hint-wrap='true' hint-maxLines='2'>";
+		body += safeMessage;
 		body += L"</text>";
+		std::wstring mediumFooter = L"<group><subgroup hint-weight='16'><image hint-removeMargin='true' src='ms-appx:///Assets/Branding/Square44x44Logo.png'/></subgroup><subgroup hint-weight='84' hint-textStacking='center'><text hint-style='captionSubtle' hint-wrap='false'>Khoilegram Mobile</text></subgroup></group>";
+		std::wstring wideFooter = L"<group><subgroup hint-weight='8'><image hint-removeMargin='true' src='ms-appx:///Assets/Branding/Square44x44Logo.png'/></subgroup><subgroup hint-weight='92' hint-textStacking='center'><text hint-style='captionSubtle' hint-wrap='false'>Khoilegram Mobile</text></subgroup></group>";
 
 		std::wstring xml = L"<tile><visual arguments='";
 		xml += launch->Data();
-		xml += L"'><binding template='TileMedium' branding='name'>";
-		xml += image;
-		xml += body;
-		xml += L"</binding><binding template='TileWide' branding='nameAndLogo'><group><subgroup hint-weight='18'>";
-		xml += image;
-		xml += L"</subgroup><subgroup>";
-		xml += body;
-		xml += L"</subgroup></group></binding><binding template='TileLarge' branding='nameAndLogo'><group><subgroup hint-weight='18'>";
-		xml += image;
-		xml += L"</subgroup><subgroup>";
-		xml += body;
-		xml += L"</subgroup></group></binding></visual></tile>";
+		xml += L"'>";
+		if (hasPicture)
+		{
+			xml += L"<binding template='TileMedium' branding='none'><group><subgroup hint-weight='32'>";
+			xml += image;
+			xml += L"</subgroup><subgroup hint-weight='68' hint-textStacking='center'><text hint-style='base' hint-wrap='true' hint-maxLines='2'>";
+			xml += safeCaption;
+			xml += L"</text></subgroup></group><text hint-style='captionSubtle' hint-wrap='true' hint-maxLines='2'>";
+			xml += safeMessage;
+			xml += L"</text>";
+			xml += mediumFooter;
+			xml += L"</binding><binding template='TileWide' branding='none'><group><subgroup hint-weight='26'>";
+			xml += image;
+			xml += L"</subgroup><subgroup hint-weight='74' hint-textStacking='center'><text hint-style='base' hint-wrap='false'>";
+			xml += safeCaption;
+			xml += L"</text><text hint-style='captionSubtle' hint-wrap='true' hint-maxLines='2'>";
+			xml += safeMessage;
+			xml += L"</text></subgroup></group>";
+			xml += wideFooter;
+			xml += L"</binding><binding template='TileLarge' branding='none'><group><subgroup hint-weight='24'>";
+			xml += image;
+			xml += L"</subgroup><subgroup hint-weight='76' hint-textStacking='center'><text hint-style='base' hint-wrap='true' hint-maxLines='2'>";
+			xml += safeCaption;
+			xml += L"</text></subgroup></group><text hint-style='bodySubtle' hint-wrap='true' hint-maxLines='6'>";
+			xml += safeMessage;
+			xml += L"</text>";
+			xml += wideFooter;
+			xml += L"</binding>";
+		}
+		else
+		{
+			xml += L"<binding template='TileMedium' branding='none'>";
+			xml += body;
+			xml += mediumFooter;
+			xml += L"</binding><binding template='TileWide' branding='none'>";
+			xml += body;
+			xml += wideFooter;
+			xml += L"</binding><binding template='TileLarge' branding='none'>";
+			xml += body;
+			xml += wideFooter;
+			xml += L"</binding>";
+		}
+		xml += L"</visual></tile>";
 
 		auto document = ref new XmlDocument();
 		document->LoadXml(ref new String(xml.c_str()));
@@ -795,6 +844,11 @@ void NotificationTask::UpdatePrimaryTile(String^ launch, String^ caption, String
 		auto updater = TileUpdateManager::CreateTileUpdaterForApplication(L"App");
 		updater->EnableNotificationQueue(false);
 		updater->Update(ref new TileNotification(document));
+		if (!IsLiveTileEnabled())
+		{
+			updater->Clear();
+			return;
+		}
 		LogDiagnostic(L"native.tile.update", L"result=success");
 	}
 	catch (Exception ^ ex)
@@ -941,10 +995,9 @@ Windows::Foundation::IAsyncAction^ NotificationTask::UpdateToast(String^ caption
 		{
 			actions = L"<actions><input id='input' type='text' placeHolderContent='ms-resource:Reply' /><action activationType='background' arguments='action=markAsRead&amp;";
 			actions += launch->Data();
-			//actions += L"' hint-inputId='QuickMessage' content='ms-resource:Send' imageUri='ms-appx:///Assets/Icons/Toast/Send.png'/></actions>";
 			actions += L"' content='ms-resource:MarkAsRead'/><action activationType='background' arguments='action=reply&amp;";
 			actions += launch->Data();
-			actions += L"' content='ms-resource:Send'/></actions>";
+			actions += L"' content='ms-resource:Send' hint-inputId='input' imageUri='ms-appx:///Assets/Icons/Toast/Send.png'/></actions>";
 		}
 
 		std::wstring audio = L"";
@@ -972,12 +1025,11 @@ Windows::Foundation::IAsyncAction^ NotificationTask::UpdateToast(String^ caption
 			xml += L"'/>";
 		}
 
-		xml += L"<text><![CDATA[";
-		xml += caption->Data();
-		xml += L"]]></text><text><![CDATA[";
-		xml += message->Data();
-		//xml += L"]]></text><text placement='attribution'>Unigram</text></binding></visual>";
-		xml += L"]]></text>";
+		xml += L"<text>";
+		xml += Escape(caption->Data());
+		xml += L"</text><text>";
+		xml += Escape(message->Data());
+		xml += L"</text>";
 
 		if (hero != nullptr && hero->Length())
 		{
@@ -1027,6 +1079,7 @@ Windows::Foundation::IAsyncAction^ NotificationTask::UpdateToast(String^ caption
 			}
 
 			notifier->Show(notification);
+			LogDiagnostic(L"native.toast.submitted", L"result=success");
 		}
 		catch (Exception ^ ex)
 		{

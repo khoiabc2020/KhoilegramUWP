@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
@@ -259,8 +259,12 @@ namespace Khoilegram.ViewModels
             System.Diagnostics.Debug.WriteLine("Finalizing DialogViewModel");
         }
 
+        private bool _disposed;
+
         public void Dispose()
         {
+            if (_disposed) return;
+            _disposed = true;
             System.Diagnostics.Debug.WriteLine("Disposing DialogViewModel");
 
             Aggregator.Unsubscribe(this);
@@ -769,97 +773,107 @@ namespace Khoilegram.ViewModels
                 }
                 catch { }
 
-                if (_isLoadingNextSlice || _isLoadingPreviousSlice || (_chat?.Id != chat.Id && _migratedChat?.Id != chat.Id) || Items.Count < 1 || IsLastSliceLoaded == true)
+                if (_disposed || _isLoadingNextSlice || _isLoadingPreviousSlice || (_chat?.Id != chat.Id && _migratedChat?.Id != chat.Id) || Items.Count < 1 || IsLastSliceLoaded == true)
+                {
+                    return;
+                }
+
+                var maxId = Items.FirstOrDefault(x => x != null && x.Id != 0)?.Id;
+                if (maxId == null)
                 {
                     return;
                 }
 
                 _isLoadingNextSlice = true;
                 IsLoading = true;
-
-                System.Diagnostics.Debug.WriteLine("DialogViewModel: LoadNextSliceAsync");
-
-                //var first = Items.FirstOrDefault(x => x.Id != 0);
-                //if (first is TLMessage firstMessage && firstMessage.Media is TLMessageMediaGroup groupMedia)
-                //{
-                //    first = groupMedia.Layout.Messages.FirstOrDefault();
-                //}
-
-                //var maxId = first?.Id ?? int.MaxValue;
-                var maxId = Items.FirstOrDefault(x => x != null && x.Id != 0)?.Id;
-                if (maxId == null)
+                try
                 {
-                    _isLoadingNextSlice = false;
-                    IsLoading = false;
-
-                    return;
-                }
-
-                System.Diagnostics.Debug.WriteLine("DialogViewModel: LoadNextSliceAsync: Begin request");
-
-                var threadId = _threadId;
-                Function func;
-                if (threadId != 0)
-                {
-                    func = CreateThreadHistory(chat.Id, threadId, maxId.Value, 0, 50);
-                }
-                else if (_type == DialogType.Pinned)
-                {
-                    func = ModernTdlibCompatibility.CreateSearchChatMessages(chat.Id, null, string.Empty, null, maxId.Value, 0, 50, new SearchMessagesFilterPinned());
-                }
-                else
-                {
-                    func = new GetChatHistory(chat.Id, maxId.Value, 0, 50, false);
-                }
-
-                var response = await ProtoService.SendAsync(func);
-                if (TryGetMessageList(response, out IList<Message> messages))
-                {
-                    if (_chat?.Id != chat.Id || _threadId != threadId)
+                    var threadId = _threadId;
+                    var limit = PerformanceManager.GetChatHistoryPageSize(init);
+                    Function func;
+                    if (threadId != 0)
                     {
-                        _isLoadingNextSlice = false;
-                        IsLoading = false;
-
-                        return;
+                        func = CreateThreadHistory(chat.Id, threadId, maxId.Value, 0, limit);
                     }
-
-                    if (messages.Count > 0)
+                    else if (_type == DialogType.Pinned)
                     {
-                        SetScrollMode(ItemsUpdatingScrollMode.KeepLastItemInView, force);
-                        Logs.Logger.Debug(Logs.Target.Chat, "Setting scroll mode to KeepLastItemInView");
+                        func = ModernTdlibCompatibility.CreateSearchChatMessages(chat.Id, null, string.Empty, null, maxId.Value, 0, 50, new SearchMessagesFilterPinned());
                     }
-
-                    var replied = messages.OrderByDescending(x => x.Id).Select(x => _messageFactory.Create(this, x)).ToList();
-                    await ProcessMessagesAsync(chat, replied);
-
-                    foreach (var message in replied)
+                    else
                     {
-                        if (message.Content is MessageChatUpgradeFrom chatUpgradeFrom)
+                        func = new GetChatHistory(chat.Id, maxId.Value, 0, limit, false);
+                    }
+                    var response = await ProtoService.SendAsync(func);
+                    if (_disposed) return;
+                    if (TryGetMessageList(response, out IList<Message> messages))
+                    {
+                        if (_chat?.Id != chat.Id || _threadId != threadId)
                         {
-                            var chatUpgradeTo = await PrepareMigratedAsync(chatUpgradeFrom.BasicGroupId);
-                            if (chatUpgradeTo != null)
+                            return;
+                        }
+                        var replied = messages
+                            .GroupBy(x => x.Id)
+                            .Select(g => g.First())
+                            .OrderByDescending(x => x.Id)
+                            .Select(x => _messageFactory.Create(this, x))
+                            .ToList();
+                        await ProcessMessagesAsync(chat, replied);
+                        if (_disposed || _chat?.Id != chat.Id || _threadId != threadId) return;
+
+                        if (replied.Count > 0)
+                        {
+                            var scrollMode = !ApiInfo.IsFullExperience && !init
+                                ? ItemsUpdatingScrollMode.KeepItemsInView
+                                : ItemsUpdatingScrollMode.KeepLastItemInView;
+                            SetScrollMode(scrollMode, force);
+                        }
+                        var insertions = new List<MessageViewModel>(replied.Count);
+                        foreach (var message in replied)
+                        {
+                            if (message.Id != 0 && Items.ContainsKey(message.Id))
                             {
-                                Items.Insert(0, chatUpgradeTo);
+                                continue;
+                            }
+
+                            if (message.Content is MessageChatUpgradeFrom chatUpgradeFrom)
+                            {
+                                var chatUpgradeTo = await PrepareMigratedAsync(chatUpgradeFrom.BasicGroupId);
+                                if (_disposed) return;
+                                if (chatUpgradeTo != null)
+                                {
+                                    insertions.Add(chatUpgradeTo);
+                                }
+                            }
+                            else
+                            {
+                                insertions.Add(message);
                             }
                         }
-                        else
+
+                        if (insertions.Count > 0)
                         {
-                            Items.Insert(0, message);
+                            // Capture immediately before insertion, after network and album processing.
+                            var restore = !init && !ApiInfo.IsFullExperience
+                                ? ListField?.CaptureHistoryPosition() : null;
+                            Items.InsertRangeBatched(0, insertions);
+                            restore?.Invoke();
                         }
 
-                        //var index = InsertMessageInOrder(Messages, message);
-                    }
-
-                    IsLastSliceLoaded = replied.IsEmpty();
-
-                    if (replied.IsEmpty())
-                    {
-                        await AddHeaderAsync();
+                        IsLastSliceLoaded = replied.IsEmpty();
+                        if (replied.IsEmpty())
+                        {
+                            await AddHeaderAsync();
+                        }
                     }
                 }
-
-                _isLoadingNextSlice = false;
-                IsLoading = false;
+                finally
+                {
+                    _isLoadingNextSlice = false;
+                    if (!_disposed)
+                    {
+                        IsLoading = false;
+                    }
+                }
 
                 LoadPinnedMessagesSliceAsync(maxId.Value, VerticalAlignment.Top);
             }
@@ -890,101 +904,78 @@ namespace Khoilegram.ViewModels
                 }
                 catch { }
 
-                if (_isLoadingNextSlice || _isLoadingPreviousSlice || _chat?.Id != chat.Id || Items.Count < 1)
+                if (_disposed || _isLoadingNextSlice || _isLoadingPreviousSlice || _chat?.Id != chat.Id || Items.Count < 1)
                 {
                     return;
                 }
-
-
-                _isLoadingPreviousSlice = true;
-                IsLoading = true;
-
-                //if (last)
-                //{
-                //    UpdatingScrollMode = force ? UpdatingScrollMode.ForceKeepLastItemInView : UpdatingScrollMode.KeepLastItemInView;
-                //}
-                //else
-                //{
-                //    UpdatingScrollMode = force ? UpdatingScrollMode.ForceKeepItemsInView : UpdatingScrollMode.KeepItemsInView;
-                //}
-
-                System.Diagnostics.Debug.WriteLine("DialogViewModel: LoadPreviousSliceAsync");
 
                 var maxId = Items.LastOrDefault(x => x != null && x.Id != 0)?.Id;
                 if (maxId == null)
                 {
-                    _isLoadingPreviousSlice = false;
-                    IsLoading = false;
-
                     return;
                 }
 
-                //for (int i = 0; i < Messages.Count; i++)
-                //{
-                //    if (Messages[i].Id != 0 && Messages[i].Id < maxId)
-                //    {
-                //        maxId = Messages[i].Id;
-                //    }
-                //}
-
-                var threadId = _threadId;
-                Function func;
-                if (threadId != 0)
+                _isLoadingPreviousSlice = true;
+                IsLoading = true;
+                try
                 {
-                    func = CreateThreadHistory(chat.Id, threadId, maxId.Value, -49, 50);
-                }
-                else if (_type == DialogType.Pinned)
-                {
-                    func = ModernTdlibCompatibility.CreateSearchChatMessages(chat.Id, null, string.Empty, null, maxId.Value, -49, 50, new SearchMessagesFilterPinned());
-                }
-                else
-                {
-                    func = new GetChatHistory(chat.Id, maxId.Value, -49, 50, false);
-                }
-
-                var response = await ProtoService.SendAsync(func);
-                if (TryGetMessageList(response, out IList<Message> messages))
-                {
-                    if (_chat?.Id != chat.Id || _threadId != threadId)
+                    var threadId = _threadId;
+                    var limit = PerformanceManager.GetChatHistoryPageSize(init);
+                    Function func;
+                    if (threadId != 0)
                     {
-                        _isLoadingPreviousSlice = false;
-                        IsLoading = false;
-
-                        return;
+                        func = CreateThreadHistory(chat.Id, threadId, maxId.Value, 1 - limit, limit);
                     }
-
-                    if (messages.Any(x => !Items.ContainsKey(x.Id)))
+                    else if (_type == DialogType.Pinned)
                     {
-                        SetScrollMode(ItemsUpdatingScrollMode.KeepItemsInView, true);
-                        Logs.Logger.Debug(Logs.Target.Chat, "Setting scroll mode to KeepItemsInView");
+                        func = ModernTdlibCompatibility.CreateSearchChatMessages(chat.Id, null, string.Empty, null, maxId.Value, -49, 50, new SearchMessagesFilterPinned());
                     }
                     else
                     {
-                        SetScrollMode(ItemsUpdatingScrollMode.KeepLastItemInView, true);
-                        Logs.Logger.Debug(Logs.Target.Chat, "Setting scroll mode to KeepLastItemInView");
+                        func = new GetChatHistory(chat.Id, maxId.Value, 1 - limit, limit, false);
                     }
-
-                    var added = false;
-
-                    var replied = messages.OrderBy(x => x.Id).Select(x => _messageFactory.Create(this, x)).ToList();
-                    await ProcessMessagesAsync(chat, replied);
-
-                    foreach (var message in replied)
+                    var response = await ProtoService.SendAsync(func);
+                    if (_disposed) return;
+                    if (TryGetMessageList(response, out IList<Message> messages))
                     {
-                        var index = InsertMessageInOrder(Items, message);
-                        if (index > -1)
+                        if (_chat?.Id != chat.Id || _threadId != threadId)
                         {
-                            added = true;
+                            return;
+                        }
+                        var added = false;
+                        var replied = messages
+                        .GroupBy(x => x.Id)
+                        .Select(g => g.First())
+                        .OrderBy(x => x.Id)
+                        .Select(x => _messageFactory.Create(this, x))
+                        .ToList();
+                        await ProcessMessagesAsync(chat, replied);
+                        if (_disposed || _chat?.Id != chat.Id || _threadId != threadId) return;
+
+                        var mode = replied.Any(x => !Items.ContainsKey(x.Id))
+                            ? ItemsUpdatingScrollMode.KeepItemsInView
+                            : ItemsUpdatingScrollMode.KeepLastItemInView;
+                        SetScrollMode(mode, true);
+                        foreach (var message in replied)
+                        {
+                            var index = InsertMessageInOrder(Items, message);
+                            if (index > -1)
+                            {
+                                added = true;
+                            }
                         }
 
-                        //Messages.Add(message);
+                        IsFirstSliceLoaded = !added || IsEndReached();
                     }
-
-                    IsFirstSliceLoaded = !added || IsEndReached();
                 }
-
-                _isLoadingPreviousSlice = false;
-                IsLoading = false;
+                finally
+                {
+                    _isLoadingPreviousSlice = false;
+                    if (!_disposed)
+                    {
+                        IsLoading = false;
+                    }
+                }
 
                 LoadPinnedMessagesSliceAsync(maxId.Value, VerticalAlignment.Bottom);
             }
@@ -1353,7 +1344,7 @@ namespace Khoilegram.ViewModels
 
         public async Task LoadMessageSliceAsync(long? previousId, long maxId, VerticalAlignment alignment = VerticalAlignment.Center, double? pixel = null, ScrollIntoViewAlignment? direction = null, bool? disableAnimation = null, bool second = false, Func<bool> isCurrent = null)
         {
-            if (isCurrent?.Invoke() == false ||
+            if (_disposed || isCurrent?.Invoke() == false ||
                 (_type != DialogType.History && _type != DialogType.Thread && _type != DialogType.Pinned))
             {
                 return;
@@ -1416,7 +1407,7 @@ namespace Khoilegram.ViewModels
 
             using (await _loadMoreLock.WaitAsync())
             {
-                if (_isLoadingNextSlice || _isLoadingPreviousSlice || _chat?.Id != chat.Id || isCurrent?.Invoke() == false)
+                if (_disposed || _isLoadingNextSlice || _isLoadingPreviousSlice || _chat?.Id != chat.Id || isCurrent?.Invoke() == false)
                 {
                     return;
                 }
@@ -1451,14 +1442,38 @@ namespace Khoilegram.ViewModels
                 }
                 else
                 {
-                    func = new GetChatHistory(chat.Id, maxId, -25, 50, false);
+                    var pageSize = alignment == VerticalAlignment.Center ? 50 : PerformanceManager.GetChatHistoryPageSize(true);
+                    func = new GetChatHistory(chat.Id, maxId, -(pageSize / 2), pageSize, false);
                 }
 
+                var historyClock = System.Diagnostics.Stopwatch.StartNew();
                 var send = ProtoService.SendAsync(func);
 
-                if (alignment != VerticalAlignment.Center)
+                var canUseCache = (_type == DialogType.History || _type == DialogType.Thread)
+                    && !(chat.Type is ChatTypeSecret)
+                    && alignment == VerticalAlignment.Bottom
+                    && isCurrent == null;
+                var paintedFromCache = false;
+                if (canUseCache && Items.Count == 0 && ChatHistoryCache.TryGet(chat.Id, threadId, out var cachedMessages))
+                {
+                    var cachedReplied = cachedMessages
+                        .Select(x => _messageFactory.Create(this, x))
+                        .ToList();
+                    if (cachedReplied.Count > 0)
+                    {
+                        _groupedMessages.Clear();
+                        SetScrollMode(ItemsUpdatingScrollMode.KeepLastItemInView, true);
+                        ProcessMessageDetails(chat, cachedReplied);
+                        Items.ReplaceWith(cachedReplied);
+                        paintedFromCache = true;
+                        Logs.PushDiagnostics.Write("perf.history.cache", $"count={cachedReplied.Count};ms={historyClock.ElapsedMilliseconds}");
+                    }
+                }
+
+                if (alignment != VerticalAlignment.Center && !paintedFromCache)
                 {
                     var wait = await Task.WhenAny(send, Task.Delay(200));
+                    if (_disposed) return;
                     if (wait != send)
                     {
                         Items.Clear();
@@ -1466,6 +1481,8 @@ namespace Khoilegram.ViewModels
                 }
 
                 var response = await send;
+                var fetchMs = historyClock.ElapsedMilliseconds;
+                if (_disposed) return;
 #if MODERN_TDLIB
                 if (threadId < 0 && _threadId == threadId && _chat?.Id == chat.Id)
                 {
@@ -1476,12 +1493,23 @@ namespace Khoilegram.ViewModels
 #endif
                 if (TryGetMessageList(response, out IList<Message> messages))
                 {
-                    var replied = messages.OrderBy(x => x.Id).Select(x => _messageFactory.Create(this, x)).ToList();
+                    if (canUseCache && messages.Count > 0)
+                    {
+                        ChatHistoryCache.Set(chat.Id, threadId, messages);
+                    }
+
+                    var replied = messages
+                        .GroupBy(x => x.Id)
+                        .Select(g => g.First())
+                        .OrderBy(x => x.Id)
+                        .Select(x => _messageFactory.Create(this, x))
+                        .ToList();
                     if (!ProtoService.Options.DisableAnimatedEmoji && Settings.IsLargeEmojiEnabled)
                     {
                         await ProcessEmojiAsync(chat, replied);
                     }
 
+                    if (_disposed) return;
                     if (_chat?.Id != chat.Id || _threadId != threadId || isCurrent?.Invoke() == false)
                     {
                         _isLoadingNextSlice = false;
@@ -1513,24 +1541,17 @@ namespace Khoilegram.ViewModels
                         for (int i = 0; i < replied.Count; i++)
                         {
                             var current = replied[i];
-                            if (current.Id > lastReadMessageId)
+                            if (current.Id > lastReadMessageId && !current.IsOutgoing)
                             {
-                                if (target == null && !current.IsOutgoing)
-                                {
-                                    target = current;
-                                    index = i;
-                                }
-                                else if (current.IsOutgoing)
-                                {
-                                    target = current;
-                                    index = -1;
-                                }
+                                target = current;
+                                index = i;
+                                break;
                             }
                         }
 
                         if (target != null)
                         {
-                            if (index > 0)
+                            if (index > 0 || (index == 0 && maxId == lastReadMessageId && chat.UnreadCount > 0))
                             {
                                 replied.Insert(index, _messageFactory.Create(this, ModernTdlibCompatibility.CreateMessage(0, target.SenderId, target.ChatId, null, null, target.IsOutgoing, target.IsChannelPost, target.Date, new MessageHeaderUnread())));
                             }
@@ -1558,6 +1579,7 @@ namespace Khoilegram.ViewModels
                     if (replied.Count > 0 && replied[0].Content is MessageChatUpgradeFrom chatUpgradeFrom)
                     {
                         var chatUpgradeTo = await PrepareMigratedAsync(chatUpgradeFrom.BasicGroupId);
+                        if (_disposed) return;
                         if (chatUpgradeTo != null)
                         {
                             replied[0] = chatUpgradeTo;
@@ -1567,6 +1589,7 @@ namespace Khoilegram.ViewModels
                     if (isCurrent?.Invoke() != false)
                     {
                         Items.ReplaceWith(replied);
+                        Logs.PushDiagnostics.Write("perf.history", $"count={replied.Count};fetch_ms={fetchMs};total_ms={historyClock.ElapsedMilliseconds}");
 
                         IsLastSliceLoaded = null;
                         IsFirstSliceLoaded = IsEndReached();
@@ -1582,7 +1605,7 @@ namespace Khoilegram.ViewModels
                 _isLoadingPreviousSlice = false;
                 IsLoading = false;
 
-                if (isCurrent?.Invoke() != false)
+                if (!_disposed && isCurrent?.Invoke() != false)
                 {
                     LoadPinnedMessagesSliceAsync(maxId, VerticalAlignment.Center);
                 }
@@ -1735,6 +1758,7 @@ namespace Khoilegram.ViewModels
         private async Task ProcessEmojiAsync(Chat chat, IList<MessageViewModel> messages)
         {
             StickerSet set = null;
+            Task<StickerSet> pendingSet = null;
 #if MODERN_TDLIB
             var animatedTotal = 0;
             var animatedWithSticker = 0;
@@ -1753,13 +1777,15 @@ namespace Khoilegram.ViewModels
 
                         if (set == null)
                         {
-                            set = await ProtoService.GetAnimatedSetAsync(AnimatedSetType.Emoji);
-                            //message.GeneratedContent = new MessageBigEmoji(text.Text, count);
+                            // Never block the entire history page on an optional sticker download.
+                            pendingSet = pendingSet ?? ProtoService.GetAnimatedSetAsync(AnimatedSetType.Emoji);
+                            if (pendingSet.Status == TaskStatus.RanToCompletion) set = await pendingSet;
                         }
 
                         if (set == null)
                         {
-                            break;
+                            message.GeneratedContent = new MessageBigEmoji(text.Text, count);
+                            continue;
                         }
 
                         var emoji = Emoji.RemoveModifiers(text.Text.Text, false);
@@ -1771,7 +1797,7 @@ namespace Khoilegram.ViewModels
                             if (string.Equals(stickerEmoji, emoji, StringComparison.OrdinalIgnoreCase))
                             {
                                 message.GeneratedContent = ModernTdlibCompatibility.CreateMessageSticker(sticker);
-                                continue;
+                                break;
                             }
                         }
 
@@ -2293,68 +2319,7 @@ namespace Khoilegram.ViewModels
                 AccessToken = accessToken;
             }
 
-#pragma warning disable CS4014
-            if (_type == DialogType.ScheduledMessages)
-            {
-                Logs.Logger.Debug(Logs.Target.Chat, string.Format("{0} - Loadings scheduled messages", chat.Id));
 
-                LoadScheduledSliceAsync();
-            }
-            else if (_type == DialogType.EventLog)
-            {
-                Logs.Logger.Debug(Logs.Target.Chat, string.Format("{0} - Loadings event log", chat.Id));
-
-                LoadEventLogSliceAsync();
-            }
-            else if (state.TryGet("message_id", out long navigation))
-            {
-                Logs.Logger.Debug(Logs.Target.Chat, string.Format("{0} - Loading messages from specific id", chat.Id));
-
-                state.Remove("message_id");
-                LoadMessageSliceAsync(null, navigation);
-            }
-            else
-            {
-                bool TryRemove(long chatId, out long v1, out long v2)
-                {
-                    var a = Settings.Chats.TryRemove(chat.Id, _threadId, ChatSetting.ReadInboxMaxId, out v1);
-                    var b = Settings.Chats.TryRemove(chat.Id, _threadId, ChatSetting.Index, out v2);
-                    return a && b;
-                }
-
-                GetThreadReadState(chat, out var lastReadMessageId, out var lastMessageId);
-
-                if (TryRemove(chat.Id, out long readInboxMaxId, out long start) &&
-                    readInboxMaxId == lastReadMessageId &&
-                    start < lastReadMessageId)
-                {
-                    if (Settings.Chats.TryRemove(chat.Id, _threadId, ChatSetting.Pixel, out double pixel))
-                    {
-                        Logs.Logger.Debug(Logs.Target.Chat, string.Format("{0} - Loading messages from specific pixel", chat.Id));
-
-                        LoadMessageSliceAsync(null, start, VerticalAlignment.Bottom, pixel);
-                    }
-                    else
-                    {
-                        Logs.Logger.Debug(Logs.Target.Chat, string.Format("{0} - Loading messages from specific id, pixel missing", chat.Id));
-
-                        LoadMessageSliceAsync(null, start, VerticalAlignment.Bottom);
-                    }
-                }
-                else /*if (chat.UnreadCount > 0)*/
-                {
-                    Logs.Logger.Debug(Logs.Target.Chat, string.Format("{0} - Loading messages from LastReadInboxMessageId: {1}", chat.Id, chat.LastReadInboxMessageId));
-
-                    LoadMessageSliceAsync(null, lastReadMessageId, VerticalAlignment.Top);
-                }
-                //else
-                //{
-                //    Logs.Logger.Debug(Logs.Target.Chat, string.Format("{0} - Loading messages from LastMessageId: {1}", chat.Id, chat.LastMessage?.Id));
-
-                //    LoadMessageSliceAsync(null, chat.LastMessage?.Id ?? long.MaxValue, VerticalAlignment.Bottom);
-                //}
-            }
-#pragma warning restore CS4014
 
 #if MOCKUP
             int TodayDate(int hour, int minute)
@@ -2492,6 +2457,80 @@ namespace Khoilegram.ViewModels
             ShowReplyMarkup(chat);
             ShowDraftMessage(chat);
             ShowSwitchInline(state);
+
+#pragma warning disable CS4014
+            if (_type == DialogType.ScheduledMessages)
+            {
+                Logs.Logger.Debug(Logs.Target.Chat, string.Format("{0} - Loadings scheduled messages", chat.Id));
+
+                LoadScheduledSliceAsync();
+            }
+            else if (_type == DialogType.EventLog)
+            {
+                Logs.Logger.Debug(Logs.Target.Chat, string.Format("{0} - Loadings event log", chat.Id));
+
+                LoadEventLogSliceAsync();
+            }
+            else if (state.TryGet("message_id", out long navigation))
+            {
+                Logs.Logger.Debug(Logs.Target.Chat, string.Format("{0} - Loading messages from specific id", chat.Id));
+
+                state.Remove("message_id");
+                LoadMessageSliceAsync(null, navigation);
+            }
+            else
+            {
+                bool TryRemove(long chatId, out long v1, out long v2)
+                {
+                    var a = Settings.Chats.TryRemove(chat.Id, _threadId, ChatSetting.ReadInboxMaxId, out v1);
+                    var b = Settings.Chats.TryRemove(chat.Id, _threadId, ChatSetting.Index, out v2);
+                    return a && b;
+                }
+
+                GetThreadReadState(chat, out var lastReadMessageId, out var lastMessageId);
+
+                var hasSavedPosition = TryRemove(chat.Id, out long readInboxMaxId, out long start);
+                if (_type == DialogType.History && _threadId == 0 &&
+                    (chat.Type is ChatTypeBasicGroup || (chat.Type is ChatTypeSupergroup groupType && !groupType.IsChannel)))
+                {
+                    // Prefer the unread boundary over a stale saved position.
+                    Settings.Chats.TryRemove(chat.Id, _threadId, ChatSetting.Pixel, out double ignoredPixel);
+                    if (chat.UnreadCount > 0)
+                        LoadMessageSliceAsync(null, lastReadMessageId, VerticalAlignment.Top, disableAnimation: true);
+                    else
+                        LoadMessageSliceAsync(null, lastMessageId, VerticalAlignment.Bottom, disableAnimation: true);
+                }
+                else if (hasSavedPosition &&
+                    readInboxMaxId == lastReadMessageId &&
+                    start < lastReadMessageId)
+                {
+                    if (Settings.Chats.TryRemove(chat.Id, _threadId, ChatSetting.Pixel, out double pixel))
+                    {
+                        Logs.Logger.Debug(Logs.Target.Chat, string.Format("{0} - Loading messages from specific pixel", chat.Id));
+
+                        LoadMessageSliceAsync(null, start, VerticalAlignment.Bottom, pixel);
+                    }
+                    else
+                    {
+                        Logs.Logger.Debug(Logs.Target.Chat, string.Format("{0} - Loading messages from specific id, pixel missing", chat.Id));
+
+                        LoadMessageSliceAsync(null, start, VerticalAlignment.Bottom);
+                    }
+                }
+                else /*if (chat.UnreadCount > 0)*/
+                {
+                    Logs.Logger.Debug(Logs.Target.Chat, string.Format("{0} - Loading messages from LastReadInboxMessageId: {1}", chat.Id, chat.LastReadInboxMessageId));
+
+                    LoadMessageSliceAsync(null, lastReadMessageId, VerticalAlignment.Top);
+                }
+                //else
+                //{
+                //    Logs.Logger.Debug(Logs.Target.Chat, string.Format("{0} - Loading messages from LastMessageId: {1}", chat.Id, chat.LastMessage?.Id));
+
+                //    LoadMessageSliceAsync(null, chat.LastMessage?.Id ?? long.MaxValue, VerticalAlignment.Bottom);
+                //}
+            }
+#pragma warning restore CS4014
 
             if (_type == DialogType.History && App.DataPackages.TryRemove(chat.Id, out DataPackageView package))
             {
@@ -3725,18 +3764,41 @@ namespace Khoilegram.ViewModels
 
         public async Task JumpToDateAsync(Func<bool> onDateSelected = null)
         {
-            var dialog = new CalendarPopup();
-            dialog.MaxDate = DateTimeOffset.Now.Date;
-
-            var confirm = await dialog.ShowQueuedAsync();
-            if (confirm == ContentDialogResult.Primary && dialog.SelectedDates.Count > 0 &&
-                (onDateSelected == null || onDateSelected()))
+            var chat = _chat;
+            if (chat == null || _disposed) return;
+            DateTimeOffset selected;
+            var today = DateTimeOffset.Now.Date;
+            if (!ApiInfo.IsFullExperience)
             {
-                var first = dialog.SelectedDates.FirstOrDefault();
-                var offset = first.Date.ToTimestamp();
-
-                await LoadDateSliceAsync(offset);
+                var picker = new CalendarView
+                {
+                    MaxDate = new DateTimeOffset(today),
+                    SelectionMode = CalendarViewSelectionMode.Single,
+                    HorizontalAlignment = HorizontalAlignment.Stretch
+                };
+                picker.SelectedDates.Add(new DateTimeOffset(today));
+                var popup = new ContentPopup
+                {
+                    Title = Strings.Resources.JumpToDate,
+                    Content = picker,
+                    PrimaryButtonText = Strings.Resources.OK,
+                    SecondaryButtonText = Strings.Resources.Cancel
+                };
+                if (await popup.ShowQueuedAsync() != ContentDialogResult.Primary || picker.SelectedDates.Count == 0)
+                    return;
+                selected = picker.SelectedDates[0];
             }
+            else
+            {
+                var popup = new CalendarPopup { MaxDate = today };
+                if (await popup.ShowQueuedAsync() != ContentDialogResult.Primary || popup.SelectedDates.Count == 0)
+                    return;
+                selected = popup.SelectedDates[0];
+            }
+
+            if (_disposed || _chat?.Id != chat.Id || (onDateSelected != null && !onDateSelected()))
+                return;
+            await LoadDateSliceAsync((selected.Date > today ? today : selected.Date).ToTimestamp());
         }
 
         #endregion
@@ -3916,7 +3978,10 @@ namespace Khoilegram.ViewModels
                     if (textRequired.IsOptional)
                     {
                         input.SecondaryButtonText = Strings.Additional.ReportSkip;
-                        input.CloseButtonText = Strings.Resources.Cancel;
+                        if (ApiInfo.IsUniversalApiContract5Present)
+                        {
+                            input.CloseButtonText = Strings.Resources.Cancel;
+                        }
                     }
                     else
                     {
@@ -4182,6 +4247,44 @@ namespace Khoilegram.ViewModels
         public bool ContainsKey(long id)
         {
             return _messages.Contains(id);
+        }
+
+        protected override void ClearItems()
+        {
+            _messages.Clear();
+            base.ClearItems();
+        }
+
+        public void InsertRangeBatched(int index, IEnumerable<MessageViewModel> items)
+        {
+            if (items == null) throw new ArgumentNullException(nameof(items));
+
+            var insertions = items as IList<MessageViewModel> ?? items.ToList();
+            if (insertions.Count == 0) return;
+            if (index < 0 || index > Count) throw new ArgumentOutOfRangeException(nameof(index));
+
+            // UWP ListView / ItemsStackPanel does not reliably handle multi-item
+            // NotifyCollectionChangedAction.Add events (it can duplicate or misplace
+            // containers when inserting at index 0). Emit spec-compliant single-item
+            // inserts while deduplicating against existing message IDs.
+            foreach (var item in insertions)
+            {
+                if (item == null || (item.Id != 0 && _messages.Contains(item.Id)))
+                {
+                    continue;
+                }
+
+                Insert(index, item);
+            }
+        }
+
+        internal void UpdateMessageId(long previousId, long currentId)
+        {
+            if (previousId != currentId)
+            {
+                _messages.Remove(previousId);
+                _messages.Add(currentId);
+            }
         }
 
         protected override void InsertItem(int index, MessageViewModel item)

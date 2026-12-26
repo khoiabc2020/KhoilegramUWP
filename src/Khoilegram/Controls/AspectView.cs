@@ -13,6 +13,8 @@ namespace Khoilegram.Controls
 {
     public class AspectView : Grid
     {
+        public bool ScaleChatMedia { get; set; }
+
         #region Constraint
 
         public object Constraint
@@ -35,7 +37,9 @@ namespace Khoilegram.Controls
         {
             if (Constraint == null)
             {
-                return base.MeasureOverride(availableSize);
+                return base.MeasureOverride(ScaleChatMedia
+                    ? ChatMediaLayout.GetBounds(availableSize, Theme.ChatMediaScale)
+                    : availableSize);
             }
 
             var availableWidth = Math.Min(availableSize.Width, Math.Min(double.IsNaN(Width) ? double.PositiveInfinity : Width, MaxWidth));
@@ -205,7 +209,7 @@ namespace Khoilegram.Controls
                 }
                 else
                 {
-                    constraint = photo.Sizes.OrderByDescending(x => x.Width).FirstOrDefault();
+                    constraint = ScaleChatMedia ? photo.GetBig() : photo.Sizes.OrderByDescending(x => x.Width).FirstOrDefault();
                 }
             }
             else if (constraint is ChatPhoto chatPhoto)
@@ -262,6 +266,15 @@ namespace Khoilegram.Controls
             {
                 width = 900;
                 height = 1600;
+            }
+
+            if (ScaleChatMedia)
+            {
+                var scale = Theme.ChatMediaScale;
+                var bounds = ChatMediaLayout.GetBounds(new Size(availableWidth, availableHeight), scale);
+                var size = ChatMediaLayout.Fit(width * scale, height * scale, bounds);
+                base.MeasureOverride(size);
+                return size;
             }
 
             if (width == 0 && height == 0)

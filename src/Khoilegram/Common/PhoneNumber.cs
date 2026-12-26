@@ -7,6 +7,33 @@ namespace Khoilegram.Common
 {
     public class PhoneNumber
     {
+        public static bool TryGetInputDigits(string input, out string digits)
+        {
+            var text = (input ?? string.Empty).Trim();
+            var result = new StringBuilder(text.Length);
+            for (var index = 0; index < text.Length; index++)
+            {
+                var character = text[index];
+                if (char.IsDigit(character))
+                {
+                    result.Append((char)('0' + (int)char.GetNumericValue(character)));
+                }
+                else if (!char.IsWhiteSpace(character) && character != '-' && character != '(' && character != ')' &&
+                    character != '.' && character != '\u2011' && character != '\u2013' && (index != 0 || character != '+'))
+                {
+                    digits = string.Empty;
+                    return false;
+                }
+            }
+
+            digits = result.ToString();
+            if (digits.StartsWith("00", StringComparison.Ordinal))
+            {
+                digits = digits.Substring(2);
+            }
+            return true;
+        }
+
         public static string Format(string number)
         {
             if (number.Any(x => x < '0' || x > '9'))
@@ -174,6 +201,7 @@ namespace Khoilegram.Common
                             }
                         break;
                     case '5':
+                        if (len > 1 && number[1] == '8') return new[] { 2, 3, 3, 4, 2 };
                         if (len > 1) switch (number[1])
                             {
                                 case '9':

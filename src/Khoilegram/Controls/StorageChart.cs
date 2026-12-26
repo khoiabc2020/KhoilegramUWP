@@ -60,7 +60,7 @@ namespace Khoilegram.Controls
 
             var width = Math.Max(THICKNESS, Math.Min((float)finalSize.Width, (float)finalSize.Height));
 
-            foreach (var ellipse in _geometries)
+            foreach (var ellipse in _geometries ?? Array.Empty<CompositionEllipseGeometry>())
             {
                 ellipse.Radius = new Vector2((width / 2) - (THICKNESS / 2));
                 ellipse.Center = new Vector2(width / 2);
@@ -74,25 +74,6 @@ namespace Khoilegram.Controls
         {
             get => _items;
             set => SetItems(value);
-        }
-
-        /// <summary>
-        /// In old .NET Frameworks Missing Array.Fill-Method
-        /// </summary>
-        /// <typeparam name="T"></typeparam>
-        /// <param name="array"></param>
-        /// <param name="value"></param>
-        private static void Fill<T>(T[] array, T value)
-        {
-            if (array == null)
-            {
-                throw new ArgumentNullException("array");
-            }
-
-            for (int i = 0; i < array.Length; i++)
-            {
-                array[i] = value;
-            }
         }
 
         private void SetItems(IList<StorageChartItem> items)
@@ -109,12 +90,10 @@ namespace Khoilegram.Controls
             _visual.Shapes.Clear();
 
             _values = items.Select(x => (float)x.Size).ToArray();
-            _visible = new bool[_values.Length];
+            _visible = items.Select(item => item.IsVisible).ToArray();
 
             _geometries = new CompositionEllipseGeometry[_values.Length];
             _shapes = new CompositionShape[_values.Length];
-
-            Fill(_visible, true);
 
             var width = Math.Max(THICKNESS, Math.Min((float)ActualWidth, (float)ActualHeight));
 
@@ -136,7 +115,9 @@ namespace Khoilegram.Controls
                 _visual.Shapes.Add(shape);
             }
 
-            Update(0, true);
+            var firstVisible = Array.FindIndex(_visible, visible => visible);
+            if (firstVisible >= 0)
+                Update(firstVisible, true);
         }
 
         public void Update(int index, bool v)
@@ -281,6 +262,8 @@ namespace Khoilegram.Controls
 
         public Color Stroke { get; set; }
 
+        public Windows.UI.Xaml.Media.Brush LegendBrush => new Windows.UI.Xaml.Media.SolidColorBrush(Stroke);
+
         public bool IsVisible { get; set; } = true;
 
         protected List<FileType> _types;
@@ -300,6 +283,7 @@ namespace Khoilegram.Controls
                     Stroke = Color.FromArgb(0xFF, 0x32, 0x7F, 0xE5);
                     break;
                 case FileTypeVideo fileTypeVideo:
+                case FileTypeAnimation _:
                     Name = Strings.Resources.LocalVideoCache;
                     Stroke = Color.FromArgb(0xFF, 0xDE, 0xBA, 0x08);
                     break;
@@ -332,6 +316,39 @@ namespace Khoilegram.Controls
             _types.Add(statistics.FileType);
             Size += statistics.Size;
             return this;
+        }
+
+        internal static IList<StorageChartItem> GroupByMedia(IEnumerable<StorageStatisticsByFileType> entries)
+        {
+            return entries.Where(entry => entry.FileType != null && entry.Size > 0 &&
+                    !(entry.FileType is FileTypeProfilePhoto) && !(entry.FileType is FileTypeWallpaper))
+                .GroupBy(entry => GetMediaGroup(entry.FileType))
+                .Select(group =>
+                {
+                    var items = group.ToList();
+                    var item = new StorageChartItem(items[0]);
+                    foreach (var entry in items.Skip(1))
+                        item.Add(entry);
+                    return item;
+                })
+                .OrderByDescending(item => item.Size)
+                .ToList();
+        }
+
+        private static Type GetMediaGroup(FileType type)
+        {
+            switch (type)
+            {
+                case FileTypePhoto _: return typeof(FileTypePhoto);
+                case FileTypeAnimation _:
+                case FileTypeVideo _: return typeof(FileTypeVideo);
+                case FileTypeDocument _: return typeof(FileTypeDocument);
+                case FileTypeAudio _: return typeof(FileTypeAudio);
+                case FileTypeVoiceNote _:
+                case FileTypeVideoNote _: return typeof(FileTypeVoiceNote);
+                case FileTypeSticker _: return typeof(FileTypeSticker);
+                default: return typeof(FileType);
+            }
         }
     }
 }

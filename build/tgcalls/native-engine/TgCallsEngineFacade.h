@@ -74,6 +74,10 @@ struct CallConfiguration {
     bool isVideo = false;
     std::wstring cameraDeviceId;
     bool cameraIsFront = true;
+    std::wstring proxyHost;
+    uint16_t proxyPort = 0;
+    std::wstring proxyUsername;
+    std::wstring proxyPassword;
     NetworkType initialNetworkType = NetworkType::Unknown;
     std::vector<uint8_t> encryptionKey;
     std::vector<EndpointConfiguration> endpoints;

@@ -1,0 +1,232 @@
+diff --git a/modules/video_coding/codecs/h264/win/encoder/h264_encoder_mf_impl.cc b/modules/video_coding/codecs/h264/win/encoder/h264_encoder_mf_impl.cc
+--- a/modules/video_coding/codecs/h264/win/encoder/h264_encoder_mf_impl.cc
++++ b/modules/video_coding/codecs/h264/win/encoder/h264_encoder_mf_impl.cc
+@@ -449,30 +449,36 @@
+ 
+ int H264EncoderMFImpl::Encode(const VideoFrame& frame,
+                               const std::vector<VideoFrameType>* frame_types) {
+-  if (!inited_) {
+-    return WEBRTC_VIDEO_CODEC_UNINITIALIZED;
+-  }
+-
++  const auto frame_buffer = frame.video_frame_buffer();
++  const auto width = static_cast<UINT32>(frame_buffer->width());
++  const auto height = static_cast<UINT32>(frame_buffer->height());
++  UINT32 target_bps = 0;
++  UINT32 frame_rate = 0;
++  bool reconfigure;
+   {
+-    rtc::scoped_refptr<webrtc::VideoFrameBuffer> frame_buffer =
+-        frame.video_frame_buffer();
+-    int cur_width = frame_buffer->width();
+-    int cur_height = frame_buffer->height();
+-    int64_t now = rtc::TimeMillis();
+-
+     webrtc::MutexLock lock(&crit_);
+-    // Reset the encoder configuration if necessary.
+-    bool res_changed = cur_width != (int)width_ || cur_height != (int)height_;
+-    bool should_change_rate_now =
+-        rate_change_requested_ &&
+-        (now - last_rate_change_time_rtc_ms) > kMinIntervalBetweenRateChangesMs;
+-    if (res_changed || should_change_rate_now) {
+-      int res = ReconfigureSinkWriter(cur_width, cur_height, next_target_bps_,
+-                                      next_frame_rate_);
+-      if (FAILED(res)) {
+-        return res;
+-      }
++    if (!inited_ || !sinkWriter_) {
++      return WEBRTC_VIDEO_CODEC_UNINITIALIZED;
++    }
++
++    const auto resolution_changed = width != width_ || height != height_;
++    const auto rate_due = rate_change_requested_ &&
++        (rtc::TimeMillis() - last_rate_change_time_rtc_ms >=
++         kMinIntervalBetweenRateChangesMs);
++    reconfigure = resolution_changed || rate_due;
++    if (reconfigure) {
++      target_bps = rate_change_requested_ ? next_target_bps_ : target_bps_;
++      frame_rate = rate_change_requested_ ? next_frame_rate_ : frame_rate_;
+       rate_change_requested_ = false;
++    }
++  }
++
++  // ReleaseWriter drains Media Foundation and takes crit_ itself. Never call
++  // it while holding crit_, including immediately after a resolution change.
++  if (reconfigure) {
++    const auto result = ReconfigureSinkWriter(width, height, target_bps, frame_rate);
++    if (result != WEBRTC_VIDEO_CODEC_OK) {
++      return result;
+     }
+   }
+ 
+@@ -481,12 +487,14 @@
+       if (frameType == VideoFrameType::kVideoFrameKey) {
+         RTC_LOG(LS_INFO) << "Key frame requested in H264 encoder.";
+         ComPtr<IMFSinkWriterEncoderConfig> encoderConfig;
+-        sinkWriter_.As(&encoderConfig);
+         ComPtr<IMFAttributes> encoderAttributes;
+-        MFCreateAttributes(&encoderAttributes, 1);
+-        encoderAttributes->SetUINT32(CODECAPI_AVEncVideoForceKeyFrame, TRUE);
+-        encoderConfig->PlaceEncodingParameters(streamIndex_,
+-                                               encoderAttributes.Get());
++        if (sinkWriter_ && SUCCEEDED(sinkWriter_.As(&encoderConfig)) &&
++            SUCCEEDED(MFCreateAttributes(&encoderAttributes, 1)) &&
++            SUCCEEDED(encoderAttributes->SetUINT32(
++                CODECAPI_AVEncVideoForceKeyFrame, TRUE))) {
++          encoderConfig->PlaceEncodingParameters(streamIndex_,
++                                                 encoderAttributes.Get());
++        }
+         break;
+       }
+     }
+@@ -650,103 +658,55 @@
+   }
+ }
+ 
+-#define DYNAMIC_FPS
+-#define DYNAMIC_BITRATE
+-
+ void H264EncoderMFImpl::SetRates(const RateControlParameters& parameters) {
+-  RTC_LOG(LS_INFO) << "H264EncoderMFImpl::SetRates("
+-                   << parameters.bitrate.get_sum_kbps() << "kbps "
+-                   << parameters.framerate_fps << "fps)";
+-
+-  // This may happen. Ignore it.
+-  if (parameters.framerate_fps == 0) {
+-    RTC_LOG(LS_ERROR) << "FPS == 0";
++  const auto bitrate_bps = parameters.bitrate.get_sum_bps();
++  if (bitrate_bps == 0 || parameters.framerate_fps < 1.0) {
+     return;
+   }
+ 
+-  int64_t now = rtc::TimeMillis();
+   webrtc::MutexLock lock(&crit_);
+-
+-  // Checked under the lock rather than before it: ReleaseWriter clears
+-  // sinkWriter_ while holding crit_, so a check made outside can pass and the
+-  // writer be gone by the time ReconfigureSinkWriter runs below.
+-  if (sinkWriter_ == nullptr) {
+-    RTC_LOG(LS_ERROR) << "WEBRTC_VIDEO_CODEC_UNINITIALIZED";
++  if (!inited_ || !sinkWriter_) {
+     return;
+   }
+-
+-  int64_t time_to_wait_before_rate_change =
+-      kMinIntervalBetweenRateChangesMs - (now - last_rate_change_time_rtc_ms);
+-  if (time_to_wait_before_rate_change > 0) {
+-    // Delay rate update until the interval has passed.
+-    RTC_LOG(LS_INFO) << "Postponing this SetRates() in "
+-                     << time_to_wait_before_rate_change << " ms.\n";
+-    next_target_bps_ = parameters.bitrate.get_sum_kbps() * 1000;
+-    next_frame_rate_ = parameters.framerate_fps;
+-    rate_change_requested_ = true;
+-    return;
+-  }
+-  // Update the configuration.
+-  ReconfigureSinkWriter(width_, height_,
+-                        parameters.bitrate.get_sum_kbps() * 1000,
+-                        parameters.framerate_fps);
++  next_target_bps_ = bitrate_bps;
++  next_frame_rate_ = static_cast<UINT32>(parameters.framerate_fps);
++  rate_change_requested_ = true;
+ }
+ 
+ int H264EncoderMFImpl::ReconfigureSinkWriter(UINT32 new_width,
+                                              UINT32 new_height,
+                                              UINT32 new_target_bps,
+                                              UINT32 new_frame_rate) {
+-  // NOTE: must be called under crit_ lock.
+-  RTC_LOG(LS_INFO) << "H264EncoderMFImpl::ResetSinkWriter() " << new_width
+-                   << "x" << new_height << "@" << new_frame_rate << " "
+-                   << new_target_bps / 1000 << "kbps";
+-  bool resUpdated = false;
+-  bool bitrateUpdated = false;
+-  bool fpsUpdated = false;
+-
+-  if (width_ != new_width || height_ != new_height) {
+-    resUpdated = true;
+-    width_ = new_width;
+-    height_ = new_height;
+-  }
+-
+-#ifdef DYNAMIC_BITRATE
+-  // Ignore small changes.
+-  if (std::abs((int)target_bps_ - (int)new_target_bps) >
+-      target_bps_ * kMinRateVariation) {
+-    bitrateUpdated = true;
+-    target_bps_ = new_target_bps;
+-  }
+-#endif
+-
+-#ifdef DYNAMIC_FPS
+-  // Ignore small changes.
+-  if (std::abs((int)frame_rate_ - (int)new_frame_rate) >
+-      frame_rate_ * kMinRateVariation) {
+-    fpsUpdated = true;
+-    frame_rate_ = new_frame_rate;
+-  }
+-#endif
+-
+-  if (resUpdated || bitrateUpdated || fpsUpdated) {
+-    EncodedImageCallback* tempCallback = encodedCompleteCallback_;
+-    ReleaseWriter();
+-    {
+-      webrtc::MutexLock lock(&callbackCrit_);
+-      encodedCompleteCallback_ = tempCallback;
+-    }
+-    int res = InitWriter();
+-    if (res != WEBRTC_VIDEO_CODEC_OK) {
+-      // Reporting success here left the encoder with no sink writer and no
+-      // indication that anything had gone wrong.
+-      RTC_LOG(LS_ERROR) << "ReconfigureSinkWriter: InitWriter failed: " << res;
+-      return res;
+-    }
+-
++  const auto resolution_changed = width_ != new_width || height_ != new_height;
++  const auto bitrate_changed =
++      std::abs(static_cast<double>(target_bps_) - new_target_bps) >
++      target_bps_ * kMinRateVariation;
++  // WebRTC already paces the frames supplied to Encode. Small FPS changes
++  // alone should not tear down and recreate the hardware encoder.
++  const auto fps_changed =
++      std::abs(static_cast<double>(frame_rate_) - new_frame_rate) >
++      frame_rate_ * 0.25;
++
++  if (!resolution_changed && !bitrate_changed && !fps_changed) {
+     last_rate_change_time_rtc_ms = rtc::TimeMillis();
+-  }
+-
+-  return WEBRTC_VIDEO_CODEC_OK;
++    return WEBRTC_VIDEO_CODEC_OK;
++  }
++
++  EncodedImageCallback* callback;
++  {
++    webrtc::MutexLock lock(&callbackCrit_);
++    callback = encodedCompleteCallback_;
++  }
++  ReleaseWriter();
++  width_ = new_width;
++  height_ = new_height;
++  target_bps_ = new_target_bps;
++  frame_rate_ = new_frame_rate;
++  {
++    webrtc::MutexLock lock(&callbackCrit_);
++    encodedCompleteCallback_ = callback;
++  }
++  return InitWriter();
+ }
+ 
+ VideoEncoder::EncoderInfo H264EncoderMFImpl::GetEncoderInfo() const {
+diff --git a/modules/video_coding/codecs/h264/win/decoder/h264_decoder_mf_impl.cc b/modules/video_coding/codecs/h264/win/decoder/h264_decoder_mf_impl.cc
+--- a/modules/video_coding/codecs/h264/win/decoder/h264_decoder_mf_impl.cc
++++ b/modules/video_coding/codecs/h264/win/decoder/h264_decoder_mf_impl.cc
+@@ -278,6 +278,8 @@
+     //       MF_E_TRANSFORM_NEED_MORE_INPUT often (too many log messages).
+     DWORD status;
+     hr = decoder_->ProcessOutput(0, 1, &output_data_buffer, &status);
++    ComPtr<IMFCollection> events;
++    events.Attach(output_data_buffer.pEvents);
+ 
+     if (FAILED(hr))
+       return hr; /* can return MF_E_TRANSFORM_NEED_MORE_INPUT or

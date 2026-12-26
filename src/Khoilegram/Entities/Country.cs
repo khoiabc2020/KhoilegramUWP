@@ -53,6 +53,7 @@ namespace Khoilegram.Entities
             {
                 dictionary[country.GetKey()].Add(country);
                 keyed[country.PhoneCode] = country;
+                LongestPhoneCode = System.Math.Max(LongestPhoneCode, country.PhoneCode.Length);
             }
 
             GroupedCountries = list;
@@ -62,6 +63,24 @@ namespace Khoilegram.Entities
         public static readonly List<KeyedList<string, Country>> GroupedCountries;
 
         public static readonly Dictionary<string, Country> KeyedCountries;
+        private static readonly int LongestPhoneCode;
+
+        public static Country FindByPhonePrefix(string digits, Country preferred = null)
+        {
+            for (var length = System.Math.Min(digits.Length, LongestPhoneCode); length > 0; length--)
+            {
+                var prefix = digits.Substring(0, length);
+                if (preferred?.PhoneCode == prefix)
+                {
+                    return preferred;
+                }
+                if (KeyedCountries.TryGetValue(prefix, out var country))
+                {
+                    return country;
+                }
+            }
+            return null;
+        }
 
         public static readonly IList<Country> Countries = new List<Country>
         {

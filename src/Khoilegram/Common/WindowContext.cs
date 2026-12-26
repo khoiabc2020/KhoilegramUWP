@@ -33,6 +33,8 @@ namespace Khoilegram.Common
         private readonly int _id;
 
         private readonly ILifetimeService _lifetime;
+        private bool _keyboardIsVisible;
+        private bool _keyboardNavigationBarOverride;
 
         public TLWindowContext(Window window, int id)
             : base(window)
@@ -130,7 +132,7 @@ namespace Khoilegram.Common
                 return;
             }
 
-            var hide = SettingsService.Current.Appearance.HidePhoneNavigationBar;
+            var hide = SettingsService.Current.Appearance.HidePhoneNavigationBar && !_keyboardIsVisible;
             try
             {
                 var view = Windows.UI.ViewManagement.ApplicationView.GetForCurrentView();
@@ -154,6 +156,38 @@ namespace Khoilegram.Common
             catch (Exception error)
             {
                 PushDiagnostics.Write("phone.chrome", $"result=failed;hresult=0x{error.HResult:X8}");
+            }
+        }
+
+        public void SetKeyboardNavigationBarVisible(bool keyboardVisible)
+        {
+            _keyboardIsVisible = keyboardVisible;
+            if (ApiInfo.IsFullExperience)
+            {
+                return;
+            }
+
+            try
+            {
+                var view = Windows.UI.ViewManagement.ApplicationView.GetForCurrentView();
+                var hideWhenIdle = SettingsService.Current.Appearance.HidePhoneNavigationBar;
+                if (keyboardVisible && hideWhenIdle && view.IsFullScreenMode)
+                {
+                    view.ExitFullScreenMode();
+                    _keyboardNavigationBarOverride = true;
+                }
+                else if (!keyboardVisible && _keyboardNavigationBarOverride)
+                {
+                    _keyboardNavigationBarOverride = false;
+                    if (hideWhenIdle && !view.IsFullScreenMode)
+                    {
+                        view.TryEnterFullScreenMode();
+                    }
+                }
+            }
+            catch (Exception error)
+            {
+                PushDiagnostics.Write("phone.chrome.keyboard", $"result=failed;visible={keyboardVisible};hresult=0x{error.HResult:X8}");
             }
         }
 

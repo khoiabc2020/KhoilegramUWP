@@ -101,7 +101,11 @@ namespace Khoilegram.ViewModels.Users
         public RelayCommand SendCommand { get; }
         private async void SendExecute()
         {
-            var phoneNumber = _phoneNumber?.Trim('+').Replace(" ", string.Empty);
+            if (!Khoilegram.Common.PhoneNumber.TryGetInputDigits(_phoneNumber, out var phoneNumber) || phoneNumber.Length == 0)
+            {
+                await MessagePopup.ShowAsync(Strings.Resources.InvalidPhoneNumber, Strings.Resources.AppName, Strings.Resources.OK);
+                return;
+            }
 
             var response = await ProtoService.SendAsync(ModernTdlibCompatibility.CreateImportContacts(phoneNumber, _firstName, _lastName));
             if (response is ImportedContacts imported)

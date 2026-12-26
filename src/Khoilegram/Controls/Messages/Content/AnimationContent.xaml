@@ -12,8 +12,7 @@
     Background="Black"
     MinWidth="{ThemeResource TelegramMediaMinWidth}"
     MinHeight="{ThemeResource TelegramMediaMinHeight}"
-    MaxWidth="{ThemeResource TelegramMediaMaxWidth}"
-    MaxHeight="{ThemeResource TelegramMediaMaxHeight}">
+    ScaleChatMedia="True">
 
     <Image x:Name="Texture" Stretch="UniformToFill"/>
 

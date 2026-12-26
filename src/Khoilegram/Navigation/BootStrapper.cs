@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using Khoilegram.Common;
 using Khoilegram.Navigation.Services;
 using Khoilegram.Services.ViewService;
+using Khoilegram.Views.Host;
 using Windows.ApplicationModel;
 using Windows.ApplicationModel.Activation;
 using Windows.ApplicationModel.ExtendedExecution;
@@ -56,6 +57,10 @@ namespace Khoilegram.Navigation
         private UISettings _uiSettings;
         public UISettings UISettings => _uiSettings = _uiSettings ?? new UISettings();
 
+        private enum MobileBackSource { System, Accelerator }
+        private MobileBackSource? _lastMobileBackSource;
+        private long _lastMobileBackTimestamp;
+
         #region Debug
 
         [Conditional("DEBUG")]
@@ -82,6 +87,12 @@ namespace Khoilegram.Navigation
             keyboard.AfterBackGesture = (key) =>
             {
                 DebugWrite(caller: nameof(keyboard.AfterBackGesture));
+
+                if (!ApiInfo.IsFullExperience && key == Windows.System.VirtualKey.GoBack)
+                {
+                    RouteMobileBack(MobileBackSource.Accelerator);
+                    return;
+                }
 
                 var handled = false;
                 RaiseBackRequested(key, ref handled);
@@ -279,23 +290,46 @@ namespace Khoilegram.Navigation
 
         private void BackHandler(object sender, BackRequestedEventArgs args)
         {
-            DebugWrite();
+            if (args.Handled)
+            {
+                return;
+            }
 
+            if (!ApiInfo.IsFullExperience)
+            {
+                args.Handled = true;
+                RouteMobileBack(MobileBackSource.System);
+                return;
+            }
+
+            var preventDefaultBack = NavigationService?.CanGoBack == false;
             var handled = false;
-            if (ApiInfo.IsPhoneContractPresent)
+            RaiseBackRequested(Windows.System.VirtualKey.GoBack, ref handled);
+            args.Handled = handled || preventDefaultBack;
+        }
+
+        private void RouteMobileBack(MobileBackSource source)
+        {
+            var timestamp = Stopwatch.GetTimestamp();
+            // A phone can report the same press through more than one input API.
+            if (_lastMobileBackSource.HasValue && _lastMobileBackSource.Value != source &&
+                timestamp - _lastMobileBackTimestamp < Stopwatch.Frequency / 10)
             {
-                if (NavigationService?.CanGoBack == true)
-                {
-                    handled = true;
-                }
-            }
-            else
-            {
-                handled = (NavigationService?.CanGoBack == false);
+                return;
             }
 
-            RaiseBackRequested(Windows.System.VirtualKey.GoBack, ref handled);
-            args.Handled = handled;
+            _lastMobileBackSource = source;
+            _lastMobileBackTimestamp = timestamp;
+            try
+            {
+                var handled = false;
+                RaiseBackRequested(Windows.System.VirtualKey.GoBack, ref handled);
+                Logs.PushDiagnostics.Write("nav.back.mobile", $"source={source};routed={handled}");
+            }
+            catch (Exception ex)
+            {
+                Logs.PushDiagnostics.WriteException("nav.back.failed", ex, $"source={source}");
+            }
         }
 
         #endregion
@@ -350,6 +384,7 @@ namespace Khoilegram.Navigation
                 {
                     Logs.PushDiagnostics.Write("nav.back.route", $"handler=dialog;type={dialog.GetType().Name}");
                     dialog.Hide();
+                    handled = true;
                     return;
                 }
                 else if (key == Windows.System.VirtualKey.Escape)
@@ -357,6 +392,13 @@ namespace Khoilegram.Navigation
                     handled = args.Handled = true;
                     return;
                 }
+            }
+
+            if (!ApiInfo.IsFullExperience && Window.Current.Content is RootPage root)
+            {
+                root.RouteBack(args);
+                handled = args.Handled;
+                return;
             }
 
             foreach (var frame in WindowContext.GetForCurrentView().NavigationServices.Select(x => x.FrameFacade).Reverse())
@@ -371,6 +413,7 @@ namespace Khoilegram.Navigation
             {
                 Logs.PushDiagnostics.Write("nav.back.route", "handler=root_go_back");
                 NavigationService?.GoBack();
+                handled = true;
             }
             else
             {

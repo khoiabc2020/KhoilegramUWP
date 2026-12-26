@@ -57,13 +57,9 @@ namespace Khoilegram.Controls.Messages
             {
                 DateLabel.Text = string.Empty;
             }
-            else if (message.ForwardInfo.IsImportedForward())
+            else if (message.ImportInfo != null)
             {
-                var original = Utils.UnixTimestampToDateTime(message.ForwardInfo.Date);
-                var date = BindConvert.Current.ShortDate.Format(original);
-                var time = BindConvert.Current.ShortTime.Format(original);
-
-                DateLabel.Text = string.Format("{0}, {1} {2} {3}", date, time, "Imported", BindConvert.Current.Date(message.Date));
+                DateLabel.Text = "Imported · " + BindConvert.Current.Date(message.Date);
             }
             else
             {
@@ -243,9 +239,10 @@ namespace Khoilegram.Controls.Messages
             }
 
             DateTime? original = null;
-            if (message.ForwardInfo != null)
+            var originalTimestamp = message.ImportInfo?.Date ?? message.ForwardInfo?.Date ?? 0;
+            if (originalTimestamp > 0)
             {
-                original = BindConvert.Current.DateTime(message.ForwardInfo.Date);
+                original = BindConvert.Current.DateTime(originalTimestamp);
             }
 
             if (original != null)

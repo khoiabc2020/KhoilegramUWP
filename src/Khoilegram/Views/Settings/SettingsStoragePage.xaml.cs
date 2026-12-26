@@ -1,5 +1,7 @@
 ﻿using Telegram.Td.Api;
 using Khoilegram.Common;
+using System;
+using System.ComponentModel;
 using Khoilegram.Controls;
 using Khoilegram.Converters;
 using Khoilegram.ViewModels.Settings;
@@ -16,6 +18,34 @@ namespace Khoilegram.Views.Settings
         {
             InitializeComponent();
             DataContext = TLContainer.Current.Resolve<SettingsStorageViewModel>();
+            Loaded += (_, __) =>
+            {
+                ViewModel.PropertyChanged -= ViewModel_PropertyChanged;
+                ViewModel.PropertyChanged += ViewModel_PropertyChanged;
+                UpdateMediaBreakdown();
+            };
+            Unloaded += (_, __) => ViewModel.PropertyChanged -= ViewModel_PropertyChanged;
+        }
+
+        private void ViewModel_PropertyChanged(object sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(SettingsStorageViewModel.TotalStatistics))
+                UpdateMediaBreakdown();
+        }
+
+        private void UpdateMediaBreakdown()
+        {
+            var statistics = ViewModel.TotalStatistics?.ByFileType;
+            var items = statistics == null ? Array.Empty<StorageChartItem>() : StorageChartItem.GroupByMedia(statistics);
+            MediaTypes.ItemsSource = items;
+            UsageChart.Items = items;
+            UsageChart.Visibility = items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        private void MediaCategory_Click(object sender, RoutedEventArgs e)
+        {
+            if ((sender as FrameworkElement)?.DataContext is StorageChartItem category && ViewModel.TotalStatistics != null)
+                ViewModel.Clear(ViewModel.TotalStatistics, category);
         }
 
         private void OnContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
@@ -76,16 +106,9 @@ namespace Khoilegram.Views.Settings
             {
                 return Strings.Resources.KeepMediaForever;
             }
-            else if (days < 7)
-            {
-                return Locale.Declension("Days", days);
-            }
-            else if (days < 30)
-            {
-                return Locale.Declension("Weeks", 1);
-            }
-
-            return Locale.Declension("Months", 1);
+            if (days % 30 == 0) return Locale.Declension("Months", days / 30);
+            if (days % 7 == 0) return Locale.Declension("Weeks", days / 7);
+            return Locale.Declension("Days", days);
         }
 
         private string ConvertFastSize(StorageStatisticsFast value)

@@ -1,4 +1,5 @@
 ﻿using System;
+using Khoilegram.Common;
 using Khoilegram.Navigation;
 using Windows.System;
 using Windows.UI.Core;
@@ -22,7 +23,7 @@ namespace Khoilegram.Services.Keyboard
 
         public void Cleanup()
         {
-            _window.Dispatcher.AcceleratorKeyActivated -= CoreDispatcher_AcceleratorKeyActivated;
+            _context.AcceleratorKeyActivated -= CoreDispatcher_AcceleratorKeyActivated;
             _window.PointerPressed -= CoreWindow_PointerPressed;
         }
 
@@ -36,10 +37,10 @@ namespace Khoilegram.Services.Keyboard
             var args = KeyboardEventArgs(e.VirtualKey);
             args.EventArgs = e;
 
-            try { KeyDown?.Invoke(args); }
-            finally
+            KeyDown?.Invoke(args);
+            if (!ApiInfo.IsFullExperience && e.VirtualKey == VirtualKey.GoBack && args.Handled)
             {
-                e.Handled = e.Handled;
+                e.Handled = true;
             }
         }
 

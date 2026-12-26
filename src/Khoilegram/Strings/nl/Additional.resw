@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -144,4 +144,16 @@
   </data>
   <data name="TransparentTabBars" xml:space="preserve"><value>Doorschijnende tabbladenbalken</value></data>
   <data name="ReduceEffects" xml:space="preserve"><value>Effecten verminderen</value></data>
+  <data name="LiveTile" xml:space="preserve"><value>Live Tile</value></data>
+  <data name="LiveTileEnabled" xml:space="preserve"><value>Berichten op de live-tegel weergeven</value></data>
+  <data name="StorageShowMoreChats" xml:space="preserve"><value>Meer chats tonen</value></data>
+  <data name="StorageCacheLimit" xml:space="preserve"><value>Limiet voor mediacache</value></data>
+  <data name="StorageCacheLimitDefault" xml:space="preserve"><value>Standaard</value></data>
+  <data name="StorageCachedMedia" xml:space="preserve"><value>Media in de cache</value></data>
+  <data name="StorageByChat" xml:space="preserve"><value>Opslag per chat</value></data>
+  <data name="StorageNoRemovableCache" xml:space="preserve"><value>Er zijn geen mediabestanden die uit de cache kunnen worden gewist.</value></data>
+  <data name="StorageFreed" xml:space="preserve"><value>{0} aan mediaopslag vrijgemaakt.</value></data>
+  <data name="ComposerSendAs" xml:space="preserve">
+    <value>Versturen als</value>
+  </data>
 </root>

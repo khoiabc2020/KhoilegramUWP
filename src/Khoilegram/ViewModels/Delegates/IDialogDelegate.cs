@@ -17,7 +17,7 @@ namespace Khoilegram.ViewModels.Delegates
         void UpdateChatUnreadMentionCount(Chat chat, int unreadMentionCount);
         void UpdateChatDefaultDisableNotification(Chat chat, bool defaultDisableNotification);
 #if MODERN_TDLIB
-        void UpdateChatMessageSender(Chat chat, MessageSender messageSenderId);
+        void UpdateChatMessageSender(Chat chat);
 #endif
         void UpdateChatOnlineMemberCount(Chat chat, int count);
 

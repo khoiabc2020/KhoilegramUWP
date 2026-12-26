@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Telegram.Td.Api;
 using Khoilegram.Collections;
+using Khoilegram.Common;
 using Khoilegram.Services;
 using Windows.UI.Xaml.Navigation;
 
@@ -75,16 +76,60 @@ namespace Khoilegram.ViewModels.Users
                             return Array.Empty<Chat>();
                         }
 
-                        var result = new List<Chat>();
+                        var missingIds = new List<long>();
+                        var orderedIds = new List<long>();
+                        var resolved = new Dictionary<long, Chat>();
                         foreach (var id in chats.ChatIds.Distinct())
                         {
                             if (!_seen.Contains(id))
                             {
-                                var chat = _protoService.GetChat(id) ?? (await _protoService.SendAsync(new GetChat(id))) as Chat;
+                                orderedIds.Add(id);
+                                var chat = _protoService.GetChat(id);
                                 if (chat != null)
                                 {
-                                    result.Add(chat);
+                                    resolved[id] = chat;
                                 }
+                                else
+                                {
+                                    missingIds.Add(id);
+                                }
+                            }
+                        }
+
+                        if (missingIds.Count > 0)
+                        {
+                            var maxConcurrency = PerformanceManager.MaxConcurrentMetadataRequests;
+                            using (var gate = new System.Threading.SemaphoreSlim(maxConcurrency, maxConcurrency))
+                            {
+                                var fetched = await System.Threading.Tasks.Task.WhenAll(missingIds.Select(async id =>
+                                {
+                                    await gate.WaitAsync();
+                                    try
+                                    {
+                                        return (Id: id, Chat: (await _protoService.SendAsync(new GetChat(id))) as Chat);
+                                    }
+                                    finally
+                                    {
+                                        gate.Release();
+                                    }
+                                }));
+
+                                foreach (var entry in fetched)
+                                {
+                                    if (entry.Chat != null)
+                                    {
+                                        resolved[entry.Id] = entry.Chat;
+                                    }
+                                }
+                            }
+                        }
+
+                        var result = new List<Chat>();
+                        foreach (var id in orderedIds)
+                        {
+                            if (resolved.TryGetValue(id, out var chat))
+                            {
+                                result.Add(chat);
                             }
                         }
 

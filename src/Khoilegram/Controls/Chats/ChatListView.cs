@@ -7,6 +7,7 @@ using Khoilegram.Common;
 using Khoilegram.Controls.Messages;
 using Khoilegram.ViewModels;
 using Windows.Foundation;
+using Windows.UI.Core;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Controls.Primitives;
@@ -20,8 +21,14 @@ namespace Khoilegram.Controls.Chats
 
         public ScrollViewer ScrollingHost { get; private set; }
         public ItemsStackPanel ItemsStack { get; private set; }
+        internal bool SuppressTouchActivation { get; set; }
 
         private bool _loadingMore = false;
+        private bool _scrollInProgress;
+        private double _lastScrollOffset;
+        private const int MobilePrefetchRows = 16;
+        private bool _restoreBottomOnNextLoad;
+        private int _loadGeneration;
         private LoadedImageSurface _replySwipeIcon;
 
         internal LoadedImageSurface GetReplySwipeIcon()
@@ -56,20 +63,47 @@ namespace Khoilegram.Controls.Chats
 
         private async void OnLoaded(object sender, RoutedEventArgs e)
         {
+            var loadGeneration = ++_loadGeneration;
+            _lastScrollOffset = ScrollingHost?.VerticalOffset ?? 0;
+            var restoreBottom = _restoreBottomOnNextLoad;
+            _restoreBottomOnNextLoad = false;
             var panel = ItemsPanelRoot as ItemsStackPanel;
             if (panel != null)
             {
                 ItemsStack = panel;
+                if (ApiInfo.IsFullExperience) panel.CacheLength = 3;
                 ItemsStack.SizeChanged += Panel_SizeChanged;
 
                 SetScrollMode();
             }
 
             await FillShortViewportAsync();
+
+            if (restoreBottom)
+            {
+                await Dispatcher.RunAsync(CoreDispatcherPriority.Low, () =>
+                {
+                    if (loadGeneration != _loadGeneration)
+                    {
+                        return;
+                    }
+
+                    InvalidateMeasure();
+                    UpdateLayout();
+                    ScrollingHost?.UpdateLayout();
+                    ScrollToBottom();
+                    SetScrollMode(ItemsUpdatingScrollMode.KeepLastItemInView, true);
+                });
+            }
         }
 
         private void OnUnloaded(object sender, RoutedEventArgs e)
         {
+            _loadGeneration++;
+            _scrollInProgress = false;
+            _restoreBottomOnNextLoad = ScrollingHost != null
+                && ScrollingHost.ScrollableHeight - ScrollingHost.VerticalOffset <= 120;
+
             if (ItemsStack != null)
             {
                 ItemsStack.SizeChanged -= Panel_SizeChanged;
@@ -86,6 +120,7 @@ namespace Khoilegram.Controls.Chats
             ScrollingHost = (ScrollViewer)GetTemplateChild("ScrollViewer");
             if (ScrollingHost != null)
             {
+                _lastScrollOffset = ScrollingHost.VerticalOffset;
                 ScrollingHost.ViewChanged += ScrollingHost_ViewChanged;
             }
 
@@ -97,7 +132,7 @@ namespace Khoilegram.Controls.Chats
         private async Task FillShortViewportAsync()
         {
             var viewModel = ViewModel;
-            if (_loadingMore || ItemsStack == null || viewModel == null || Items.Count == 0 ||
+            if (_loadingMore || _scrollInProgress || ItemsStack == null || viewModel == null || Items.Count == 0 ||
                 ScrollingHost == null || ScrollingHost.ScrollableHeight >= 200)
             {
                 return;
@@ -111,10 +146,15 @@ namespace Khoilegram.Controls.Chats
                     await viewModel.LoadNextSliceAsync(false, true);
                 }
 
-                if (ItemsStack != null && ViewModel == viewModel && viewModel.IsFirstSliceLoaded != true)
+                if (!_scrollInProgress && ItemsStack != null && ViewModel == viewModel && viewModel.IsFirstSliceLoaded != true
+                    && (ApiInfo.IsFullExperience || ScrollingHost?.ScrollableHeight < 200))
                 {
                     await viewModel.LoadPreviousSliceAsync(false, true);
                 }
+            }
+            catch (Exception ex)
+            {
+                Logs.PushDiagnostics.WriteException("chat.scroll.fill", ex);
             }
             finally
             {
@@ -124,24 +164,49 @@ namespace Khoilegram.Controls.Chats
 
         private async void ScrollingHost_ViewChanged(object sender, ScrollViewerViewChangedEventArgs e)
         {
+            if (!(sender is ScrollViewer scroll) || !ReferenceEquals(scroll, ScrollingHost)) return;
+            var mobile = !ApiInfo.IsFullExperience;
+            _scrollInProgress = mobile && e.IsIntermediate;
+            // Inserting history during inertia invalidates the visible containers.
+            // Keep the last settled offset so the final event retains the direction.
+            if (_scrollInProgress)
+            {
+                return;
+            }
+            var offset = scroll.VerticalOffset;
+            var delta = offset - _lastScrollOffset;
+            _lastScrollOffset = offset;
+
             var viewModel = ViewModel;
             if (ScrollingHost == null || ItemsStack == null || viewModel == null || _loadingMore || Items.Count == 0)
             {
                 return;
             }
 
-            var needsOlder = ItemsStack.FirstCacheIndex == 0 && viewModel.IsLastSliceLoaded != true;
-            var nearBottom = ItemsStack.LastCacheIndex == Items.Count - 1;
-            if (!needsOlder && !nearBottom)
+            var lastIndex = Items.Count - 1;
+            var nearBottom = ItemsStack.LastCacheIndex == lastIndex;
+            var atTop = mobile && offset <= 1;
+            var atBottom = mobile && scroll.ScrollableHeight - offset <= 1;
+            var prefetchOlder = mobile && delta < 0 && ItemsStack.FirstVisibleIndex >= 0
+                && ItemsStack.FirstVisibleIndex <= MobilePrefetchRows;
+            var prefetchNewer = mobile && delta > 0 && ItemsStack.LastVisibleIndex >= 0
+                && lastIndex - ItemsStack.LastVisibleIndex <= MobilePrefetchRows;
+            var needsOlder = viewModel.IsLastSliceLoaded != true
+                && (atTop || prefetchOlder || (ItemsStack.FirstCacheIndex == 0
+                    && (!mobile || ItemsStack.FirstVisibleIndex <= MobilePrefetchRows)));
+            var needsNewer = viewModel.IsFirstSliceLoaded != true
+                && (atBottom || prefetchNewer || (nearBottom
+                    && (!mobile || lastIndex - ItemsStack.LastVisibleIndex <= MobilePrefetchRows)));
+            if (!needsOlder && !needsNewer)
             {
-                return;
-            }
-
-            if (!needsOlder && viewModel.IsFirstSliceLoaded == true)
-            {
-                if (!e.IsIntermediate && ScrollingHost.ScrollableHeight - ScrollingHost.VerticalOffset < 120)
+                if (!e.IsIntermediate && nearBottom && viewModel.IsFirstSliceLoaded == true
+                    && scroll.ScrollableHeight - offset < 120)
                 {
                     SetScrollMode(ItemsUpdatingScrollMode.KeepLastItemInView, true);
+                }
+                else if (mobile && !e.IsIntermediate)
+                {
+                    await FillShortViewportAsync();
                 }
                 return;
             }
@@ -158,10 +223,72 @@ namespace Khoilegram.Controls.Chats
                     await viewModel.LoadPreviousSliceAsync(true);
                 }
             }
+            catch (Exception ex)
+            {
+                Logs.PushDiagnostics.WriteException("chat.scroll.load", ex);
+            }
             finally
             {
                 _loadingMore = false;
             }
+        }
+
+        // KeepItemsInView can leave the viewport at offset zero when a page is
+        // prepended at the top. Preserve a real row, including partial visibility.
+        internal Action CaptureHistoryPosition()
+        {
+            var host = ScrollingHost;
+            var panel = ItemsStack;
+            var generation = _loadGeneration;
+            var model = ViewModel;
+            if (host == null || panel == null || model == null || _scrollInProgress ||
+                panel.FirstVisibleIndex < 0 || host.ScrollableHeight <= 0) return null;
+
+            try
+            {
+                var last = Math.Min(Items.Count - 1, panel.LastVisibleIndex);
+                for (var i = panel.FirstVisibleIndex; i <= last; i++)
+                {
+                    if (!(Items[i] is MessageViewModel anchor) || anchor.Id == 0 ||
+                        !(ContainerFromIndex(i) is SelectorItem row) || row.ActualHeight <= 0) continue;
+                    var top = row.TransformToVisual(host).TransformPoint(new Point()).Y;
+                    if (top + row.ActualHeight <= 0 || top >= host.ViewportHeight) continue;
+                    return () =>
+                    {
+                        if (generation != _loadGeneration || host != ScrollingHost ||
+                            model != ViewModel || _scrollInProgress || !Items.Contains(anchor)) return;
+                        try
+                        {
+                            // Measure once per page, never once per inserted message.
+                            UpdateLayout();
+                            var current = ContainerFromItem(anchor) as SelectorItem;
+                            if (current == null)
+                            {
+                                ScrollIntoView(anchor, ScrollIntoViewAlignment.Leading);
+                                UpdateLayout();
+                                current = ContainerFromItem(anchor) as SelectorItem;
+                            }
+                            if (current == null || generation != _loadGeneration || _scrollInProgress ||
+                                host != ScrollingHost || model != ViewModel) return;
+                            var delta = current.TransformToVisual(host).TransformPoint(new Point()).Y - top;
+                            var target = Math.Max(0, Math.Min(host.ScrollableHeight, host.VerticalOffset + delta));
+                            if (Math.Abs(target - host.VerticalOffset) > 0.5)
+                            {
+                                host.ChangeView(null, target, null, true);
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            Logs.PushDiagnostics.WriteException("chat.scroll.restore", ex);
+                        }
+                    };
+                }
+            }
+            catch (Exception ex)
+            {
+                Logs.PushDiagnostics.WriteException("chat.scroll.capture", ex);
+            }
+            return null;
         }
 
         private ItemsUpdatingScrollMode? _pendingMode;

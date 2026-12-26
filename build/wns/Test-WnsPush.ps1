@@ -9,10 +9,11 @@ Separates "Telegram is not sending" from "Microsoft/app is not delivering":
   2. Optionally POSTs a raw notification to the channel URI copied from
      Settings > Diagnostics > Copy WNS channel URI.
      X-WNS-Status=received plus native.task.run/native.raw.received in
-     push-diagnostics.txt proves the package, WNS and background task work, so a
-     missing Telegram push is a server-side credential/api_id mapping problem.
+     push-diagnostics.txt confirms direct WNS delivery to the background task.
+     Telegram registration and delivery are separate checks.
 
-The client secret is read with a secure prompt and is never printed or written to disk.
+The client secret is read with a secure prompt or supplied as a SecureString.
+This script never prints the secret or writes it to disk.
 The access token and channel URI are not printed.
 
 X-WNS-Status=dropped with X-WNS-DeviceConnectionStatus=connected means the phone
@@ -24,8 +25,11 @@ Use -Toast to send a visible toast instead of a raw push; if the toast appears
 while raw pushes are dropped, WNS can reach the phone and the problem is raw/
 background-task delivery on the device.
 
+Use -ValidateOnly to check the arguments and optional APPX identity locally.
+Use -AuthOnly to check the WNS credentials without sending a push.
+
 .EXAMPLE
-.\Test-WnsPush.ps1 -PackageSid 'ms-app://s-1-15-2-...'
+.\Test-WnsPush.ps1 -PackageSid 'ms-app://s-1-15-2-...' -AuthOnly
 .\Test-WnsPush.ps1 -PackageSid 'ms-app://s-1-15-2-...' -ChannelUri (Get-Clipboard)
 .\Test-WnsPush.ps1 -PackageSid 'ms-app://s-1-15-2-...' -Toast
 #>
@@ -36,18 +40,71 @@ param(
 
     [string]$ChannelUri,
 
-    [switch]$Toast
+    [switch]$Toast,
+    [switch]$AuthOnly,
+    [switch]$ValidateOnly,
+    [SecureString]$ClientSecret,
+    [string]$AppxPath,
+    [string]$ExpectedIdentityName,
+    [string]$ExpectedPublisher
 )
 
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-if ($PackageSid -notmatch '^ms-app://s-1-15-2-') {
-    throw 'PackageSid must be the Partner Center value that starts with ms-app://s-1-15-2-.'
+$PackageSid = $PackageSid.Trim()
+if ($PackageSid -match '^s-1-15-2-') {
+    $PackageSid = "ms-app://$PackageSid"
+}
+if ($PackageSid -notmatch '^ms-app://s-1-15-2-(?:[0-9]+-)*[0-9]+$') {
+    throw 'Use the Package SID from Partner Center. The ms-app:// prefix is optional.'
 }
 
-$secure = Read-Host -AsSecureString 'Client secret'
-$bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+if ($AppxPath -or $ExpectedIdentityName -or $ExpectedPublisher) {
+    if (!$AppxPath -or !$ExpectedIdentityName -or !$ExpectedPublisher) {
+        throw 'Supply AppxPath, ExpectedIdentityName, and ExpectedPublisher together.'
+    }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $package = (Get-Item -LiteralPath $AppxPath).FullName
+    $archive = [IO.Compression.ZipFile]::OpenRead($package)
+    try {
+        $entry = $archive.GetEntry('AppxManifest.xml')
+        if ($null -eq $entry) { throw 'AppxManifest.xml is missing from the package.' }
+        $reader = [IO.StreamReader]::new($entry.Open())
+        try { [xml]$manifest = $reader.ReadToEnd() } finally { $reader.Dispose() }
+        $identity = $manifest.Package.Identity
+        if ($identity.Name -cne $ExpectedIdentityName -or $identity.Publisher -cne $ExpectedPublisher) {
+            throw "APPX identity mismatch. Manifest Name='$($identity.Name)', Publisher='$($identity.Publisher)'."
+        }
+        Write-Host "APPX identity matches. Version=$($identity.Version); architecture=$($identity.ProcessorArchitecture)."
+    }
+    finally {
+        $archive.Dispose()
+    }
+}
+
+if (!$AuthOnly -and !$ValidateOnly -and !$ChannelUri) {
+    $ChannelUri = Read-Host 'Channel URI from Settings > Diagnostics (leave blank to authenticate only)'
+}
+
+$channel = $null
+if ($ChannelUri) {
+    if (![Uri]::TryCreate($ChannelUri.Trim(), [UriKind]::Absolute, [ref]$channel) -or
+        $channel.Scheme -ne 'https' -or !$channel.IsDefaultPort -or $channel.UserInfo -or $channel.Fragment -or
+        $channel.DnsSafeHost -notmatch '^[a-z0-9.-]+\.notify\.windows\.com$') {
+        throw 'Use the HTTPS WNS channel URI copied from the app.'
+    }
+}
+
+if ($ValidateOnly) {
+    Write-Host 'Local validation passed. No credentials requested and no push sent.'
+    return
+}
+
+if ($null -eq $ClientSecret) {
+    $ClientSecret = Read-Host -AsSecureString 'Client secret'
+}
+$bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($ClientSecret)
 try {
     $secret = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
 }
@@ -62,11 +119,12 @@ $body = 'grant_type=client_credentials' +
 $secret = $null
 
 try {
-    $auth = Invoke-RestMethod -Method Post -Uri 'https://login.live.com/accesstoken.srf' -ContentType 'application/x-www-form-urlencoded' -Body $body
+    $auth = Invoke-RestMethod -Method Post -Uri 'https://login.live.com/accesstoken.srf' -ContentType 'application/x-www-form-urlencoded' -Body $body -TimeoutSec 20 -MaximumRedirection 0
+    if (!$auth.access_token) { throw 'No access token returned.' }
 }
 catch {
     $status = if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { 'none' }
-    Write-Host "WNS authentication: FAILED (HTTP $status). The Package SID/client secret pair is not valid for WNS." -ForegroundColor Red
+    Write-Host "WNS authentication failed (HTTP $status). Check the network and the Partner Center credentials." -ForegroundColor Red
     exit 1
 }
 finally {
@@ -75,18 +133,9 @@ finally {
 
 Write-Host "WNS authentication: OK (token_type=$($auth.token_type)). These credentials are valid." -ForegroundColor Green
 
-if (-not $ChannelUri) {
-    $ChannelUri = Read-Host 'Channel URI from Settings > Diagnostics (close the app first; leave blank to skip)'
-}
-
-if (-not $ChannelUri) {
-    Write-Host 'No channel URI supplied; skipped the delivery test.'
-    exit 0
-}
-
-$channel = [Uri]$ChannelUri.Trim()
-if ($channel.Scheme -ne 'https' -or $channel.Host -notmatch '\.notify\.windows\.com$') {
-    throw 'ChannelUri must be the https://*.notify.windows.com URI copied from the app.'
+if ($AuthOnly -or $null -eq $channel) {
+    Write-Host 'Delivery test skipped.'
+    return
 }
 
 if ($Toast) {
@@ -111,7 +160,7 @@ $headers = @{
 $contentType = if ($Toast) { 'text/xml' } else { 'application/octet-stream' }
 
 try {
-    $response = Invoke-WebRequest -Method Post -Uri $channel -Headers $headers -ContentType $contentType -Body ([Text.Encoding]::UTF8.GetBytes($payload)) -UseBasicParsing
+    $response = Invoke-WebRequest -Method Post -Uri $channel -Headers $headers -ContentType $contentType -Body ([Text.Encoding]::UTF8.GetBytes($payload)) -UseBasicParsing -TimeoutSec 20 -MaximumRedirection 0
     $wnsStatus = "$($response.Headers['X-WNS-Status'])"
     $connection = "$($response.Headers['X-WNS-DeviceConnectionStatus'])"
     Write-Host "WNS delivery ($($headers['X-WNS-Type'])): HTTP $([int]$response.StatusCode); X-WNS-Status=$wnsStatus; X-WNS-DeviceConnectionStatus=$connection; X-WNS-Msg-ID=$($response.Headers['X-WNS-Msg-ID'])" -ForegroundColor Green
@@ -131,16 +180,7 @@ try {
 catch {
     $r = $_.Exception.Response
     $status = if ($r) { [int]$r.StatusCode } else { 'none' }
-    $description = $_.Exception.Message
-    if ($r) {
-        try {
-            $values = $null
-            if ($r.Headers -is [Net.WebHeaderCollection]) { $description = $r.Headers['X-WNS-Error-Description'] }
-            elseif ($r.Headers.TryGetValues('X-WNS-Error-Description', [ref]$values)) { $description = $values -join ' ' }
-        }
-        catch { }
-    }
-    Write-Host "WNS delivery: FAILED (HTTP $status) $description" -ForegroundColor Red
+    Write-Host "WNS delivery failed (HTTP $status)." -ForegroundColor Red
     if ($status -eq 401) {
         Write-Host 'HTTP 401: the access token was rejected for this channel.'
     }

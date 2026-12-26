@@ -166,7 +166,7 @@ namespace Khoilegram.Views.Supergroups
                         var highligher = new TextHighlighter();
                         highligher.Foreground = new SolidColorBrush(Colors.Red);
                         highligher.Background = new SolidColorBrush(Colors.Transparent);
-                        highligher.Ranges.Add(new TextRange { StartIndex = 1, Length = result.Query.Length });
+                        highligher.Ranges.Add(new Windows.UI.Xaml.Documents.TextRange { StartIndex = 1, Length = result.Query.Length });
 
                         subtitle.TextHighlighters.Add(highligher);
                     }

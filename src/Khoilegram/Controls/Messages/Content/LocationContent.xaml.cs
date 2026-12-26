@@ -13,6 +13,7 @@ namespace Khoilegram.Controls.Messages.Content
     public sealed partial class LocationContent : StackPanel, IContent
     {
         private MessageViewModel _message;
+        private int _mapRequestId;
         public MessageViewModel Message => _message;
 
         public LocationContent(MessageViewModel message)
@@ -31,11 +32,9 @@ namespace Khoilegram.Controls.Messages.Content
                 return;
             }
 
-            var latitude = location.Location.Latitude.ToString(CultureInfo.InvariantCulture);
-            var longitude = location.Location.Longitude.ToString(CultureInfo.InvariantCulture);
-
-            Texture.Source = new BitmapImage(new Uri(string.Format("https://dev.virtualearth.net/REST/v1/Imagery/Map/Road/{0},{1}/{2}?mapSize={3}&key=FgqXCsfOQmAn9NRf4YJ2~61a_LaBcS6soQpuLCjgo3g~Ah_T2wZTc8WqNe9a_yzjeoa5X00x4VJeeKH48wAO1zWJMtWg6qN-u4Zn9cmrOPcL", latitude, longitude, 15, "320,200")));
+            Texture.Source = null;
             Texture.Constraint = message;
+            LoadMapThumbnailAsync(message, location.Location, ++_mapRequestId);
 
             //VenueDot.Visibility = Visibility.Visible;
             //VenueGlyph.UriSource = null;
@@ -75,6 +74,37 @@ namespace Khoilegram.Controls.Messages.Content
             }
         }
 
+        private async void LoadMapThumbnailAsync(MessageViewModel message, Location location, int requestId)
+        {
+            try
+            {
+                var scale = ApiInfo.LimitedMediaBudget ? 1 : 2;
+                var file = await message.ProtoService.SendAsync(new GetMapThumbnailFile(location, 15, 320, 200, scale, message.ChatId)) as File;
+                if (file == null || requestId != _mapRequestId)
+                {
+                    return;
+                }
+
+                if (!file.Local.IsDownloadingCompleted)
+                {
+                    file = await message.ProtoService.SendAsync(new DownloadFile(file.Id, 1, 0, 0, true)) as File;
+                    if (file == null || requestId != _mapRequestId || !file.Local.IsDownloadingCompleted)
+                    {
+                        return;
+                    }
+                }
+
+                if (!string.IsNullOrEmpty(file.Local.Path))
+                {
+                    Texture.Source = new BitmapImage(new Uri("file:///" + file.Local.Path));
+                }
+            }
+            catch (Exception ex)
+            {
+                Logs.PushDiagnostics.WriteException("location.map", ex);
+            }
+        }
+
         public bool IsValid(MessageContent content, bool primary)
         {
             return content is MessageLocation;
@@ -94,13 +124,28 @@ namespace Khoilegram.Controls.Messages.Content
             }
             else
             {
-                if (_message.ProtoService.TryGetUser(_message.SenderId, out User senderUser))
+                User senderUser = null;
+                Chat senderChat = null;
+                string title = null;
+                if (_message.ProtoService.TryGetUser(_message.SenderId, out senderUser))
                 {
-                    _message.Delegate.OpenLocation(location.Location, senderUser.GetFullName());
+                    title = senderUser.GetFullName();
                 }
-                else if (_message.ProtoService.TryGetChat(_message.SenderId, out Chat senderChat))
+                else if (_message.ProtoService.TryGetChat(_message.SenderId, out senderChat))
                 {
-                    _message.Delegate.OpenLocation(location.Location, _message.ProtoService.GetTitle(senderChat));
+                    title = _message.ProtoService.GetTitle(senderChat);
+                }
+
+                if (!Views.LocationViewPage.Show(new Views.LocationViewArgs
+                {
+                    Location = location.Location,
+                    Title = title,
+                    SenderUser = senderUser,
+                    SenderChat = senderChat,
+                    ProtoService = _message.ProtoService
+                }))
+                {
+                    _message.Delegate.OpenLocation(location.Location, title);
                 }
             }
         }

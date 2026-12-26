@@ -152,19 +152,38 @@ namespace Khoilegram.Services
                 var safeCaption = EscapeXml(TruncateTileText(caption, 48));
                 var safeMessage = EscapeXml(TruncateTileText(message, 160));
                 var safePicture = EscapeXml(picture);
-                var image = string.IsNullOrEmpty(safePicture)
-                    ? string.Empty
-                    : $"<image hint-crop='circle' src='{safePicture}'/>";
+                var hasPicture = !string.IsNullOrEmpty(safePicture);
+                var image = hasPicture
+                    ? $"<image hint-crop='circle' hint-removeMargin='true' src='{safePicture}'/>"
+                    : string.Empty;
+                const string appIcon = "ms-appx:///Assets/Branding/Square44x44Logo.png";
+                var mediumFooter = $"<group><subgroup hint-weight='16'><image hint-removeMargin='true' src='{appIcon}'/></subgroup><subgroup hint-weight='84' hint-textStacking='center'><text hint-style='captionSubtle' hint-wrap='false'>Khoilegram Mobile</text></subgroup></group>";
+                var wideFooter = $"<group><subgroup hint-weight='8'><image hint-removeMargin='true' src='{appIcon}'/></subgroup><subgroup hint-weight='92' hint-textStacking='center'><text hint-style='captionSubtle' hint-wrap='false'>Khoilegram Mobile</text></subgroup></group>";
 
-                var body = $"<text hint-style='body'>{safeCaption}</text><text hint-style='captionSubtle' hint-wrap='true'>{safeMessage}</text>";
-                var xml = $"<tile><visual arguments='{launch}'><binding template='TileMedium' branding='name'>{image}{body}</binding><binding template='TileWide' branding='nameAndLogo'><group><subgroup hint-weight='18'>{image}</subgroup><subgroup>{body}</subgroup></group></binding><binding template='TileLarge' branding='nameAndLogo'><group><subgroup hint-weight='18'>{image}</subgroup><subgroup>{body}</subgroup></group></binding></visual></tile>";
+                var body = $"<text hint-style='base' hint-wrap='false'>{safeCaption}</text><text hint-style='captionSubtle' hint-wrap='true' hint-maxLines='2'>{safeMessage}</text>";
+                var mediumBinding = hasPicture
+                    ? $"<binding template='TileMedium' branding='none'><group><subgroup hint-weight='32'>{image}</subgroup><subgroup hint-weight='68' hint-textStacking='center'><text hint-style='base' hint-wrap='true' hint-maxLines='2'>{safeCaption}</text></subgroup></group><text hint-style='captionSubtle' hint-wrap='true' hint-maxLines='2'>{safeMessage}</text>{mediumFooter}</binding>"
+                    : $"<binding template='TileMedium' branding='none'>{body}{mediumFooter}</binding>";
+                var wideBinding = hasPicture
+                    ? $"<binding template='TileWide' branding='none'><group><subgroup hint-weight='26'>{image}</subgroup><subgroup hint-weight='74' hint-textStacking='center'><text hint-style='base' hint-wrap='false'>{safeCaption}</text><text hint-style='captionSubtle' hint-wrap='true' hint-maxLines='2'>{safeMessage}</text></subgroup></group>{wideFooter}</binding>"
+                    : $"<binding template='TileWide' branding='none'>{body}{wideFooter}</binding>";
+                var largeBinding = hasPicture
+                    ? $"<binding template='TileLarge' branding='none'><group><subgroup hint-weight='24'>{image}</subgroup><subgroup hint-weight='76' hint-textStacking='center'><text hint-style='base' hint-wrap='true' hint-maxLines='2'>{safeCaption}</text></subgroup></group><text hint-style='bodySubtle' hint-wrap='true' hint-maxLines='6'>{safeMessage}</text>{wideFooter}</binding>"
+                    : $"<binding template='TileLarge' branding='none'>{body}{wideFooter}</binding>";
+                var xml = $"<tile><visual arguments='{launch}'>{mediumBinding}{wideBinding}{largeBinding}</visual></tile>";
 
                 var document = new XmlDocument();
                 document.LoadXml(xml);
 
                 var updater = TileUpdateManager.CreateTileUpdaterForApplication("App");
+                if (!Settings.NotificationsSettings.LiveTileEnabled) return false;
                 updater.EnableNotificationQueue(false);
                 updater.Update(new TileNotification(document));
+                if (!Settings.NotificationsSettings.LiveTileEnabled)
+                {
+                    updater.Clear();
+                    return false;
+                }
                 WriteForegroundTileDiagnostic("managed.tile.update", $"session={_sessionService.Id};result=success");
                 return true;
             }
@@ -194,6 +213,7 @@ namespace Khoilegram.Services
 
         private void UpdateManagedTile(string caption, string message, string launch, string picture)
         {
+            if (!Settings.NotificationsSettings.LiveTileEnabled) return;
             var active = _sessionService.IsActive;
             var pictureAvailable = !string.IsNullOrEmpty(picture);
             if (!active)
@@ -508,7 +528,7 @@ namespace Khoilegram.Services
             }
 
             var connectionState = _protoService.GetConnectionState();
-            if (connectionState is ConnectionStateUpdating && !BackgroundSync.IsActiveInBackground)
+            if (connectionState is ConnectionStateUpdating)
             {
                 // This is an unsynced message, we don't want to show a notification for it as it has been probably pushed already by WNS
                 WriteForegroundTileDiagnostic("managed.tile.group", "result=skipped;reason=connection_updating");
@@ -521,7 +541,6 @@ namespace Khoilegram.Services
                 return;
             }
 
-            BackgroundSync.OnNotificationGroup();
             WriteForegroundTileDiagnostic("managed.tile.group", $"result=received;added={update.AddedNotifications?.Count ?? 0};removed={update.RemovedNotificationIds?.Count ?? 0};session_active={_sessionService.IsActive.ToString().ToLowerInvariant()}");
 
             foreach (var notification in update.AddedNotifications)
@@ -590,12 +609,10 @@ namespace Khoilegram.Services
                     break;
                 case NotificationTypeNewMessage newMessage:
                     WriteForegroundTileDiagnostic("managed.tile.notification", "result=dispatch;type=new_message");
-                    BackgroundSync.BeginNotification();
                     TrackNotification(ProcessNewMessageAsync(group, notification.Id, newMessage.Message, notification.Date, notification.IsSilent));
                     break;
                 case NotificationTypeNewPushMessage newPushMessage:
                     WriteForegroundTileDiagnostic("managed.tile.notification", "result=dispatch;type=new_push_message");
-                    BackgroundSync.BeginNotification();
                     TrackNotification(ProcessNewPushMessageAsync(group, notification.Id, chatId, newPushMessage, notification.Date, notification.IsSilent));
                     break;
                 case NotificationTypeNewSecretChat newSecretChat:
@@ -616,10 +633,6 @@ namespace Khoilegram.Services
             catch (Exception ex)
             {
                 WriteForegroundTileDiagnosticException("managed.tile.message.failed", ex);
-            }
-            finally
-            {
-                BackgroundSync.EndNotification();
             }
         }
 
@@ -736,7 +749,7 @@ namespace Khoilegram.Services
         private async Task UpdateAsync(Chat chat, Func<Task> action)
         { //TODO: Simplified active chat logic?
             var open = await IsChatOpenAsync(chat.Id);
-            if (open && !BackgroundSync.IsActiveInBackground)
+            if (open)
             {
                 WriteForegroundTileDiagnostic("managed.tile.gate", "result=skipped;reason=chat_open");
                 return;
@@ -788,10 +801,9 @@ namespace Khoilegram.Services
             {
                 actions = "<actions><input id='input' type='text' placeHolderContent='ms-resource:Reply' /><action activationType='background' arguments='action=markAsRead&amp;";
                 actions += launch;
-                //actions += L"' hint-inputId='QuickMessage' content='ms-resource:Send' imageUri='ms-appx:///Assets/Icons/Toast/Send.png'/></actions>";
                 actions += "' content='ms-resource:MarkAsRead'/><action activationType='background' arguments='action=reply&amp;";
                 actions += launch;
-                actions += "' content='ms-resource:Send'/></actions>";
+                actions += "' content='ms-resource:Send' hint-inputId='input' imageUri='ms-appx:///Assets/Icons/Toast/Send.png'/></actions>";
             }
 
             string audio = "";
@@ -819,11 +831,11 @@ namespace Khoilegram.Services
                 xml += "'/>";
             }
 
-            xml += "<text><![CDATA[";
-            xml += caption;
-            xml += "]]></text><text><![CDATA[";
-            xml += message;
-            xml += "]]></text>";
+            xml += "<text>";
+            xml += EscapeXml(caption);
+            xml += "</text><text>";
+            xml += EscapeXml(message);
+            xml += "</text>";
 
             xml += "</binding></visual>";
             xml += actions;
@@ -832,8 +844,15 @@ namespace Khoilegram.Services
 
             try
             {
-                //auto notifier = ToastNotificationManager::CreateToastNotifier(L"App");
-                ToastNotifier notifier = await ToastNotificationManager.GetDefault().GetToastNotifierForToastCollectionIdAsync(account);
+                ToastNotifier notifier = null;
+                try
+                {
+                    notifier = await ToastNotificationManager.GetDefault().GetToastNotifierForToastCollectionIdAsync(account);
+                }
+                catch (Exception ex)
+                {
+                    Logs.PushDiagnostics.WriteException("notifications.notifier", ex);
+                }
 
                 if (notifier == null)
                 {
@@ -865,7 +884,10 @@ namespace Khoilegram.Services
 
                 notifier.Show(notification);
             }
-            catch (Exception) { }
+            catch (Exception ex)
+            {
+                Logs.PushDiagnostics.WriteException("notifications.show", ex);
+            }
         }
 
 
@@ -1154,6 +1176,11 @@ namespace Khoilegram.Services
 
         private async void CreateToastCollection(User user)
         {
+            if (!ApiInfo.IsUniversalApiContract5Present)
+            {
+                return;
+            }
+
             try
             {
                 var displayName = user.GetFullName();
@@ -1172,6 +1199,11 @@ namespace Khoilegram.Services
 
         private async Task<ToastNotificationHistory> GetCollectionHistoryAsync()
         {
+            if (!ApiInfo.IsUniversalApiContract5Present)
+            {
+                return ToastNotificationManager.History;
+            }
+
             try
             {
                 var collectionHistory = await ToastNotificationManager.GetDefault().GetHistoryForToastCollectionIdAsync($"{_sessionService.Id}");
@@ -1817,6 +1849,10 @@ namespace Khoilegram.Services
             else if (message.Content is MessageRichMessage richMessage)
             {
                 return result + RichMessageRenderer.GetSummary(richMessage.Message);
+            }
+            else if (message.Content.ModernSummary() is string summary)
+            {
+                return result + summary;
             }
 #endif
             else if (message.Content is MessageUnsupported)

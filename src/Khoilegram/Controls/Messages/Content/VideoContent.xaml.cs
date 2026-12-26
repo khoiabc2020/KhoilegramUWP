@@ -29,7 +29,8 @@ namespace Khoilegram.Controls.Messages.Content
             }
 
             Constraint = message;
-            Texture.Source = null;
+            Texture.Source = !message.IsSecret() && !(video.Thumbnail?.Format is ThumbnailFormatJpeg &&
+                video.Thumbnail.File.Local.IsDownloadingCompleted) ? PlaceholderHelper.GetMiniPreview(video.Minithumbnail) : null;
 
             if (video.Thumbnail != null)
             {
@@ -176,9 +177,9 @@ namespace Khoilegram.Controls.Messages.Content
             if (file.Local.IsDownloadingCompleted && thumbnail.Format is ThumbnailFormatJpeg)
             {
                 //Texture.Source = new BitmapImage(new Uri("file:///" + file.Local.Path));
-                Texture.Source = PlaceholderHelper.GetBlurred(file.Local.Path);
+                Texture.Source = message.IsSecret() ? PlaceholderHelper.GetBlurred(file.Local.Path, 15) : PlaceholderHelper.GetChatPreview(file.Local.Path);
             }
-            else if (file.Local.CanBeDownloaded && !file.Local.IsDownloadingActive)
+            else if (thumbnail.Format is ThumbnailFormatJpeg && file.Local.CanBeDownloaded && !file.Local.IsDownloadingActive)
             {
                 message.ProtoService.DownloadFile(file.Id, 1);
             }

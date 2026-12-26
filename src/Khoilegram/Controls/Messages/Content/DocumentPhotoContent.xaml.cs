@@ -160,7 +160,7 @@ namespace Khoilegram.Controls.Messages.Content
 
                     Overlay.Opacity = 0;
 
-                    Texture.Source = new BitmapImage(new Uri("file:///" + file.Local.Path));
+                    Texture.Source = PerformanceManager.CreateDownsampledBitmap(file.Local.Path, PerformanceManager.FeedImageMaxEdgePx);
                 }
             }
         }

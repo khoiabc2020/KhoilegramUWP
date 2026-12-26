@@ -159,6 +159,9 @@ namespace Khoilegram.Views
         {
             _isLoaded = true;
             UpdateCallLayout(ActualWidth, ActualHeight);
+#if MODERN_TGCALLS
+            ModernVideoHostLoaded?.Invoke();
+#endif
 
             if (Routing == null)
             {
@@ -206,6 +209,9 @@ namespace Khoilegram.Views
         {
             Debug.WriteLine("Unloaded");
             _isLoaded = false;
+#if MODERN_TGCALLS
+            ModernVideoHostUnloaded?.Invoke();
+#endif
 
             if (_audioRoutingManager != null)
             {
@@ -410,7 +416,7 @@ namespace Khoilegram.Views
                 return null;
             }
 
-            if (_call == null || (local && !_call.IsVideo))
+            if (_call == null || (local && !_call.IsVideo && !_hasCameraControls))
             {
                 Logs.PushDiagnostics.Write("voip.video", "result=preview_skipped;reason=audio_call");
                 return null;
@@ -476,6 +482,9 @@ namespace Khoilegram.Views
         }
 
         public Func<bool, bool> ModernLocalPreviewRequested { get; set; }
+        public Action ModernVideoHostLoaded { get; set; }
+        public Action ModernVideoHostUnloaded { get; set; }
+        public bool IsVideoHostLoaded => !_disposed && _isLoaded;
         public bool CanAutoShowLocalPreview => !_disposed && _isLoaded && _videoSending && !_localPreviewManuallyToggled
             && LocalVideoPanel.Visibility != Visibility.Visible;
 

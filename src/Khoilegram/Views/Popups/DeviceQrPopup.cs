@@ -198,7 +198,8 @@ namespace Khoilegram.Views.Popups
                 await camera.InitializeAsync(new MediaCaptureInitializationSettings
                 {
                     VideoDeviceId = device.Id,
-                    StreamingCaptureMode = StreamingCaptureMode.Video
+                    StreamingCaptureMode = StreamingCaptureMode.Video,
+                    MemoryPreference = MediaCaptureMemoryPreference.Cpu
                 });
                 cancellationToken.ThrowIfCancellationRequested();
                 stage = "start_preview";
@@ -325,62 +326,131 @@ namespace Khoilegram.Views.Popups
 
         private async Task DecodePreviewAsync(MediaCapture camera, CameraRotationHelper rotationHelper, CancellationToken cancellationToken)
         {
-            var display = rotationHelper == null ? null : DisplayInformation.GetForCurrentView();
-            var lastOrientation = DisplayOrientations.None;
+            if (rotationHelper != null)
+            {
+                await UpdatePreviewRotationAsync(camera, rotationHelper);
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             var properties = camera.VideoDeviceController.GetMediaStreamProperties(MediaStreamType.VideoPreview)
                 as VideoEncodingProperties;
-            var sourceWidth = Math.Max(1, properties?.Width ?? 480);
-            var sourceHeight = Math.Max(1, properties?.Height ?? 360);
-            var scale = Math.Min(1, 480d / Math.Max(sourceWidth, sourceHeight));
+            var sourceWidth = Math.Max(1, properties?.Width ?? 640);
+            var sourceHeight = Math.Max(1, properties?.Height ?? 480);
+            var scale = Math.Min(1, 720d / Math.Max(sourceWidth, sourceHeight));
             var width = Math.Max(2, (int)(sourceWidth * scale));
             var height = Math.Max(2, (int)(sourceHeight * scale));
             var pixels = new byte[width * height * 4];
             var buffer = pixels.AsBuffer();
             var decoder = new BarcodeReaderGeneric();
+            decoder.AutoRotate = true;
             decoder.Options.PossibleFormats = new[] { BarcodeFormat.QR_CODE };
             decoder.Options.TryInverted = true;
+            decoder.Options.TryHarder = true;
+            decoder.Options.PureBarcode = false;
+
+            Logs.PushDiagnostics.Write("device.qr", $"stage=scan_init;src={sourceWidth}x{sourceHeight};dst={width}x{height}");
+
+            var useDirectFrame = true;
+            var frameFailures = 0;
 
             using (var frame = new VideoFrame(BitmapPixelFormat.Bgra8, width, height))
             {
                 while (!cancellationToken.IsCancellationRequested)
                 {
-                    if (display != null && display.CurrentOrientation != lastOrientation)
-                    {
-                        lastOrientation = display.CurrentOrientation;
-                        await UpdatePreviewRotationAsync(camera, rotationHelper);
-                        cancellationToken.ThrowIfCancellationRequested();
-                    }
-
-                    var captured = await camera.GetPreviewFrameAsync(frame);
+                    VideoFrame captured = null;
+                    SoftwareBitmap bitmap = null;
+                    SoftwareBitmap converted = null;
+                    var frameWidth = width;
+                    var frameHeight = height;
                     try
                     {
+                        captured = useDirectFrame
+                            ? await camera.GetPreviewFrameAsync(frame)
+                            : await camera.GetPreviewFrameAsync();
                         cancellationToken.ThrowIfCancellationRequested();
-                        captured.SoftwareBitmap.CopyToBuffer(buffer);
+                        bitmap = captured?.SoftwareBitmap;
+                        if (bitmap == null)
+                        {
+                            frameFailures++;
+                            if (useDirectFrame && frameFailures >= 2)
+                            {
+                                useDirectFrame = false;
+                                Logs.PushDiagnostics.Write("device.qr", "stage=scan_frames;fallback=default_frame");
+                            }
+                            await Task.Delay(200, cancellationToken);
+                            continue;
+                        }
+
+                        if (bitmap.BitmapPixelFormat != BitmapPixelFormat.Bgra8 || bitmap.BitmapAlphaMode == BitmapAlphaMode.Straight)
+                        {
+                            converted = SoftwareBitmap.Convert(bitmap, BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore);
+                            bitmap = converted;
+                        }
+
+                        frameWidth = bitmap.PixelWidth;
+                        frameHeight = bitmap.PixelHeight;
+                        var requiredBytes = frameWidth * frameHeight * 4;
+                        if (pixels.Length != requiredBytes)
+                        {
+                            pixels = new byte[requiredBytes];
+                            buffer = pixels.AsBuffer();
+                        }
+
+                        bitmap.CopyToBuffer(buffer);
+                        frameFailures = 0;
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception error)
+                    {
+                        frameFailures++;
+                        Logs.PushDiagnostics.Write("device.qr", $"stage=get_frame;direct={useDirectFrame};fails={frameFailures};hresult=0x{error.HResult:X8}");
+                        if (useDirectFrame && frameFailures >= 2)
+                        {
+                            useDirectFrame = false;
+                            Logs.PushDiagnostics.Write("device.qr", "stage=scan_frames;fallback=default_frame");
+                        }
+                        if (frameFailures >= 8)
+                        {
+                            throw;
+                        }
+                        await Task.Delay(250, cancellationToken);
+                        continue;
                     }
                     finally
                     {
-                        if (!ReferenceEquals(captured, frame))
+                        converted?.Dispose();
+                        if (captured != null && !ReferenceEquals(captured, frame))
                         {
                             captured.Dispose();
                         }
                     }
 
-                    var code = await Task.Run(() => decoder.Decode(pixels, width, height,
+                    var decodeW = frameWidth;
+                    var decodeH = frameHeight;
+                    var decodePixels = pixels;
+                    var code = await Task.Run(() => decoder.Decode(decodePixels, decodeW, decodeH,
                         RGBLuminanceSource.BitmapFormat.BGRA32)?.Text, cancellationToken);
                     cancellationToken.ThrowIfCancellationRequested();
-                    if (IsTelegramLoginCode(code))
-                    {
-                        _link = code;
-                        _overlay.Hide();
-                        return;
-                    }
-
                     if (!string.IsNullOrEmpty(code))
                     {
+                        var trimmed = code.Trim();
+                        if (IsTelegramLoginCode(trimmed))
+                        {
+                            Logs.PushDiagnostics.Write("device.qr", $"stage=decoded;len={trimmed.Length};valid=true");
+                            _link = trimmed;
+                            _overlay.Hide();
+                            return;
+                        }
+
+                        var preview = trimmed.Length > 12 ? trimmed.Substring(0, 12) : trimmed;
+                        Logs.PushDiagnostics.Write("device.qr", $"stage=decoded;len={trimmed.Length};valid=false;prefix={preview}");
                         _status.Text = LocaleService.Current.GetString("Additional.DeviceQrWrongCode");
                     }
 
-                    await Task.Delay(300, cancellationToken);
+                    await Task.Delay(180, cancellationToken);
                 }
             }
         }
@@ -414,12 +484,36 @@ namespace Khoilegram.Views.Popups
 
         private static bool IsTelegramLoginCode(string code)
         {
-            const string prefix = "tg://login?token=";
-            return !string.IsNullOrEmpty(code) && code.Length > prefix.Length && code.Length <= 1024
-                && code.StartsWith(prefix, StringComparison.Ordinal)
-                && code.Skip(prefix.Length).All(character =>
-                    (character >= 'A' && character <= 'Z') || (character >= 'a' && character <= 'z')
-                    || (character >= '0' && character <= '9') || character == '-' || character == '_');
+            if (string.IsNullOrEmpty(code) || code.Length > 1024)
+            {
+                return false;
+            }
+
+            string prefix = null;
+            if (code.StartsWith("tg://login?token=", StringComparison.OrdinalIgnoreCase))
+            {
+                prefix = "tg://login?token=";
+            }
+            else if (code.StartsWith("tg:login?token=", StringComparison.OrdinalIgnoreCase))
+            {
+                prefix = "tg:login?token=";
+            }
+
+            if (prefix == null || code.Length <= prefix.Length)
+            {
+                return false;
+            }
+
+            var token = code.Substring(prefix.Length);
+            var amp = token.IndexOf('&');
+            if (amp >= 0)
+            {
+                token = token.Substring(0, amp);
+            }
+
+            return token.Length > 0 && token.All(character =>
+                (character >= 'A' && character <= 'Z') || (character >= 'a' && character <= 'z')
+                || (character >= '0' && character <= '9') || character == '-' || character == '_' || character == '=');
         }
     }
 }

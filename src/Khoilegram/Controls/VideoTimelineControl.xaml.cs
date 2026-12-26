@@ -73,7 +73,7 @@ namespace Khoilegram.Controls
             {
                 Task.Delay(1000).ContinueWith(async (_) =>
                 {
-                    _videoProperties = storageFile.Properties.GetVideoPropertiesAsync().AsTask().Result;
+                    _videoProperties = await storageFile.Properties.GetVideoPropertiesAsync().AsTask();
                     if (_videoProperties == null) return;
 
                     await Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>

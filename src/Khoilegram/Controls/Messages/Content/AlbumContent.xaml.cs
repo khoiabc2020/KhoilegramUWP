@@ -33,7 +33,7 @@ namespace Khoilegram.Controls.Messages.Content
 
         protected override Size MeasureOverride(Size availableSize)
         {
-            var album = _message.Content as MessageAlbum;
+            var album = _message?.Content as MessageAlbum;
             if (album == null || album.Messages.Count == 1)
             {
                 return base.MeasureOverride(availableSize);
@@ -53,7 +53,11 @@ namespace Khoilegram.Controls.Messages.Content
                 return new Size(width, height);
             }
 
-            var positions = album.GetPositionsForWidth(availableSize.Width);
+            var scale = Theme.ChatMediaScale;
+            var margin = MessageAlbum.ITEM_MARGIN;
+            var bounds = new Size(Math.Min(availableSize.Width, ChatMediaLayout.MaximumWidth * scale + margin),
+                Math.Min(availableSize.Height, ChatMediaLayout.MaximumHeight * scale + margin));
+            var positions = album.GetPositions(bounds);
 
             for (int i = 0; i < Math.Min(positions.Item1.Length, Children.Count); i++)
             {
@@ -66,7 +70,7 @@ namespace Khoilegram.Controls.Messages.Content
 
         protected override Size ArrangeOverride(Size finalSize)
         {
-            var album = _message.Content as MessageAlbum;
+            var album = _message?.Content as MessageAlbum;
             if (album == null || album.Messages.Count == 1)
             {
                 return base.ArrangeOverride(finalSize);
@@ -164,8 +168,6 @@ namespace Khoilegram.Controls.Messages.Content
                 {
                     element.MinWidth = 0;
                     element.MinHeight = 0;
-                    element.MaxWidth = MessageAlbum.MAX_WIDTH;
-                    element.MaxHeight = MessageAlbum.MAX_HEIGHT;
                     element.BorderThickness = new Thickness(0, 0, MessageAlbum.ITEM_MARGIN, MessageAlbum.ITEM_MARGIN);
                     element.Tag = true;
 

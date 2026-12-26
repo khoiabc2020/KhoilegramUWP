@@ -29,8 +29,8 @@ Get-ChildItem Env: |
     Where-Object { $_.Name -eq "GIT_CONFIG_PARAMETERS" -or $_.Name -like "GIT_CONFIG_*" } |
     ForEach-Object { Remove-Item "Env:$($_.Name)" -ErrorAction SilentlyContinue }
 
-$tdlibCommit = "022d60202e446ad1287b9fb68e687c8a0760788b"
-$tdlibVersion = "1.8.66"
+$tdlibCommit = "ba53e6aefe05047ca11c476bfad519c5d580e7d5"
+$tdlibVersion = "1.8.72"
 $vcpkgCommit = "45f9f39362a4c52e2b1fbe57b7e649db7f3d96d4"
 $manifestRoot = $PSScriptRoot
 $tripletRoot = Join-Path $PSScriptRoot "triplets"
@@ -44,10 +44,14 @@ $architectureName = $Architecture.ToLowerInvariant()
 $nativeBuild = Join-Path $WorkRoot $(if ($Architecture -eq "ARM") { "build-native" } else { "build-native-x64" })
 $uwpBuild = Join-Path $WorkRoot "build-uwp-$architectureName"
 $toolsetVcVarsVersion = @{ "v141" = "14.16"; "v143" = "14.44" }[$Toolset]
-$dependencyTriplet = if ($Architecture -eq "ARM") { "arm-uwp-dynamic-v141" } else { "x64-uwp-dynamic-v143" }
+$dependencyTriplet = if ($Architecture -eq "ARM") {
+    if ($Toolset -eq "v143") { "arm-uwp-dynamic-v143" } else { "arm-uwp-dynamic-v141" }
+} else {
+    "x64-uwp-dynamic-v143"
+}
 $targetVcArchitecture = if ($Architecture -eq "ARM") { "x64_arm" } else { "x64" }
-$targetSdk = if ($Architecture -eq "ARM") { "10.0.18362.0" } else { "10.0.19041.0" }
-$generationToolset = if ($Architecture -eq "ARM") { "v141" } else { "v143" }
+$targetSdk = if ($Architecture -eq "ARM" -and (Test-Path "C:\Program Files (x86)\Windows Kits\10\Include\10.0.18362.0\um")) { "10.0.18362.0" } else { "10.0.19041.0" }
+$generationToolset = if ($Architecture -eq "ARM" -and (Test-Path (Join-Path $VisualStudioPath "VC\Tools\MSVC\14.16.27023"))) { "v141" } else { "v143" }
 $generationVcVarsVersion = @{ "v141" = "14.16"; "v143" = "14.44" }[$generationToolset]
 $script:activeVcVars = ""
 
@@ -413,7 +417,15 @@ if ($Stage -in @("Build", "All")) {
     if ($Architecture -eq "x64") {
         $runtimeDirectory = Join-Path $installedRoot "$dependencyTriplet\bin"
         foreach ($name in @("libcrypto-3-x64.dll", "libssl-3-x64.dll", "z.dll")) {
-            Copy-Item -LiteralPath (Join-Path $runtimeDirectory $name) -Destination $outputRoot
+            Copy-Item -LiteralPath (Join-Path $runtimeDirectory $name) -Destination $outputRoot -Force
+        }
+    } else {
+        $runtimeDirectory = Join-Path $installedRoot "$dependencyTriplet\bin"
+        foreach ($name in @("libcrypto-3-arm.dll", "libssl-3-arm.dll", "z.dll")) {
+            $src = Join-Path $runtimeDirectory $name
+            if (Test-Path -LiteralPath $src) {
+                Copy-Item -LiteralPath $src -Destination $outputRoot -Force
+            }
         }
     }
     $manifest = @(

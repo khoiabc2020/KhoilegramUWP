@@ -83,13 +83,8 @@ namespace Khoilegram.Controls
 
         public void ResetSelection()
         {
-            if (SelectedItems.Count > 0)
-            {
-                SelectedItems.Clear();
-                Library.ItemsSource = null;
-                Library.ItemsSource = _mediaLibrary;
-            }
-            ItemSelectionChanged?.Invoke(this, new MediaSelectedItemsEventArgs(SelectedItems));
+            SelectedItems.Clear();
+            PublishSelection();
         }
 
         private void CheckBox_Unchecked(object sender, RoutedEventArgs e)

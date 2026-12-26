@@ -28,9 +28,11 @@ namespace Khoilegram.Views.Popups
             Title = Strings.Resources.UserRestrictionsUntil;
             PrimaryButtonText = Strings.Resources.OK;
             SecondaryButtonText = Strings.Resources.UserRestrictionsUntilForever;
-            CloseButtonText = Strings.Resources.Cancel;
-
-            DefaultButton = ContentDialogButton.Primary;
+            if (Khoilegram.Common.ApiInfo.IsUniversalApiContract5Present)
+            {
+                CloseButtonText = Strings.Resources.Cancel;
+                DefaultButton = ContentDialogButton.Primary;
+            }
         }
 
         public DateTime Value

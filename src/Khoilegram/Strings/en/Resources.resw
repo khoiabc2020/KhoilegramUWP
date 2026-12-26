@@ -11083,7 +11083,7 @@ But if you're generally not OK with Telegram's modest needs, it won't be possibl
     <value>Use proxy for calls</value>
   </data>
   <data name="UseProxyForCallsInfo" xml:space="preserve">
-    <value>Proxy servers may degrade the quality of your calls.</value>
+    <value>Voice and video calls use the active SOCKS5 proxy. Proxy servers may degrade call quality.</value>
   </data>
   <data name="UseProxyInfo" xml:space="preserve">
     <value>SOCKS5 proxy settings.</value>

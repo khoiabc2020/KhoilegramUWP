@@ -217,14 +217,19 @@ namespace Khoilegram.Navigation
         }
 
         [DebuggerNonUserCode]
-        public async void DispatchIdle(Action action)
+        public void DispatchIdle(Action action)
         {
-            dispatcher.RunIdleAsync(args => action()).AsTask().ConfigureAwait(false).GetAwaiter().GetResult();
+            var _ = dispatcher.RunIdleAsync(args => action());
         }
 
         [DebuggerNonUserCode]
         public T DispatchIdle<T>(Func<T> action) where T : class
         {
+            if (dispatcher.HasThreadAccess)
+            {
+                return action();
+            }
+
             var tcs = new TaskCompletionSource<T>();
             dispatcher.RunIdleAsync(delegate
             {

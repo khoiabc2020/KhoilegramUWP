@@ -26,6 +26,7 @@ namespace Khoilegram.Services
         /// </summary>
         /// <value>storage_max_time_from_last_access</value>
         long StorageMaxTimeFromLastAccess { get; set; }
+        long StorageMaxFilesSize { get; }
 
         /// <summary>
         /// TBD
@@ -381,6 +382,9 @@ namespace Khoilegram.Services
                 case "storage_max_time_from_last_access":
                     _storageMaxTimeFromLastAccess = GetValue<long>(update.Value);
                     break;
+                case "storage_max_files_size":
+                    StorageMaxFilesSize = GetValue<long>(update.Value);
+                    break;
                 case "disable_pinned_message_notifications":
                     _disablePinnedMessageNotifications = GetValue<bool>(update.Value);
                     break;
@@ -635,6 +639,8 @@ namespace Khoilegram.Services
         }
 
         private long _storageMaxTimeFromLastAccess;
+        public long StorageMaxFilesSize { get; private set; }
+
         public long StorageMaxTimeFromLastAccess
         {
             get { return _storageMaxTimeFromLastAccess; }

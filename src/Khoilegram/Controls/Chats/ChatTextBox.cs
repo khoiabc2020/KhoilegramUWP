@@ -256,6 +256,7 @@ namespace Khoilegram.Controls.Chats
                     send = ctrl.HasFlag(CoreVirtualKeyStates.Down) && !shift.HasFlag(CoreVirtualKeyStates.Down);
                 }
 
+                if (ViewModel?.ComposerHeader?.EditingMessage != null) send = false;
                 AcceptsReturn = !send;
                 e.Handled = send;
 
@@ -300,7 +301,10 @@ namespace Khoilegram.Controls.Chats
 
         private void OnTextChanged(object sender, RoutedEventArgs e)
         {
-            //AcceptsReturn = false;
+#if MODERN_TDLIB
+            ++_composerRevision;
+            _appliedDraft = default;
+#endif
             UpdateText();
 
             if (IsEmpty == false)
@@ -741,27 +745,65 @@ namespace Khoilegram.Controls.Chats
         private async Task SendComposerTextAsync(DialogViewModel viewModel, MessageSendOptions options, bool skipAutoRewrite)
         {
 #if MODERN_TDLIB
-            if (_draftRewriteInProgress)
+            skipAutoRewrite |= _appliedDraft.Owner == viewModel && viewModel.Chat?.Id == _appliedDraft.ChatId
+                && viewModel.ThreadId == _appliedDraft.ThreadId && _composerRevision == _appliedDraft.Revision;
+            if (!skipAutoRewrite && DraftRewriteNotice == DraftRewriteSending)
             {
                 return;
             }
+            var attempt = ++_draftRewriteAttempt;
             var preference = !skipAutoRewrite && viewModel.Chat is Chat chat && !(chat.Type is ChatTypeSecret) &&
                 viewModel.ComposerHeader?.EditingMessage == null && (viewModel.Type == DialogType.History || viewModel.Type == DialogType.Thread || viewModel.Type == DialogType.ScheduledMessages)
                 ? viewModel.Settings.GetDraftRewrite(chat.Id) : null;
             if (preference != null)
             {
-                await SendRewrittenTextAsync(viewModel, options, preference);
+                await SendRewrittenTextAsync(viewModel, options, preference, attempt);
                 return;
             }
+            SetDraftRewriteNotice(null);
 #endif
             Sending?.Invoke(this, EventArgs.Empty);
             await viewModel.SendMessageAsync(GetFormattedText(true), options);
         }
 
 #if MODERN_TDLIB
-        private bool _draftRewriteInProgress;
+        private const string DraftRewriteSending = "Additional.AiDraftAutoSending";
+        private int _composerRevision;
+        private int _draftRewriteAttempt;
+        private (DialogViewModel Owner, long ChatId, long ThreadId, int Revision) _rewriteContext;
+        private (DialogViewModel Owner, long ChatId, long ThreadId, int Revision) _appliedDraft;
+        private string _draftRewriteNotice;
+        internal event EventHandler DraftRewriteStateChanged;
 
-        private async Task SendRewrittenTextAsync(DialogViewModel viewModel, MessageSendOptions options, DraftRewritePreference preference)
+        internal void MarkDraftRewriteApplied(DialogViewModel viewModel)
+        {
+            if (ViewModel == viewModel && viewModel.Chat != null)
+            {
+                _appliedDraft = (viewModel, viewModel.Chat.Id, viewModel.ThreadId, _composerRevision);
+            }
+        }
+
+        internal string DraftRewriteNotice => _draftRewriteNotice != null && ViewModel == _rewriteContext.Owner &&
+            ViewModel.Chat?.Id == _rewriteContext.ChatId && ViewModel.ThreadId == _rewriteContext.ThreadId &&
+            _composerRevision == _rewriteContext.Revision ? _draftRewriteNotice : null;
+
+        private void SetDraftRewriteNotice(string notice)
+        {
+            if (_draftRewriteNotice == null && notice == null)
+            {
+                return;
+            }
+
+            _draftRewriteNotice = notice;
+            if (notice == null)
+            {
+                _rewriteContext = default;
+            }
+            DraftRewriteStateChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        private async Task SendRewrittenTextAsync(DialogViewModel viewModel, MessageSendOptions options,
+            DraftRewritePreference preference, int attempt)
         {
             var chatId = viewModel.Chat.Id;
             var threadId = viewModel.ThreadId;
@@ -772,17 +814,20 @@ namespace Khoilegram.Controls.Chats
                 return;
             }
 
-            bool IsSameDraft() => ViewModel == viewModel && viewModel.Chat?.Id == chatId && viewModel.ThreadId == threadId &&
+            var revision = _composerRevision;
+            bool IsSameDraft() => attempt == _draftRewriteAttempt && revision == _composerRevision &&
+                ViewModel == viewModel && viewModel.Chat?.Id == chatId && viewModel.ThreadId == threadId &&
                 viewModel.ComposerHeader?.EditingMessage == null && viewModel.ComposerHeader?.ReplyToMessage?.Id == reply &&
-                preference.Matches(viewModel.Settings.GetDraftRewrite(chatId)) && GetFormattedText()?.Text == draft.Text;
+                preference.Matches(viewModel.Settings.GetDraftRewrite(chatId));
 
-            _draftRewriteInProgress = true;
+            _rewriteContext = (viewModel, chatId, threadId, revision);
+            SetDraftRewriteNotice(DraftRewriteSending);
             try
             {
                 BaseObject response = null;
                 try
                 {
-                    response = await viewModel.ProtoService.SendAsync(preference.CreateRequest(draft));
+                    response = await preference.RewriteAsync(viewModel.ProtoService, draft);
                 }
                 catch (Exception error)
                 {
@@ -797,10 +842,8 @@ namespace Khoilegram.Controls.Chats
                 var rewritten = DraftRewritePreference.GetResult(response);
                 if (string.IsNullOrWhiteSpace(rewritten?.Text))
                 {
-                    await MessagePopup.ShowAsync(
-                        LocaleService.Current.GetString("Additional.AiDraftAutoFailed"),
-                        LocaleService.Current.GetString("Additional.AiDraftEditor"),
-                        Strings.Resources.OK);
+                    Logs.PushDiagnostics.Write("draft.auto_rewrite", $"mode={preference.Mode};code={(response as Error)?.Code}");
+                    SetDraftRewriteNotice("Additional.AiDraftAutoRetry");
                     return;
                 }
 
@@ -810,7 +853,10 @@ namespace Khoilegram.Controls.Chats
             }
             finally
             {
-                _draftRewriteInProgress = false;
+                if (attempt == _draftRewriteAttempt && _draftRewriteNotice == DraftRewriteSending)
+                {
+                    SetDraftRewriteNotice(null);
+                }
             }
         }
 #endif

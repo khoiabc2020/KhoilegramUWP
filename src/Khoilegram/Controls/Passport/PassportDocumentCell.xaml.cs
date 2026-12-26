@@ -50,7 +50,7 @@ namespace Khoilegram.Controls.Passport
                 Transfer.Value = 1;
                 Transfer.Opacity = 0;
 
-                Texture.Source = new BitmapImage(new Uri("file:///" + file.Local.Path));
+                Texture.Source = PerformanceManager.CreateDownsampledBitmap(file.Local.Path, PerformanceManager.ThumbnailDecodeWidth);
             }
         }
     }

@@ -6,7 +6,7 @@
     xmlns:common="using:Khoilegram.Common"
     xmlns:controls="using:Khoilegram.Controls"
     xmlns:selectors="using:Khoilegram.Selectors"
-    xmlns:td="using:Telegram.Td.Api"
+    xmlns:fallback="using:Khoilegram.Controls.CompatibilityFallback"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
@@ -33,41 +33,74 @@
             SelectionMode="None"
             ContainerContentChanging="OnContainerContentChanging">
             <ListView.Header>
-                <StackPanel>
-                    <Border MaxWidth="640" Margin="12,9,12,0" Padding="13,11"
-                            Background="{ThemeResource KhoilegramSurfaceBrush}" CornerRadius="16">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="{CustomResource Additional.StorageCachedMedia}" FontSize="14"
-                                           Foreground="{ThemeResource PageHeaderDisabledBrush}" TextWrapping="Wrap"/>
-                                <TextBlock FontSize="26" Margin="0,3,0,0" FontWeight="SemiBold"
+                <StackPanel MaxWidth="640" HorizontalAlignment="Stretch">
+                    <Grid Margin="12,10,12,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid Width="172" Height="172" HorizontalAlignment="Center" Margin="44,0,0,0">
+                            <Ellipse Width="172" Height="172" StrokeThickness="7"
+                                     Stroke="{ThemeResource KhoilegramSurfaceBrush}"/>
+                            <fallback:StorageChart x:Name="UsageChart" Width="172" Height="172"
+                                                   Visibility="Collapsed" IsHitTestVisible="False"/>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <TextBlock FontSize="24" FontWeight="SemiBold" TextAlignment="Center"
                                            Text="{x:Bind ConvertFastSize(ViewModel.StatisticsFast), Mode=OneWay}"/>
-                                <TextBlock Text="{x:Bind ViewModel.Status, Mode=OneWay}" TextWrapping="Wrap"
-                                           AutomationProperties.LiveSetting="Polite"
+                                <TextBlock Text="{CustomResource Additional.StorageCachedMedia}" FontSize="12"
+                                           TextAlignment="Center" MaxWidth="136" TextWrapping="Wrap"
                                            Foreground="{ThemeResource PageHeaderDisabledBrush}"/>
                             </StackPanel>
-                            <Button Grid.Column="1" Width="44" Padding="0" Margin="8,0,0,0"
-                                    Command="{x:Bind ViewModel.RefreshCommand}"
-                                    Style="{StaticResource KhoilegramPillButtonStyle}"
-                                    AutomationProperties.Name="{CustomResource Additional.StorageRefresh}">
-                                <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/ActionRedo.png" Width="20" Height="20"/>
-                            </Button>
                         </Grid>
-                    </Border>
-                    <controls:HeaderedControl
-                        Footer="{CustomResource KeepMediaInfo}">
-                        <controls:BadgeButton
-                            Command="{x:Bind ViewModel.ChangeTtlCommand}"
-                            Content="{CustomResource KeepMedia}"
-                            Badge="{x:Bind ConvertTtl(ViewModel.FilesTtl), Mode=OneWay}"/>
+                        <Button Grid.Column="1" Width="44" Padding="0" VerticalAlignment="Top"
+                                Command="{x:Bind ViewModel.RefreshCommand}"
+                                AutomationProperties.Name="{CustomResource Additional.StorageRefresh}">
+                            <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/ActionRedo.png" Width="20" Height="20"/>
+                        </Button>
+                    </Grid>
+                    <TextBlock Text="{x:Bind ViewModel.Status, Mode=OneWay}" TextWrapping="Wrap"
+                               Margin="16,6,16,0" AutomationProperties.LiveSetting="Polite"
+                               Foreground="{ThemeResource PageHeaderDisabledBrush}"/>
+                    <ItemsControl x:Name="MediaTypes" Margin="12,6,12,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="controls:StorageChartItem">
+                                <Button Click="MediaCategory_Click" HorizontalAlignment="Stretch"
+                                        HorizontalContentAlignment="Stretch" MinHeight="42"
+                                        Background="Transparent" Padding="12,4">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Ellipse Width="10" Height="10" Fill="{x:Bind LegendBrush}"
+                                                 Margin="0,0,12,0" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1" Text="{x:Bind Name}" VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Grid.Column="2" Margin="10,0,0,0" VerticalAlignment="Center"
+                                                   Foreground="{ThemeResource PageHeaderDisabledBrush}"
+                                                   Text="{x:Bind Size, Converter={StaticResource FileSizeConverter}}"/>
+                                    </Grid>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Button Margin="16,8,16,12" HorizontalAlignment="Stretch"
+                            Style="{StaticResource KhoilegramPillButtonStyle}"
+                            Command="{x:Bind ViewModel.ClearCacheCommand}"
+                            Content="{CustomResource ClearMediaCache}"
+                            IsEnabled="{x:Bind ViewModel.HasRemovableCache, Mode=OneWay}"/>
+
+                    <controls:HeaderedControl Footer="{CustomResource KeepMediaInfo}">
+                        <controls:BadgeButton Command="{x:Bind ViewModel.ChangeTtlCommand}"
+                                              Content="{CustomResource KeepMedia}"
+                                              Badge="{x:Bind ConvertTtl(ViewModel.FilesTtl), Mode=OneWay}"/>
+                        <controls:BadgeButton Command="{x:Bind ViewModel.ChangeCacheLimitCommand}"
+                                              Content="{CustomResource Additional.StorageCacheLimit}"
+                                              Badge="{x:Bind ViewModel.CacheLimitLabel, Mode=OneWay}"/>
                     </controls:HeaderedControl>
 
-                    <controls:HeaderedControl
-                        Margin="0,0,0,16" Footer="{CustomResource Additional.StorageLocalDatabaseInfo}">
+                    <controls:HeaderedControl Margin="0,0,0,16" Footer="{CustomResource Additional.StorageLocalDatabaseInfo}">
                         <Grid MinHeight="44" Padding="12,8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition/>
@@ -78,20 +111,20 @@
                                        Foreground="{ThemeResource PageHeaderDisabledBrush}"
                                        Text="{x:Bind ConvertDatabaseSize(ViewModel.StatisticsFast), Mode=OneWay}"/>
                         </Grid>
-                        <controls:BadgeButton
-                            Command="{x:Bind ViewModel.ClearCacheCommand}"
-                            Content="{CustomResource ClearMediaCache}"
-                            Badge="{x:Bind ViewModel.Statistics.Size, Mode=OneWay, Converter={StaticResource FileSizeConverter}}"
-                            IsEnabled="{x:Bind ViewModel.HasFastStatistics, Mode=OneWay}"/>
-                        <controls:BadgeButton
-                            Command="{x:Bind ViewModel.DetailsCommand}"
-                            Content="{CustomResource Additional.StorageByChat}"
-                            IsEnabled="{x:Bind ViewModel.HasFastStatistics, Mode=OneWay}"/>
                     </controls:HeaderedControl>
+
+                    <TextBlock Text="{CustomResource Additional.StorageByChat}" FontWeight="SemiBold"
+                               Margin="20,0,20,8" Foreground="{ThemeResource PageHeaderDisabledBrush}"
+                               Visibility="{x:Bind ViewModel.HasRemovableCache, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}"/>
                 </StackPanel>
             </ListView.Header>
             <ListView.Footer>
-                <Border Height="32"/>
+                <StackPanel MaxWidth="640" HorizontalAlignment="Stretch">
+                    <Button Content="{CustomResource Additional.StorageShowMoreChats}"
+                            Command="{x:Bind ViewModel.DetailsCommand}" HorizontalAlignment="Stretch" Margin="16,4,16,12"
+                            Visibility="{x:Bind ViewModel.HasMoreChats, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                    <Border Height="20"/>
+                </StackPanel>
             </ListView.Footer>
             <ListView.ItemTemplate>
                 <DataTemplate>

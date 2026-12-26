@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Linq;
 using System.Numerics;
+using System.Threading.Tasks;
 using Khoilegram.Services.Settings;
 using Windows.Globalization;
 using Windows.Storage;
@@ -41,6 +42,7 @@ namespace Khoilegram.Services
 
         int VerbosityLevel { get; set; }
         bool UseTestDC { get; set; }
+        bool UseProxyForCalls { get; set; }
 
         bool UseThreeLinesLayout { get; set; }
         bool CollapseArchivedChats { get; set; }
@@ -81,6 +83,7 @@ namespace Khoilegram.Services
 
         string LanguagePackId { get; set; }
         string LanguagePluralId { get; set; }
+        string LanguageBasePackId { get; set; }
         string LanguageShownId { get; set; }
 
         string PushToken { get; set; }
@@ -127,6 +130,18 @@ namespace Khoilegram.Services
             Mode == DraftRewriteMode.Proofread
                 ? (Td.Function)new Td.FixTextWithAi { Text = text }
                 : new Td.ComposeTextWithAi { Text = text, TranslateToLanguageCode = Language, StyleName = StyleName, AddEmojis = AddEmojis };
+
+        public async Task<Td.BaseObject> RewriteAsync(IProtoService service, Td.FormattedText text)
+        {
+            var result = await service.SendAsync(CreateRequest(text));
+            if (Mode == DraftRewriteMode.Translate && !AddEmojis && result is Td.Error error &&
+                error.Message == "AICOMPOSE_FLOOD_PREMIUM")
+            {
+                return await service.SendAsync(new Td.TranslateText { Text = text, ToLanguageCode = Language, Tone = string.Empty });
+            }
+
+            return result;
+        }
 
         public static Td.FormattedText GetResult(Td.BaseObject response) =>
             response is Td.FixedText fixedText ? fixedText.Text : response as Td.FormattedText;
@@ -254,7 +269,7 @@ namespace Khoilegram.Services
         #region App version
 
         // Keep this in sync with Package.appxmanifest for every shipped build.
-        public static readonly string CurrentChangelog = "**Navigation**\n• Open Contacts, Calls, Chats, and Settings from the bottom tab bar with icons from Telegram Android.\n• Search or open the compose menu from the updated chat header.";
+        public static readonly string CurrentChangelog = "**Calls and navigation**\n• Use the active SOCKS5 proxy for voice and video calls.\n• Use the left-edge swipe or system Back to close the keyboard first, then return from the conversation.\n\n**Navigation**\n• Open Contacts, Calls, Chats, and Settings from the bottom tab bar with icons from Telegram Android.\n• Search or open the compose menu from the updated chat header.";
 
         public int Session => _session;
 
@@ -803,14 +818,32 @@ namespace Khoilegram.Services
         }
 
         private bool? _isSendByEnterEnabled;
+        private bool? _useProxyForCalls;
+
+        public bool UseProxyForCalls
+        {
+            get
+            {
+                if (_useProxyForCalls == null)
+                    _useProxyForCalls = GetValueOrDefault(_local, nameof(UseProxyForCalls), false);
+
+                return _useProxyForCalls ?? false;
+            }
+            set
+            {
+                _useProxyForCalls = value;
+                AddOrUpdateValue(_local, nameof(UseProxyForCalls), value);
+            }
+        }
+
         public bool IsSendByEnterEnabled
         {
             get
             {
                 if (_isSendByEnterEnabled == null)
-                    _isSendByEnterEnabled = GetValueOrDefault("IsSendByEnterEnabled", true);
+                    _isSendByEnterEnabled = GetValueOrDefault("IsSendByEnterEnabled", false);
 
-                return _isSendByEnterEnabled ?? true;
+                return _isSendByEnterEnabled ?? false;
             }
             set
             {
@@ -1012,7 +1045,10 @@ namespace Khoilegram.Services
             get
             {
                 if (_volumeLevel == null)
-                    _volumeLevel = GetValueOrDefault("VolumeLevel", 1d);
+                {
+                    var stored = GetValueOrDefault<object>("VolumeLevel", null);
+                    _volumeLevel = stored is double volume && volume >= 0 && volume <= 1 ? volume : 1d;
+                }
 
                 return _volumeLevel ?? 1d;
             }
@@ -1115,6 +1151,12 @@ namespace Khoilegram.Services
         }
 
         private string _languagePluralId;
+        public string LanguageBasePackId
+        {
+            get => GetValueOrDefault(_local, "LanguageBasePackId", string.Empty);
+            set => AddOrUpdateValue(_local, "LanguageBasePackId", value);
+        }
+
         public string LanguagePluralId
         {
             get

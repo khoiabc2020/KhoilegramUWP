@@ -3,6 +3,7 @@ using Telegram.Td.Api;
 using Khoilegram.Common;
 using Khoilegram.Services;
 using Khoilegram.ViewModels;
+using Windows.Foundation;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Media;
 using Windows.UI.Xaml.Media.Imaging;
@@ -28,6 +29,8 @@ namespace Khoilegram.Controls.Messages.Content
 
         public void UpdateMessage(MessageViewModel message)
         {
+            var retainImage = ReferenceEquals(message, _message) && !message.IsSecret() &&
+                GetContent(message.Content)?.GetBig()?.Photo.Local.IsDownloadingCompleted == true;
             _message = message;
 
             var photo = GetContent(message.Content);
@@ -42,14 +45,18 @@ namespace Khoilegram.Controls.Messages.Content
             PreviewSurface.CornerRadius = corners;
             PreviewSurface.Background = null;
             PhotoSurface.CornerRadius = corners;
-            PhotoSurface.Background = null;
+            if (!retainImage) PhotoSurface.Background = null;
 
             //UpdateMessageContentOpened(message);
 
             var small = photo.GetSmall();
             var big = photo.GetBig();
 
-            if (small != null /*&& !big.Photo.Local.IsDownloadingCompleted*/ /*&& small.Photo.Id != big.Photo.Id*/)
+            if (!message.IsSecret() && big?.Photo.Local.IsDownloadingCompleted != true &&
+                small?.Photo.Local.IsDownloadingCompleted != true && PlaceholderHelper.GetMiniPreview(photo.Minithumbnail) is ImageSource mini)
+                PreviewSurface.Background = new ImageBrush { ImageSource = mini, Stretch = Stretch.UniformToFill };
+
+            if (small != null && small.Photo.Id != big?.Photo.Id && (big?.Photo.Local.IsDownloadingCompleted != true || message.IsSecret()))
             {
                 UpdateThumbnail(message, small.Photo);
             }
@@ -67,7 +74,7 @@ namespace Khoilegram.Controls.Messages.Content
             Constraint = photo;
             PhotoSurface.CornerRadius = new CornerRadius(SettingsService.Current.Appearance.BubbleRadius);
             PreviewSurface.CornerRadius = PhotoSurface.CornerRadius;
-            SetPhotoSource(new BitmapImage(new Uri(big.Photo.Local.Path)));
+            SetPhotoSource(big, new Uri(big.Photo.Local.Path));
 
             Overlay.Opacity = 0;
             Button.Opacity = 0;
@@ -93,7 +100,7 @@ namespace Khoilegram.Controls.Messages.Content
             var small = photo.GetSmall();
             var big = photo.GetBig();
 
-            if (small != null && small.Photo.Id != big.Photo.Id && small.Photo.Id == file.Id)
+            if (small != null && small.Photo.Id != big?.Photo.Id && small.Photo.Id == file.Id)
             {
                 UpdateThumbnail(message, file);
                 return;
@@ -148,6 +155,10 @@ namespace Khoilegram.Controls.Messages.Content
                     Overlay.Opacity = 1;
 
                     Subtitle.Text = Locale.FormatTtl(message.Ttl, true);
+                    if (PreviewSurface.Background == null && file.Local.IsDownloadingCompleted)
+                    {
+                        UpdateThumbnail(message, file);
+                    }
                 }
                 else
                 {
@@ -166,20 +177,7 @@ namespace Khoilegram.Controls.Messages.Content
 
                     Overlay.Opacity = 0;
 
-                    var width = 0;
-                    var height = 0;
-
-                    if (width > MaxWidth || height > MaxHeight)
-                    {
-                        double ratioX = MaxWidth / big.Width;
-                        double ratioY = MaxHeight / big.Height;
-                        double ratio = Math.Max(ratioX, ratioY);
-
-                        width = (int)(big.Width * ratio);
-                        height = (int)(big.Height * ratio);
-                    }
-
-                    SetPhotoSource(new BitmapImage(new Uri("file:///" + file.Local.Path)) { DecodePixelWidth = width, DecodePixelHeight = height });
+                    SetPhotoSource(big, new Uri("file:///" + file.Local.Path));
                 }
             }
         }
@@ -190,7 +188,7 @@ namespace Khoilegram.Controls.Messages.Content
             {
                 PreviewSurface.Background = new ImageBrush
                 {
-                    ImageSource = PlaceholderHelper.GetBlurred(file.Local.Path, message.IsSecret() ? 15 : 3),
+                    ImageSource = message.IsSecret() ? PlaceholderHelper.GetBlurred(file.Local.Path, 15) : PlaceholderHelper.GetChatPreview(file.Local.Path),
                     Stretch = Stretch.UniformToFill
                 };
             }
@@ -200,9 +198,38 @@ namespace Khoilegram.Controls.Messages.Content
             }
         }
 
-        private void SetPhotoSource(ImageSource source)
+        private void SetPhotoSource(PhotoSize photo, Uri uri)
         {
-            PhotoSurface.Background = new ImageBrush { ImageSource = source, Stretch = Stretch.UniformToFill };
+            if (PhotoSurface.Background is ImageBrush existing && existing.ImageSource is BitmapImage current && current.UriSource == uri)
+            {
+                return;
+            }
+
+            // Allow the largest text setting without re-decoding when the slider moves.
+            var scale = Theme.MaximumMessageFontSize / Theme.DefaultMessageFontSize;
+            var bounds = ChatMediaLayout.GetBounds(new Size(double.PositiveInfinity, double.PositiveInfinity), scale);
+            var bitmap = new BitmapImage { DecodePixelType = DecodePixelType.Logical };
+            var size = ChatMediaLayout.Fit(photo.Width, photo.Height, bounds);
+            if (ApiInfo.LimitedMediaBudget)
+            {
+                var pixels = Windows.Graphics.Display.DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
+                var edge = PerformanceManager.FeedImageMaxEdgePx;
+                bitmap.DecodePixelType = DecodePixelType.Physical;
+                size = ChatMediaLayout.Fit(photo.Width, photo.Height,
+                    new Size(Math.Min(edge, ChatMediaLayout.MaximumWidth * pixels),
+                             Math.Min(edge, ChatMediaLayout.MaximumHeight * pixels)));
+            }
+            if (size.Width >= size.Height)
+            {
+                bitmap.DecodePixelWidth = Math.Max(1, (int)Math.Ceiling(size.Width));
+            }
+            else
+            {
+                bitmap.DecodePixelHeight = Math.Max(1, (int)Math.Ceiling(size.Height));
+            }
+
+            bitmap.UriSource = uri;
+            PhotoSurface.Background = new ImageBrush { ImageSource = bitmap, Stretch = Stretch.UniformToFill };
         }
 
         public bool IsValid(MessageContent content, bool primary)

@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -326,8 +326,8 @@
   <data name="MuteUntilTurnedOn" xml:space="preserve"><value>Bildirimler açılana kadar sessize al</value></data>
   <data name="ChatAutoDelete" xml:space="preserve"><value>Otomatik silme süresini ayarla</value></data>
   <data name="StorageLocalDatabaseInfo" xml:space="preserve"><value>Yerel veritabanı Telegram tarafından yönetilir. İndirilen dosyaların kapladığı alanı boşaltmak için Medya Önbelleğini Temizle'yi kullanın.</value></data>
-  <data name="StorageNoRemovableCache" xml:space="preserve"><value>Kaldırılabilecek medya bulunamadı.</value></data>
-  <data name="StorageFreed" xml:space="preserve"><value>Boşaltılan medya alanı: {0}</value></data>
+  <data name="StorageNoRemovableCache" xml:space="preserve"><value>Önbellekte kaldırılabilecek medya yok.</value></data>
+  <data name="StorageFreed" xml:space="preserve"><value>{0} medya depolama alanı boşaltıldı.</value></data>
   <data name="TranslateDraftWithAi" xml:space="preserve"><value>Taslağı yapay zekâyla çevir</value></data>
   <data name="ApplyDraftTranslation" xml:space="preserve"><value>Taslağa uygula</value></data>
   <data name="DraftAiLimitReached" xml:space="preserve"><value>Yapay zekâ düzenleme sınırına ulaştınız. Daha sonra tekrar deneyin veya Telegram Premium kullanın.</value></data>
@@ -361,4 +361,64 @@
   <data name="InviteMessage" xml:space="preserve"><value>Beni Telegram'da bulun: {0}</value></data>
   <data name="InviteProfileLinkUnavailable" xml:space="preserve"><value>Profil bağlantısı alınamadı.</value></data>
   <data name="CallRemoteMicrophoneMuted" xml:space="preserve"><value>Karşı taraf mikrofonunu kapattı</value></data>
+  <data name="StoryPost" xml:space="preserve"><value>Yeni hikâye</value></data>
+  <data name="StoryCapture" xml:space="preserve"><value>Hikâye için fotoğraf çek</value></data>
+  <data name="StoryPublish" xml:space="preserve"><value>Paylaş</value></data>
+  <data name="StoryCaption" xml:space="preserve"><value>Açıklama</value></data>
+  <data name="StoryAudience" xml:space="preserve"><value>Kimler görebilir</value></data>
+  <data name="StoryContacts" xml:space="preserve"><value>Kişilerim</value></data>
+  <data name="StoryCloseFriends" xml:space="preserve"><value>Yakın arkadaşlar</value></data>
+  <data name="StoryEveryone" xml:space="preserve"><value>Herkes</value></data>
+  <data name="StoryKeepOnProfile" xml:space="preserve"><value>Profilde tut</value></data>
+  <data name="StoryVideoFormat" xml:space="preserve"><value>En fazla 60 saniye ve 30 MB boyutunda 720 × 1280 HEVC MP4 video seçin.</value></data>
+  <data name="StoryPremiumNeeded" xml:space="preserve"><value>Telegram bu hikâye için Premium gerektiriyor.</value></data>
+  <data name="StoryPostUnavailable" xml:space="preserve"><value>Bu hesap şu anda yeni hikâye paylaşamıyor.</value></data>
+  <data name="StoryPosting" xml:space="preserve"><value>Hikâye yükleniyor…</value></data>
+  <data name="StoryPosted" xml:space="preserve"><value>Hikâye paylaşıldı.</value></data>
+  <data name="StoryPostFailed" xml:space="preserve"><value>Hikâye yüklenemedi.</value></data>
+  <data name="ProfileStories" xml:space="preserve"><value>Hikâyeler</value></data>
+  <data name="ProfileNoStories" xml:space="preserve"><value>Aktif hikâye yok.</value></data>
+  <data name="StoryPrevious" xml:space="preserve"><value>Önceki hikâye</value></data>
+  <data name="StoryNext" xml:space="preserve"><value>Sonraki hikâye</value></data>
+  <data name="StoryUnsupported" xml:space="preserve"><value>Bu hikâye açılamıyor.</value></data>
+  <data name="AiDraftAutoTranslate" xml:space="preserve"><value>Bu sohbette her zaman çevir</value></data>
+  <data name="AiDraftAutoTranslateHint" xml:space="preserve"><value>Çevirip göndermek için Gönder’e dokunun.</value></data>
+  <data name="AiDraftAutoLanguage" xml:space="preserve"><value>Otomatik çeviri: {0}</value></data>
+  <data name="AiDraftAutoTranslateOff" xml:space="preserve"><value>Otomatik çeviriyi kapat</value></data>
+  <data name="AiDraftAutoSending" xml:space="preserve"><value>Mesaj hazırlanıyor…</value></data>
+  <data name="AiDraftAutoRetry" xml:space="preserve"><value>Mesaj hazırlanamadı. Yeniden denemek için Gönder’e dokunun.</value></data>
+  <data name="StoryExpand" xml:space="preserve"><value>Hikâyeleri göster</value></data>
+  <data name="StoryCollapse" xml:space="preserve"><value>Hikâyeleri gizle</value></data>
+  <data name="StoryMyStory" xml:space="preserve"><value>Hikâyem</value></data>
+  <data name="StoryMore" xml:space="preserve"><value>Daha fazla hikâye</value></data>
+  <data name="StoryJustNow" xml:space="preserve"><value>Az önce</value></data>
+  <data name="StoryTimeAgo" xml:space="preserve"><value>{0} önce</value></data>
+  <data name="StoryMoreViewers" xml:space="preserve"><value>Daha fazla göster</value></data>
+  <data name="StoryNoViewers" xml:space="preserve"><value>Henüz görüntüleyen yok.</value></data>
+  <data name="StorySelectedViewers" xml:space="preserve"><value>Seçilen kişiler</value></data>
+  <data name="StoryUnknownViewer" xml:space="preserve"><value>Görüntüleyen</value></data>
+  <data name="StartupExportLog" xml:space="preserve"><value>Açılış günlüğünü dışa aktar</value></data>
+  <data name="StartupLogSaved" xml:space="preserve"><value>Açılış günlüğü metin dosyası olarak kaydedildi.</value></data>
+  <data name="StartupLogCopied" xml:space="preserve"><value>Dosya kaydedilemedi. Açılış günlüğü panoya kopyalandı.</value></data>
+  <data name="StartupLogExportFailed" xml:space="preserve"><value>Açılış günlüğü dışa aktarılamadı.</value></data>
+  <data name="LiveTile" xml:space="preserve"><value>Canlı yayın kutucuğu</value></data>
+  <data name="LiveTileEnabled" xml:space="preserve"><value>Canlı kutucukta mesajları göster</value></data>
+  <data name="StorageShowMoreChats" xml:space="preserve"><value>Daha fazla sohbet göster</value></data>
+  <data name="StorageCacheLimit" xml:space="preserve"><value>Medya önbelleği sınırı</value></data>
+  <data name="StorageCacheLimitDefault" xml:space="preserve"><value>Varsayılan</value></data>
+  <data name="StorageCachedMedia" xml:space="preserve"><value>Önbellekteki medya</value></data>
+  <data name="StorageByChat" xml:space="preserve"><value>Sohbete göre depolama</value></data>
+  <data name="ComposerSendAs" xml:space="preserve">
+    <value>Şu kimlikle gönder</value>
+  </data>
+  <data name="SharedStoryLabel" xml:space="preserve"><value>Hikâye</value></data>
+  <data name="GiveawayLabel" xml:space="preserve"><value>Çekiliş</value></data>
+  <data name="WinnersLabel" xml:space="preserve"><value>Kazananlar</value></data>
+  <data name="GiftLabel" xml:space="preserve"><value>Hediye</value></data>
+  <data name="VoiceExpiredLabel" xml:space="preserve"><value>Sesli mesajın süresi doldu</value></data>
+  <data name="NewChecklist" xml:space="preserve"><value>Kontrol listesi</value></data>
+  <data name="ChecklistTitleHint" xml:space="preserve"><value>Başlık</value></data>
+  <data name="ChecklistLines" xml:space="preserve"><value>Her satıra bir görev</value></data>
+  <data name="ChecklistAllowAdd" xml:space="preserve"><value>Başkaları görev ekleyebilir</value></data>
+  <data name="ChecklistAllowDone" xml:space="preserve"><value>Başkaları görevleri tamamlayabilir</value></data>
 </root>

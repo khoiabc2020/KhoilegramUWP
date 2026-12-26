@@ -1,4 +1,4 @@
-﻿using Autofac;
+using Autofac;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -149,11 +149,19 @@ namespace Khoilegram.Services
             ISessionService replace = null;
             if (item.IsActive)
             {
-                ActiveItem = replace = _previousItem ?? Items.Where(x => x.Id != item.Id).FirstOrDefault() ?? Create(false);
+                var remaining = Items.Where(x => x.Id != item.Id).ToList();
+                var previous = remaining.FirstOrDefault(x => x == _previousItem &&
+                    x.ProtoService.GetAuthorizationState() is Telegram.Td.Api.AuthorizationStateReady);
+                ActiveItem = replace = previous ?? remaining.FirstOrDefault(x =>
+                    x.ProtoService.GetAuthorizationState() is Telegram.Td.Api.AuthorizationStateReady) ?? Create(false);
             }
 
             TLContainer.Current.Destroy(item.Id);
             Update();
+            if (_previousItem?.Id == item.Id)
+            {
+                _previousItem = null;
+            }
 
             item.Aggregator.Unsubscribe(item);
             //WindowContext.Unsubscribe(item);

@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -144,4 +144,16 @@
   </data>
   <data name="TransparentTabBars" xml:space="preserve"><value>Напівпрозорі панелі вкладок</value></data>
   <data name="ReduceEffects" xml:space="preserve"><value>Зменшити ефекти</value></data>
+  <data name="LiveTile" xml:space="preserve"><value>Live Tile</value></data>
+  <data name="LiveTileEnabled" xml:space="preserve"><value>Показувати повідомлення на живій плитці</value></data>
+  <data name="StorageShowMoreChats" xml:space="preserve"><value>Показати більше чатів</value></data>
+  <data name="StorageCacheLimit" xml:space="preserve"><value>Ліміт кешу медіа</value></data>
+  <data name="StorageCacheLimitDefault" xml:space="preserve"><value>За замовчуванням</value></data>
+  <data name="StorageCachedMedia" xml:space="preserve"><value>Медіа в кеші</value></data>
+  <data name="StorageByChat" xml:space="preserve"><value>Сховище за чатами</value></data>
+  <data name="StorageNoRemovableCache" xml:space="preserve"><value>У кеші немає медіа, які можна видалити.</value></data>
+  <data name="StorageFreed" xml:space="preserve"><value>Звільнено {0} сховища медіа.</value></data>
+  <data name="ComposerSendAs" xml:space="preserve">
+    <value>Надіслати від імені</value>
+  </data>
 </root>

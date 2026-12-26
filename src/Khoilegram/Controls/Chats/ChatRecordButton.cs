@@ -1,5 +1,8 @@
 ﻿using System;
 using System.Linq;
+using System.Collections.Generic;
+using Windows.Media.Editing;
+using Windows.Media.Transcoding;
 //using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Telegram.Td.Api;
@@ -38,11 +41,10 @@ namespace Khoilegram.Controls.Chats
         private DispatcherTimer _timer;
         private Recorder _recorder;
 
-        private DateTime _start;
-
-        public TimeSpan Elapsed => DateTime.Now - _start;
+        public TimeSpan Elapsed => _recorder.Elapsed;
 
         public bool IsRecording => _recordingAudioVideo;
+        public bool CanSwitchCamera => _recorder.CanSwitchCamera;
         public bool IsLocked => _recordingLocked;
 
         public ChatRecordMode Mode
@@ -80,9 +82,19 @@ namespace Khoilegram.Controls.Chats
             };
 
             _recorder = Recorder.Current;
-            _recorder.RecordingStarted += Current_RecordingStarted;
-            _recorder.RecordingStopped += Current_RecordingStopped;
-            _recorder.RecordingFailed += Current_RecordingFailed;
+            Loaded += (_, __) =>
+            {
+                _recorder.RecordingStarted += Current_RecordingStarted;
+                _recorder.RecordingStopped += Current_RecordingStopped;
+                _recorder.RecordingFailed += Current_RecordingFailed;
+            };
+            Unloaded += (_, __) =>
+            {
+                _recorder.RecordingStarted -= Current_RecordingStarted;
+                _recorder.RecordingStopped -= Current_RecordingStopped;
+                _recorder.RecordingFailed -= Current_RecordingFailed;
+                if (_pressActive || _calledRecordRunnable || _recordingLocked) CancelRecording();
+            };
 
             DetectVideoRecording();
         }
@@ -111,11 +123,19 @@ namespace Khoilegram.Controls.Chats
             return devices.Count > 0;
         }
 
+        public void SwitchVideoCamera(Action<Recorder.VideoPreview> show)
+        {
+            if (_recordingAudioVideo && _calledRecordRunnable && ViewModel?.Chat != null)
+                _recorder.Start(ChatRecordMode.Video, ViewModel.Chat, show);
+        }
+
         public Recorder.VideoPreview CurrentVideoPreview => _recorder.CurrentVideoPreview;
 
         private async void RecordAudioVideoRunnable()
         {
-            _calledRecordRunnable = true;
+            var generation = _pressGeneration;
+            var chat = ViewModel?.Chat;
+            if (chat == null || (!_pressActive && !_enqueuedLocking)) return;
             _recordAudioVideoRunnableStarted = false;
 
             if (Mode == ChatRecordMode.Video)
@@ -123,15 +143,19 @@ namespace Khoilegram.Controls.Chats
                 PushDiagnostics.Write("recording.request", "mode=Video");
             }
 
-            var permissions = await CheckAccessAsync(Mode);
-            if (permissions == false)
+            var mode = Mode;
+            var permissions = await CheckAccessAsync(mode);
+            if (generation != _pressGeneration || chat.Id != ViewModel?.Chat?.Id) return;
+            if (!permissions || mode != Mode)
             {
+                _enqueuedLocking = false;
                 return;
             }
 
             Logger.Debug(Target.Recording, "Permissions granted, mode: " + Mode);
 
-            _recorder.Start(Mode, ViewModel.Chat);
+            _calledRecordRunnable = true;
+            _recorder.Start(mode, chat);
             UpdateRecordingInterface();
         }
 
@@ -151,10 +175,12 @@ namespace Khoilegram.Controls.Chats
 
         private void Current_RecordingFailed(object sender, EventArgs e)
         {
+            _calledRecordRunnable = false;
+            _enqueuedLocking = false;
             Current_RecordingStopped(sender, e);
 
             var failure = _recorder.LastFailure;
-            if (_recorder.LastFailureMode == ChatRecordMode.Video && failure != null)
+            if (failure != null)
             {
                 ShowRecordingError(failure);
             }
@@ -203,8 +229,6 @@ namespace Khoilegram.Controls.Chats
                 recordInterfaceState = 1;
 
                 _recordingLocked = false;
-
-                _start = DateTime.Now;
 
                 this.BeginOnUIThread(() =>
                 {
@@ -266,6 +290,7 @@ namespace Khoilegram.Controls.Chats
                 {
                     if (!_hasRecordVideo || _calledRecordRunnable)
                     {
+                        _calledRecordRunnable = false;
                         _recorder.Stop(ViewModel, false);
                         _recordingAudioVideo = false;
                         UpdateRecordingInterface();
@@ -275,6 +300,9 @@ namespace Khoilegram.Controls.Chats
                 }
 
                 ClickMode = ClickMode.Release;
+                _pressActive = true;
+                var generation = ++_pressGeneration;
+                _calledRecordRunnable = false;
 
                 var chat = ViewModel.Chat;
                 if (chat == null)
@@ -283,7 +311,7 @@ namespace Khoilegram.Controls.Chats
                 }
 
                 var restricted = await ViewModel.VerifyRightsAsync(chat, x => x.GetCanSendMediaMessages(), Strings.Resources.GlobalAttachMediaRestricted, Strings.Resources.AttachMediaRestrictedForever, Strings.Resources.AttachMediaRestricted);
-                if (restricted)
+                if (restricted || generation != _pressGeneration || chat.Id != ViewModel?.Chat?.Id)
                 {
                     return;
                 }
@@ -348,8 +376,15 @@ namespace Khoilegram.Controls.Chats
             OnRelease();
         }
 
+        private int _pressGeneration;
+        private bool _pressActive;
+
         private void OnRelease()
         {
+            if (!_pressActive) return;
+            _pressActive = false;
+            ++_pressGeneration;
+            ClickMode = ClickMode.Press;
             if (_recordingLocked)
             {
                 Logger.Debug(Target.Recording, "Recording is locked, abort");
@@ -360,12 +395,14 @@ namespace Khoilegram.Controls.Chats
                 Logger.Debug(Target.Recording, "Timer should still tick, change mode to: " + (Mode == ChatRecordMode.Video ? ChatRecordMode.Voice : ChatRecordMode.Video));
 
                 _timer.Stop();
+                _recordAudioVideoRunnableStarted = false;
                 Mode = Mode == ChatRecordMode.Video ? ChatRecordMode.Voice : ChatRecordMode.Video;
             }
-            else if (!_hasRecordVideo || _calledRecordRunnable)
+            else if (_calledRecordRunnable)
             {
                 Logger.Debug(Target.Recording, "Timer has tick, stopping recording");
 
+                _calledRecordRunnable = false;
                 _recorder.Stop(ViewModel, false);
                 _recordingAudioVideo = false;
                 UpdateRecordingInterface();
@@ -480,6 +517,10 @@ namespace Khoilegram.Controls.Chats
 
         public void CancelRecording()
         {
+            ++_pressGeneration;
+            _pressActive = _calledRecordRunnable = _recordAudioVideoRunnableStarted = _enqueuedLocking = false;
+            _timer.Stop();
+            ClickMode = ClickMode.Press;
             _recorder.Stop(null, true);
             _recordingAudioVideo = false;
             UpdateRecordingInterface();
@@ -500,6 +541,7 @@ namespace Khoilegram.Controls.Chats
             {
                 if (!_hasRecordVideo || _calledRecordRunnable)
                 {
+                    _calledRecordRunnable = false;
                     _recorder.Stop(ViewModel, false);
                     _recordingAudioVideo = false;
                     UpdateRecordingInterface();
@@ -514,7 +556,7 @@ namespace Khoilegram.Controls.Chats
                 }
 
                 var restricted = await ViewModel.VerifyRightsAsync(chat, x => x.GetCanSendMediaMessages(), Strings.Resources.GlobalAttachMediaRestricted, Strings.Resources.AttachMediaRestrictedForever, Strings.Resources.AttachMediaRestricted);
-                if (restricted)
+                if (restricted || _pressActive || _calledRecordRunnable || ViewModel?.Chat?.Id != chat.Id)
                 {
                     return;
                 }
@@ -533,7 +575,7 @@ namespace Khoilegram.Controls.Chats
             public event EventHandler RecordingFailed;
             public event EventHandler RecordingStarted;
             public event EventHandler RecordingStopped;
-            public event EventHandler RecordingTooShort;
+
 
             //public event EventHandler<float[]> QuantumProcessed;
 
@@ -547,7 +589,18 @@ namespace Khoilegram.Controls.Chats
             private StorageFile _file;
             private ChatRecordMode _mode;
             private Chat _chat;
-            private DateTime _start;
+            private readonly System.Diagnostics.Stopwatch _clock = new System.Diagnostics.Stopwatch();
+            private TimeSpan _previousDuration;
+            public TimeSpan Elapsed => _previousDuration + _clock.Elapsed;
+            public bool CanSwitchCamera => _clock.IsRunning && _clock.ElapsedMilliseconds >= 700;
+            private readonly List<(StorageFile File, int Rotation, bool Mirror)> _parts = new List<(StorageFile, int, bool)>();
+            private async Task ClearPartsAsync()
+            {
+                foreach (var part in _parts)
+                    try { await part.File.DeleteAsync(); } catch { }
+                _parts.Clear();
+                _previousDuration = TimeSpan.Zero;
+            }
 
             //private MediaFrameReader _reader;
 
@@ -556,6 +609,7 @@ namespace Khoilegram.Controls.Chats
                 public MediaCapture Capture { get; set; }
                 public int Rotation { get; set; }
                 public bool Mirror { get; set; }
+                public bool CanSwitch { get; set; }
 
                 // Completed by the chat once the preview runs (or can't), so recording starts after it, as upstream does.
                 public TaskCompletionSource<bool> Started { get; } = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -563,7 +617,7 @@ namespace Khoilegram.Controls.Chats
 
             public VideoPreview CurrentVideoPreview { get; private set; }
 
-            private const int VideoWarmUpMilliseconds = 1000;
+            private const int VideoWarmUpMilliseconds = 180;
 
             // Privacy-safe description (stage and HRESULT) of the last start failure, shown to the user.
             public string LastFailure { get; private set; }
@@ -591,7 +645,7 @@ namespace Khoilegram.Controls.Chats
                 _recordQueue = new ConcurrentQueueWorker(1);
             }
 
-            public async void Start(ChatRecordMode mode, Chat chat)
+            public async void Start(ChatRecordMode mode, Chat chat, Action<VideoPreview> show = null)
             {
                 Logger.Debug(Target.Recording, "Start invoked, mode: " + mode);
 
@@ -602,7 +656,9 @@ namespace Khoilegram.Controls.Chats
                 {
                     Logger.Debug(Target.Recording, "Enqueued start invoked");
 
-                    if (_recorder != null)
+                    bool switching = show != null;
+                    if (switching && (_recorder == null || _mode != ChatRecordMode.Video || _chat?.Id != chat.Id || dispatcher == null)) return;
+                    if (!switching && _recorder != null)
                     {
                         Logger.Debug(Target.Recording, "_recorder != null, abort");
 
@@ -615,6 +671,19 @@ namespace Khoilegram.Controls.Chats
 
                     try
                     {
+                        var panel = Windows.Devices.Enumeration.Panel.Front;
+                        if (switching)
+                        {
+                            stage = "switch";
+                            panel = _recorder._mirroringPreview ? Windows.Devices.Enumeration.Panel.Back : Windows.Devices.Enumeration.Panel.Front;
+                            _clock.Stop();
+                            await _recorder.StopAsync();
+                            _parts.Add((_file, _recorder._captureRotation, _recorder._mirroringPreview));
+                            _previousDuration += _clock.Elapsed;
+                            _clock.Reset();
+                            _recorder = null;
+                            _file = null;
+                        }
                         // Create a new temporary file for the recording
                         var fileName = string.Format(mode == ChatRecordMode.Video
                             ? "video_{0:yyyy}-{0:MM}-{0:dd}_{0:HH}-{0:mm}-{0:ss}.mp4"
@@ -631,7 +700,7 @@ namespace Khoilegram.Controls.Chats
                         if (mode == ChatRecordMode.Video)
                         {
                             stage = "camera";
-                            var cameraDevice = await _recorder.FindCameraDeviceByPanelAsync(Windows.Devices.Enumeration.Panel.Front);
+                            var cameraDevice = await _recorder.FindCameraDeviceByPanelAsync(panel);
                             if (cameraDevice == null)
                             {
                                 throw new InvalidOperationException("No video capture device available");
@@ -694,10 +763,10 @@ namespace Khoilegram.Controls.Chats
                         {
                             await _recorder.m_mediaCapture.InitializeAsync(_recorder.settings);
                         }
-                        catch (Exception ex) when (mode == ChatRecordMode.Video && !(ex is UnauthorizedAccessException))
+                        catch (Exception ex) when (!(ex is UnauthorizedAccessException))
                         {
                             // The access probe may have released the camera a moment ago.
-                            PushDiagnostics.WriteException("recording.start.retry", ex, "mode=Video;stage=initialize");
+                            PushDiagnostics.WriteException("recording.start.retry", ex, $"mode={mode};stage=initialize");
 
                             _recorder.m_mediaCapture.Dispose();
                             _recorder.m_mediaCapture = new MediaCapture();
@@ -719,11 +788,15 @@ namespace Khoilegram.Controls.Chats
                             {
                                 Capture = _recorder.m_mediaCapture,
                                 Rotation = _recorder._previewRotation,
+                                CanSwitch = _recorder.CanSwitch,
                                 Mirror = _recorder._mirroringPreview
                             };
 
                             CurrentVideoPreview = preview;
-                            RecordingStarted?.Invoke(this, EventArgs.Empty);
+                            if (switching)
+                                await dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, () => show(preview));
+                            else
+                                RecordingStarted?.Invoke(this, EventArgs.Empty);
 
                             stage = "preview";
                             if (await Task.WhenAny(preview.Started.Task, Task.Delay(3000)) != preview.Started.Task)
@@ -753,7 +826,7 @@ namespace Khoilegram.Controls.Chats
 
                         Logger.Debug(Target.Recording, "Recording started at " + DateTime.Now);
 
-                        _start = DateTime.Now;
+                        _clock.Restart();
                     }
                     catch (Exception ex)
                     {
@@ -772,8 +845,10 @@ namespace Khoilegram.Controls.Chats
                         _recorder?.Dispose();
                         _recorder = null;
 
+                        if (_file != null) try { await _file.DeleteAsync(); } catch { }
                         _file = null;
-
+                        _clock.Reset();
+                        await ClearPartsAsync();
                         ReportFailure(mode, stage, ex);
                         return;
                     }
@@ -942,6 +1017,7 @@ namespace Khoilegram.Controls.Chats
             {
                 Logger.Debug(Target.Recording, "Stop invoked, cancel: " + cancel);
 
+                PushDiagnostics.Write("recording.release", $"cancel={cancel}");
                 await _recordQueue.Enqueue(async () =>
                 {
                     Logger.Debug(Target.Recording, "Enqueued stop invoked");
@@ -959,11 +1035,16 @@ namespace Khoilegram.Controls.Chats
                         return;
                     }
 
+                    _recorder = null;
+                    _file = null;
                     CurrentVideoPreview = null;
-                    RecordingStopped?.Invoke(this, EventArgs.Empty);
+                    try { RecordingStopped?.Invoke(this, EventArgs.Empty); }
+                    catch (Exception ex) { PushDiagnostics.WriteException("recording.ui.stop", ex); }
 
-                    var now = DateTime.Now;
-                    var elapsed = now - _start;
+                    _clock.Stop();
+                    var elapsed = Elapsed;
+                    _clock.Reset();
+                    PushDiagnostics.Write("recording.stop", $"mode={mode};cancel={cancel};ms={(long)elapsed.TotalMilliseconds};same_chat={viewModel?.Chat?.Id == chat.Id}");
 
                     //Logger.Debug(LogTarget.Recording, "stopping reader");
 
@@ -977,11 +1058,19 @@ namespace Khoilegram.Controls.Chats
 
                     Logger.Debug(Target.Recording, "stopping recorder, elapsed " + elapsed);
 
-                    await recorder.StopAsync();
+                    try { await recorder.StopAsync(); }
+                    catch (Exception ex)
+                    {
+                        PushDiagnostics.WriteException("recording.stop", ex);
+                        await ClearPartsAsync();
+                        try { await file.DeleteAsync(); } catch { }
+                        return;
+                    }
+
 
                     Logger.Debug(Target.Recording, "recorder stopped");
 
-                    if (cancel || elapsed.TotalMilliseconds < 700)
+                    if (cancel || viewModel == null || viewModel.Chat?.Id != chat.Id || elapsed.TotalMilliseconds < 700)
                     {
                         try
                         {
@@ -989,25 +1078,94 @@ namespace Khoilegram.Controls.Chats
                         }
                         catch { }
 
+                        await ClearPartsAsync();
                         Logger.Debug(Target.Recording, "recording canceled or too short, abort");
 
-                        if (elapsed.TotalMilliseconds < 700)
+                        if (!cancel && viewModel?.Chat?.Id == chat.Id && elapsed.TotalMilliseconds < 700)
                         {
-                            RecordingTooShort?.Invoke(this, EventArgs.Empty);
+                            viewModel.Dispatcher.Dispatch(async () =>
+                            {
+                                if (viewModel.Chat?.Id != chat.Id) return;
+                                await MessagePopup.ShowAsync(mode == ChatRecordMode.Video ? Strings.Resources.HoldToVideo : Strings.Resources.HoldToAudio,
+                                    Strings.Resources.AppName, Strings.Resources.OK);
+                            });
                         }
                     }
                     else
                     {
+                        bool joined = _parts.Count > 0;
+                        if (joined)
+                        {
+                            _parts.Add((file, recorder._captureRotation, recorder._mirroringPreview));
+                            try { file = await JoinVideoAsync(); }
+                            catch (Exception ex)
+                            {
+                                PushDiagnostics.WriteException("recording.join", ex);
+                                viewModel.Dispatcher.Dispatch(async () => { await MessagePopup.ShowAsync(Strings.Resources.ErrorOccurred, Strings.Resources.AppName, Strings.Resources.OK); });
+                                return;
+                            }
+                            finally { await ClearPartsAsync(); }
+                        }
                         Logger.Debug(Target.Recording, "sending recorded file");
 
-                        Send(viewModel, mode, chat, file, recorder._mirroringPreview, recorder._captureRotation, (int)elapsed.TotalSeconds);
+                        try
+                        {
+                            viewModel.Dispatcher.Dispatch(async () =>
+                            {
+                                if (viewModel.Chat?.Id != chat.Id) return;
+                                try
+                                {
+                                    await SendAsync(viewModel, mode, chat, file, !joined && recorder._mirroringPreview,
+                                        joined ? 0 : recorder._captureRotation, Math.Max(1, (int)Math.Round(elapsed.TotalSeconds)));
+                                }
+                                catch (Exception ex)
+                                {
+                                    PushDiagnostics.WriteException("recording.send", ex, $"mode={mode}");
+                                    await MessagePopup.ShowAsync(Strings.Resources.ErrorOccurred, Strings.Resources.AppName, Strings.Resources.OK);
+                                }
+                            });
+                        }
+                        catch (Exception ex) { PushDiagnostics.WriteException("recording.dispatch", ex); }
                     }
 
-                    _recorder = null;
-                    _file = null;
 
-                    //_reader = null;
                 });
+            }
+
+            private async Task<StorageFile> JoinVideoAsync()
+            {
+                var composition = new MediaComposition();
+                foreach (var part in _parts)
+                {
+                    var clip = await MediaClip.CreateFromFileAsync(part.File);
+                    var props = clip.GetVideoEncodingProperties();
+                    var side = Math.Min(props.Width, props.Height);
+                    clip.VideoEffectDefinitions.Add(new VideoTransformEffectDefinition
+                    {
+                        CropRectangle = new Rect((props.Width - side) / 2, (props.Height - side) / 2, side, side),
+                        OutputSize = new Size(240, 240),
+                        Rotation = ToMediaRotation(part.Rotation)
+                    });
+                    if (part.Mirror)
+                        clip.VideoEffectDefinitions.Add(new VideoTransformEffectDefinition { Mirror = MediaMirroringOptions.Horizontal });
+                    composition.Clips.Add(clip);
+                }
+
+                var profile = MediaEncodingProfile.CreateMp4(VideoEncodingQuality.Vga);
+                profile.Video.Width = profile.Video.Height = 240;
+                profile.Video.Bitrate = 600000;
+                var target = await ApplicationData.Current.TemporaryFolder.CreateFileAsync("round.mp4", CreationCollisionOption.GenerateUniqueName);
+                try
+                {
+                    var result = await composition.RenderToFileAsync(target, MediaTrimmingPreference.Precise, profile);
+                    if (result != TranscodeFailureReason.None) throw new InvalidOperationException(result.ToString());
+                    return target;
+                }
+                catch
+                {
+                    try { await target.DeleteAsync(); } catch { }
+                    throw;
+                }
             }
 
             private static MediaRotation ToMediaRotation(int clockwiseDegrees)
@@ -1025,7 +1183,7 @@ namespace Khoilegram.Controls.Chats
                 }
             }
 
-            private async void Send(DialogViewModel viewModel, ChatRecordMode mode, Chat chat, StorageFile file, bool mirroring, int rotation, int duration)
+            private async Task SendAsync(DialogViewModel viewModel, ChatRecordMode mode, Chat chat, StorageFile file, bool mirroring, int rotation, int duration)
             {
                 if (mode == ChatRecordMode.Video)
                 {
@@ -1077,25 +1235,12 @@ namespace Khoilegram.Controls.Chats
                     profile.Video.Height = 240;
                     profile.Video.Bitrate = 300000;
 
-                    try
-                    {
-                        viewModel.Dispatcher.Dispatch(async () =>
-                        {
-                            await viewModel.SendVideoNoteAsync(chat, file, profile, transform);
-                        });
-                    }
-                    catch { }
+                    if (viewModel.Chat?.Id == chat.Id)
+                        await viewModel.SendVideoNoteAsync(chat, file, profile, transform);
                 }
                 else
                 {
-                    try
-                    {
-                        viewModel.Dispatcher.Dispatch(async () =>
-                        {
-                            await viewModel.SendVoiceNoteAsync(chat, file, duration, null);
-                        });
-                    }
-                    catch { }
+                    await viewModel.SendVoiceNoteAsync(chat, file, duration, null);
                 }
             }
 
@@ -1163,6 +1308,8 @@ namespace Khoilegram.Controls.Chats
                     // Get available devices for capturing pictures
                     var allVideoDevices = await DeviceInformation.FindAllAsync(DeviceClass.VideoCapture);
 
+                    CanSwitch = allVideoDevices.Any(x => x.EnclosureLocation?.Panel == Windows.Devices.Enumeration.Panel.Front)
+                        && allVideoDevices.Any(x => x.EnclosureLocation?.Panel == Windows.Devices.Enumeration.Panel.Back);
                     // Get the desired camera by panel
                     DeviceInformation desiredDevice = allVideoDevices.FirstOrDefault(x => x.EnclosureLocation != null && x.EnclosureLocation.Panel == desiredPanel);
 
@@ -1170,6 +1317,7 @@ namespace Khoilegram.Controls.Chats
                     return desiredDevice ?? allVideoDevices.FirstOrDefault();
                 }
 
+                public bool CanSwitch { get; private set; }
                 public VideoEncodingQuality VideoQuality { get; private set; }
 
                 // Returns a privacy-safe description of the camera's auto exposure state for diagnostics.
@@ -1260,15 +1408,14 @@ namespace Khoilegram.Controls.Chats
                 {
                     if (m_isVideo)
                     {
-                        // Auto picks the camera's native profile; some W10M cameras reject it, so
-                        // fall back to VGA, which every round video message is cropped from anyway.
+                        // The final note is 240px square. Avoid encoding full HD on mobile.
                         try
                         {
-                            await StartVideoAsync(VideoEncodingQuality.Auto);
+                            await StartVideoAsync(VideoEncodingQuality.Vga);
                         }
                         catch (Exception ex)
                         {
-                            PushDiagnostics.WriteException("recording.start.fallback", ex, "mode=Video;quality=Auto");
+                            PushDiagnostics.WriteException("recording.start.fallback", ex, "mode=Video;quality=Vga");
 
                             if (m_lowLag != null)
                             {
@@ -1276,12 +1423,15 @@ namespace Khoilegram.Controls.Chats
                                 {
                                     await m_lowLag.FinishAsync();
                                 }
-                                catch { }
+                                catch (Exception finishEx)
+                                {
+                                    PushDiagnostics.WriteException("recording.start.fallback.finish", finishEx);
+                                }
 
                                 m_lowLag = null;
                             }
 
-                            await StartVideoAsync(VideoEncodingQuality.Vga);
+                            await StartVideoAsync(VideoEncodingQuality.Auto);
                         }
                     }
                     else
@@ -1320,7 +1470,7 @@ namespace Khoilegram.Controls.Chats
                             m_opusSink = null;
                         }
                     }
-                    catch { }
+                    finally { Dispose(); }
                 }
 
                 public void Dispose()
@@ -1329,7 +1479,7 @@ namespace Khoilegram.Controls.Chats
                     {
                         m_lowLag = null;
 
-                        m_mediaCapture.Dispose();
+                        m_mediaCapture?.Dispose();
                         m_mediaCapture = null;
 
                         if (m_opusSink is IDisposable disposable)

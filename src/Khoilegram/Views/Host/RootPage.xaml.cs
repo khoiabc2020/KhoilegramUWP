@@ -1,21 +1,26 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.Linq;
 using System.Numerics;
+using System.Threading.Tasks;
 using Telegram.Td.Api;
 using Khoilegram.Collections;
 using Khoilegram.Common;
 using Khoilegram.Controls;
+using Khoilegram.Logs;
 using Khoilegram.Navigation;
 using Khoilegram.Navigation.Services;
 using Khoilegram.Services;
 using Khoilegram.ViewModels;
 using Khoilegram.Views.SignIn;
 using Windows.ApplicationModel.Core;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.Devices.Input;
 using Windows.Foundation;
 using Windows.Foundation.Metadata;
+using Windows.Storage;
+using Windows.Storage.Pickers;
 using Windows.UI.Composition;
 using Windows.UI.Core;
 using Windows.UI.ViewManagement;
@@ -33,6 +38,8 @@ namespace Khoilegram.Views.Host
     {
         private ILifetimeService _lifetime;
         private NavigationService _navigationService;
+        private readonly DispatcherTimer _startupTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(12) };
+        private Action _retryStartup;
 
         private RootDestination _navigationViewSelected;
         private MvxObservableCollection<object> _navigationViewItems;
@@ -101,7 +108,13 @@ namespace Khoilegram.Views.Host
 
             Navigation.Content = _navigationService.Frame;
             UpdateEdgeBackVisibility(_navigationService.Frame.Content);
-            Unloaded += (sender, args) => ResetEdgeBack();
+            _startupTimer.Tick += StartupTimer_Tick;
+            UpdateStartupStatus();
+            Unloaded += (sender, args) =>
+            {
+                _startupTimer.Stop();
+                ResetEdgeBack();
+            };
 
             var shadow = DropShadowEx.Attach(ThemeShadow, 20, 0.25f);
             ThemeShadow.SizeChanged += (s, args) =>
@@ -160,17 +173,26 @@ namespace Khoilegram.Views.Host
             Navigation.SetTopPadding(new Thickness());
 
             var service = WindowContext.GetForCurrentView().NavigationServices.GetByFrameId($"{session.Id}") as NavigationService;
-            if (service == null)
+            var needsInitialNavigation = service == null;
+            if (needsInitialNavigation)
             {
                 service = BootStrapper.Current.NavigationServiceFactory(BootStrapper.BackButton.Attach, BootStrapper.ExistingContent.Exclude, new Frame(), session.Id, $"{session.Id}", true) as NavigationService;
                 service.Frame.Navigating += OnNavigating;
                 service.Frame.Navigated += OnNavigated;
+            }
 
+            _navigationService = service;
+            Navigation.Content = service.Frame;
+            UpdateEdgeBackVisibility(service.Frame.Content);
+            UpdateStartupStatus();
+
+            if (needsInitialNavigation)
+            {
                 var authorization = session.ProtoService.GetAuthorizationState();
                 switch (authorization)
                 {
                     case AuthorizationStateReady ready:
-                        service.Navigate(typeof(MainPage));
+                        service.NavigateToMain(null);
                         break;
                     case AuthorizationStateWaitPhoneNumber waitPhoneNumber:
                     case AuthorizationStateWaitOtherDeviceConfirmation waitOtherDeviceConfirmation:
@@ -206,14 +228,187 @@ namespace Khoilegram.Views.Host
                 //WindowContext.GetForCurrentView().Handle(session, new UpdateConnectionState(session.ProtoService.GetConnectionState()));
                 session.Aggregator.Publish(new UpdateConnectionState(session.ProtoService.GetConnectionState()));
             }
-            else
+        }
+
+        private void UpdateStartupStatus()
+        {
+            _startupTimer.Stop();
+            _retryStartup = null;
+            var waiting = _navigationService?.Frame.Content == null;
+            StartupStatus.Visibility = waiting ? Visibility.Visible : Visibility.Collapsed;
+            StartupProgress.IsActive = waiting;
+            StartupProgress.Visibility = waiting ? Visibility.Visible : Visibility.Collapsed;
+            StartupRetry.Visibility = Visibility.Collapsed;
+            StartupExport.Visibility = Visibility.Collapsed;
+            StartupExportStatus.Visibility = Visibility.Collapsed;
+            if (waiting)
             {
-                // TODO: This should actually __never__ happen.
+                PushDiagnostics.Write("startup.waiting", DescribeStartupState());
+                StartupStatusText.Text = Strings.Resources.Connecting;
+                _startupTimer.Start();
+            }
+        }
+
+        private void StartupTimer_Tick(object sender, object e)
+        {
+            _startupTimer.Stop();
+            if (_navigationService?.Frame.Content == null)
+            {
+                ShowStartupFailure(_navigationService?.Frame, "timeout");
+            }
+        }
+
+        internal bool OwnsStartupFrame(Frame frame) => frame != null && ReferenceEquals(_navigationService?.Frame, frame);
+
+        internal void RouteBack(HandledRoutedEventArgs args)
+        {
+            var inputPane = InputPane.GetForCurrentView();
+            if (inputPane.OccludedRect.Height > 0)
+            {
+                args.Handled = true;
+                PushDiagnostics.Write("nav.back.route", $"handler=input_pane;hide_requested={inputPane.TryHide()}");
+                return;
             }
 
-            _navigationService = service;
-            Navigation.Content = service.Frame;
-            UpdateEdgeBackVisibility(service.Frame.Content);
+            if (Navigation.IsPaneOpen)
+            {
+                Navigation.IsPaneOpen = false;
+                args.Handled = true;
+                return;
+            }
+
+            var service = _navigationService;
+            if (service?.Frame.Content is MainPage mainPage)
+            {
+                mainPage.RouteBack(args);
+            }
+            else if (service?.Frame.Content is INavigablePage page)
+            {
+                page.OnBackRequested(args);
+            }
+
+            if (!args.Handled && service?.CanGoBack == true)
+            {
+                service.GoBack();
+                args.Handled = true;
+            }
+        }
+
+        internal void ShowStartupFailure(Frame frame, string reason, Action retry = null)
+        {
+            if (!OwnsStartupFrame(frame)) return;
+
+            PushDiagnostics.Write("startup.failed", $"reason={reason};{DescribeStartupState()}");
+            _startupTimer.Stop();
+            _retryStartup = retry;
+            StartupStatus.Visibility = Visibility.Visible;
+            StartupProgress.IsActive = false;
+            StartupProgress.Visibility = Visibility.Collapsed;
+            StartupStatusText.Text = Strings.Resources.ErrorOccurred;
+            StartupRetry.Visibility = Visibility.Visible;
+            StartupExport.Visibility = Visibility.Visible;
+            StartupExportStatus.Visibility = Visibility.Collapsed;
+        }
+
+        private string DescribeStartupState()
+        {
+            var state = _lifetime.ActiveItem?.ProtoService.GetAuthorizationState();
+            var page = _navigationService?.Frame.Content?.GetType().Name ?? "none";
+            return $"state={state?.GetType().Name ?? "none"};page={page}";
+        }
+
+        private async void StartupExport_Click(object sender, RoutedEventArgs e)
+        {
+            var button = (Button)sender;
+            button.IsEnabled = false;
+            StartupExportStatus.Visibility = Visibility.Collapsed;
+            string report = null;
+            try
+            {
+                report = await Task.Run(PushDiagnostics.CreateStartupReport);
+                var picker = new FileSavePicker
+                {
+                    SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
+                    SuggestedFileName = $"Khoilegram-startup-{DateTime.Now:yyyyMMdd-HHmmss}"
+                };
+                picker.FileTypeChoices.Add("Text (.txt)", new List<string> { ".txt" });
+                var file = await picker.PickSaveFileAsync();
+                if (file == null)
+                {
+                    return;
+                }
+
+                await FileIO.WriteTextAsync(file, report);
+                SetStartupExportStatus("Additional.StartupLogSaved");
+            }
+            catch (Exception ex)
+            {
+                PushDiagnostics.Write("startup.export", $"result=error;hresult=0x{ex.HResult:X8}");
+                if (report != null && TryCopyStartupReport(report))
+                {
+                    SetStartupExportStatus("Additional.StartupLogCopied");
+                }
+                else
+                {
+                    SetStartupExportStatus("Additional.StartupLogExportFailed");
+                }
+            }
+            finally
+            {
+                button.IsEnabled = true;
+            }
+        }
+
+        private static bool TryCopyStartupReport(string report)
+        {
+            try
+            {
+                var package = new DataPackage();
+                package.SetText(report);
+                Clipboard.SetContent(package);
+                Clipboard.Flush();
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        private void SetStartupExportStatus(string resource)
+        {
+            StartupExportStatus.Text = LocaleService.Current.GetString(resource);
+            StartupExportStatus.Visibility = StartupExport.Visibility;
+        }
+
+        private void StartupRetry_Click(object sender, RoutedEventArgs e)
+        {
+            PushDiagnostics.Write("startup.retry", DescribeStartupState());
+            if (_retryStartup != null)
+            {
+                _retryStartup.Invoke();
+                return;
+            }
+
+            var proto = _lifetime.ActiveItem?.ProtoService;
+            var state = proto?.GetAuthorizationState();
+            if (state is AuthorizationStateClosed)
+            {
+                UpdateStartupStatus();
+                proto.TryInitialize();
+            }
+            else if (state == null)
+            {
+                UpdateStartupStatus();
+            }
+            else if (_navigationService is TLRootNavigationService service)
+            {
+                if (state is AuthorizationStateWaitTdlibParameters)
+                {
+                    UpdateStartupStatus();
+                }
+                service.Handle(new UpdateAuthorizationState(state));
+            }
         }
 
         private void Destroy(NavigationService master)
@@ -249,6 +444,7 @@ namespace Khoilegram.Views.Host
 
         private void OnNavigated(object sender, NavigationEventArgs e)
         {
+            UpdateStartupStatus();
             UpdateEdgeBackVisibility(e.Content);
             if (e.Content is IRootContentPage content)
             {
@@ -343,14 +539,7 @@ namespace Khoilegram.Views.Host
             if (goBack)
             {
                 Logs.PushDiagnostics.Write("gesture.edge_back", "stage=commit;scope=root");
-                if (Navigation.IsPaneOpen)
-                {
-                    Navigation.IsPaneOpen = false;
-                }
-                else
-                {
-                    BootStrapper.Current.RaiseBackRequested();
-                }
+                BootStrapper.Current.RaiseBackRequested();
             }
         }
 

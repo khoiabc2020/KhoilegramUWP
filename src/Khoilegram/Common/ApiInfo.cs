@@ -7,6 +7,9 @@ namespace Khoilegram.Common
 {
     public static class ApiInfo
     {
+        // Use the app budget, which can be much lower than installed RAM.
+        internal static bool LimitedMediaBudget => PerformanceManager.LimitedMediaBudget;
+
         //private static bool? _canAddContextRequestedEvent;
         public static bool CanAddContextRequestedEvent => IsUniversalApiContract6Present;// (_canAddContextRequestedEvent = _canAddContextRequestedEvent ?? ApiInformation.IsReadOnlyPropertyPresent("Windows.UI.Xaml.UIElement", "ContextRequestedEvent")) ?? false; //Note: 17134 (1803), UniversalApiContract v6
 
@@ -43,7 +46,8 @@ namespace Khoilegram.Common
         //private static bool? _canUseSplitViewPaneOpeningEvent;
         public static bool CanUseSplitViewPaneOpeningEvent => IsUniversalApiContract5Present;// (_canUseSplitViewPaneOpeningEvent = _canUseSplitViewPaneOpeningEvent ?? ApiInformation.IsEventPresent("Windows.UI.Xaml.Controls.SplitView", "PaneOpening")) ?? false; //Note: 16299, UniversalApiContract v5
 
-        public static bool IsUniversalApiContract7Present => CanUseAccelerators;
+        private static bool? _isUniversalApiContract7Present;
+        public static bool IsUniversalApiContract7Present => (_isUniversalApiContract7Present = _isUniversalApiContract7Present ?? ApiInformation.IsApiContractPresent("Windows.Foundation.UniversalApiContract", 7)) ?? false;
 
         private static bool? _isUniversalApiContract6Present;
         public static bool IsUniversalApiContract6Present => (_isUniversalApiContract6Present = _isUniversalApiContract6Present ?? ApiInformation.IsApiContractPresent("Windows.Foundation.UniversalApiContract", 6)) ?? false;

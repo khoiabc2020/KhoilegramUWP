@@ -26,6 +26,7 @@ namespace Khoilegram.ViewModels
          IHandle<UpdateFile>
     {
         private readonly ISettingsSearchService _searchService;
+        private readonly DisposableMutex _profileLoad = new DisposableMutex();
 
         public ISettingsDelegate Delegate { get; set; }
 
@@ -50,7 +51,29 @@ namespace Khoilegram.ViewModels
 
         public MvxObservableCollection<SettingsSearchEntry> Results { get; private set; }
 
-        public override async Task OnNavigatedToAsync(object parameter, NavigationMode mode, IDictionary<string, object> state)
+        public override Task OnNavigatedToAsync(object parameter, NavigationMode mode, IDictionary<string, object> state)
+        {
+            return Delegate == null ? Task.CompletedTask : EnsureProfileAsync();
+        }
+
+        internal async Task EnsureProfileAsync()
+        {
+            using (await _profileLoad.WaitAsync())
+            {
+                if (Chat != null) return;
+
+                try
+                {
+                    await LoadProfileAsync();
+                }
+                catch (Exception ex)
+                {
+                    Logs.PushDiagnostics.WriteException("settings.profile", ex);
+                }
+            }
+        }
+
+        private async Task LoadProfileAsync()
         {
             var response = await ProtoService.SendAsync(new CreatePrivateChat(CacheService.Options.MyId, false));
             if (response is Chat chat)

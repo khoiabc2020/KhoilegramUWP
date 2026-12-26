@@ -10,7 +10,6 @@ namespace Khoilegram.Controls.Cells
 {
     public sealed partial class CallCell : StackPanel
     {
-        private const int AvatarSize = 46;
         private TLCallGroup _call;
 
         public CallCell()
@@ -20,11 +19,13 @@ namespace Khoilegram.Controls.Cells
 
         public void ApplyTextScale(double scale)
         {
-            CallRow.MinHeight = Math.Max(44, Math.Round(66 * scale));
-            Photo.Width = Photo.Height = Math.Round(AvatarSize * scale);
-            DisplayLabel.FontSize = 18 * scale;
-            TypeLabel.FontSize = 15 * scale;
-            DateLabel.FontSize = 12 * scale;
+            var metrics = new ChatListMetrics(scale);
+            CallRow.MinHeight = metrics.RowHeight();
+            CallRow.Padding = new Thickness(12, metrics.VerticalPadding, 12, metrics.VerticalPadding);
+            Photo.Width = Photo.Height = metrics.AvatarSize;
+            DisplayLabel.FontSize = metrics.TitleSize;
+            TypeLabel.FontSize = metrics.PreviewSize;
+            DateLabel.FontSize = metrics.TimeSize;
         }
 
         public void UpdateCall(IProtoService protoService, TLCallGroup call)
@@ -35,7 +36,7 @@ namespace Khoilegram.Controls.Cells
             DateLabel.Text = BindConvert.Current.DateExtended(call.Message.Date);
             TypeLabel.Text = call.DisplayType;
 
-            Photo.Source = PlaceholderHelper.GetUser(protoService, call.Peer, AvatarSize);
+            Photo.Source = PlaceholderHelper.GetUser(protoService, call.Peer, (int)Photo.Width);
 
             VisualStateManager.GoToState(LayoutRoot, call.IsFailed ? "Missed" : "Default", false);
         }

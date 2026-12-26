@@ -56,6 +56,15 @@ namespace Khoilegram.ViewModels.SignIn
             else if (waitState && mode != NavigationMode.Refresh)
             {
                 SetAuthorizationLoading(false);
+
+                // On Windows Mobile, start with phone sign-in. Automatically starting QR
+                // then switching to phone sign-in requires restarting the TDLib session.
+                if (!ApiInfo.IsFullExperience)
+                {
+                    Delegate?.UpdateQrCodeMode(QrCodeMode.Secondary);
+                    return Task.CompletedTask;
+                }
+
                 Delegate?.UpdateQrCodeMode(QrCodeMode.Loading);
 
                 ProtoService.Send(new GetApplicationConfig(), result =>
@@ -139,12 +148,9 @@ namespace Khoilegram.ViewModels.SignIn
                 }
             }
 
-            if (country != null && SelectedCountry == null && string.IsNullOrEmpty(PhoneNumber))
+            if (country != null && SelectedCountry == null && (string.IsNullOrEmpty(PhoneNumber) || PhoneNumber == "+"))
             {
-                BeginOnUIThread(() =>
-                {
-                    SelectedCountry = country;
-                });
+                SelectedCountry = country;
             }
         }
 
@@ -183,8 +189,8 @@ namespace Khoilegram.ViewModels.SignIn
         public RelayCommand SendCommand { get; }
         private async void SendExecute()
         {
-            var phoneNumber = _phoneNumber?.Trim('+').Replace(" ", string.Empty);
-            if (string.IsNullOrEmpty(_phoneNumber))
+            if (!Khoilegram.Common.PhoneNumber.TryGetInputDigits(_phoneNumber, out var phoneNumber) ||
+                phoneNumber.Length == 0 || Country.FindByPhonePrefix(phoneNumber)?.PhoneCode == phoneNumber)
             {
                 RaisePropertyChanged("PHONE_NUMBER_INVALID");
                 return;
@@ -204,7 +210,7 @@ namespace Khoilegram.ViewModels.SignIn
                     continue;
                 }
 
-                if (user.PhoneNumber.Contains(phoneNumber) || phoneNumber.Contains(user.PhoneNumber))
+                if (string.Equals(user.PhoneNumber, phoneNumber, StringComparison.Ordinal))
                 {
                     var confirm = await MessagePopup.ShowAsync(Strings.Resources.AccountAlreadyLoggedIn, Strings.Resources.AppName, Strings.Resources.AccountSwitch, Strings.Resources.OK);
                     if (confirm == ContentDialogResult.Primary)

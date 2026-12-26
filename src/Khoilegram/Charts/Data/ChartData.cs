@@ -136,7 +136,7 @@ namespace Khoilegram.Charts.Data
 
 
             daysLookup = new String[(int)((end - start) / timeStep) + 10];
-            DateTimeFormatter formatter;
+            BindConvert.SafeDateTimeFormatter formatter;
             if (timeStep == 1)
             {
                 formatter = null;

@@ -165,7 +165,7 @@
                         Style="{StaticResource KhoilegramSearchActionStyle}" AllowFocusOnInteraction="False"
                         AutomationProperties.Name="{CustomResource JumpToDate}"
                         ToolTipService.ToolTip="{CustomResource JumpToDate}">
-                    <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/ActionSchedule.png" Width="22" Height="22"/>
+                    <SymbolIcon Symbol="Calendar" Width="22" Height="22"/>
                 </Button>
                 <Button Grid.Column="1" Click="FilterByMember_Click" Width="44" Height="42" Padding="0"
                         Style="{StaticResource KhoilegramSearchActionStyle}" AllowFocusOnInteraction="False"

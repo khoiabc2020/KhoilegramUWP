@@ -1379,6 +1379,29 @@ namespace Khoilegram.Common
             return message.Content.GetCaption();
         }
 
+#if MODERN_TDLIB
+        public static string ModernSummary(this MessageContent content)
+        {
+            string Label(string key) => Khoilegram.Services.LocaleService.Current.GetString("Additional." + key);
+            string WithText(string label, string text) => string.IsNullOrWhiteSpace(text) ? label : label + " — " + text;
+            switch (content)
+            {
+                case MessageStory _: return Label("SharedStoryLabel");
+                case MessagePaidMedia paid: return WithText("🔒 " + paid.StarCount + " ⭐", paid.Caption?.Text);
+                case MessageGiveaway giveaway: return WithText("🎁 " + Label("GiveawayLabel") + " × " + giveaway.WinnerCount, giveaway.Parameters?.PrizeDescription);
+                case MessageGiveawayWinners winners: return WithText("🏆 " + Label("WinnersLabel") + " · " + winners.WinnerCount, winners.PrizeDescription);
+                case MessageGift gift: return WithText("🎁 " + Label("GiftLabel"), gift.Text?.Text);
+                case MessageGiftedStars stars: return "🎁 " + stars.StarCount + " ⭐";
+                case MessageStakeDice dice: return "🎲 " + dice.Value;
+                case MessagePollOptionAdded added: return WithText("📊 +", added.Text?.Text);
+                case MessagePollOptionDeleted removed: return WithText("📊 −", removed.Text?.Text);
+                case MessageExpiredVideoNote _: return Strings.Resources.AttachVideoExpired;
+                case MessageExpiredVoiceNote _: return Label("VoiceExpiredLabel");
+                default: return null;
+            }
+        }
+#endif
+
         public static FormattedText GetCaption(this MessageContent content)
         {
             switch (content)
@@ -1501,6 +1524,7 @@ namespace Khoilegram.Common
                 case MessageChatJoinByLink chatJoinByLink:
 #if MODERN_TDLIB
                 case MessageChatJoinByRequest _:
+                case MessageChatSetMessageAutoDeleteTime _:
 #else
                 case MessageChatSetTtl chatSetTtl:
 #endif
@@ -1765,11 +1789,8 @@ namespace Khoilegram.Common
         public static bool IsSaved(this Message message, long savedMessagesId)
         {
 #if MODERN_TDLIB
-            if (message.ForwardInfo?.Origin is MessageOriginHiddenUser)
-            {
-                return message.ChatId == savedMessagesId;
-            }
-#endif
+            return savedMessagesId != 0 && message.ChatId == savedMessagesId && message.ForwardInfo != null;
+#else
             if (message.ForwardInfo?.Origin is MessageForwardOriginUser fromUser)
             {
                 return message.ForwardInfo.GetForwardFromChatId() != 0;
@@ -1792,11 +1813,17 @@ namespace Khoilegram.Common
             }
 
             return false;
+#endif
         }
 
         public static long GetForwardFromChatId(this MessageForwardInfo info)
         {
 #if MODERN_TDLIB
+            if (info?.Source != null && info.Source.ChatId != 0 && info.Source.MessageId != 0)
+            {
+                return info.Source.ChatId;
+            }
+
             if (info?.Origin is MessageOriginChannel channel)
             {
                 return channel.ChatId;
@@ -1816,18 +1843,14 @@ namespace Khoilegram.Common
         public static long GetForwardFromMessageId(this MessageForwardInfo info)
         {
 #if MODERN_TDLIB
+            if (info?.Source != null && info.Source.ChatId != 0 && info.Source.MessageId != 0)
+            {
+                return info.Source.MessageId;
+            }
+
             return (info?.Origin as MessageOriginChannel)?.MessageId ?? 0;
 #else
             return info?.FromMessageId ?? 0;
-#endif
-        }
-
-        public static bool IsImportedForward(this MessageForwardInfo info)
-        {
-#if MODERN_TDLIB
-            return info?.Source != null;
-#else
-            return info?.Origin is MessageForwardOriginMessageImport;
 #endif
         }
 
@@ -1894,13 +1917,13 @@ namespace Khoilegram.Common
 
         public static PhotoSize GetSmall(this Photo photo)
         {
-            var local = photo.Sizes.FirstOrDefault(x => string.Equals(x.Type, "t"));
-            if (local != null)
+            PhotoSize smallest = null;
+            foreach (var size in photo.Sizes)
             {
-                return local;
+                if (size.Type == "t") return size;
+                if (smallest == null || size.Width < smallest.Width) smallest = size;
             }
-
-            return photo.Sizes.OrderBy(x => x.Width).FirstOrDefault();
+            return smallest;
         }
 
         public static PhotoSize GetBig(this Photo photo)
@@ -2369,6 +2392,10 @@ namespace Khoilegram.Common
                     return invoice.UpdateFile(file);
                 case MessagePhoto photo:
                     return photo.UpdateFile(file);
+#if MODERN_TDLIB
+                case MessageRichMessage richMessage:
+                    return RichMessageRenderer.UpdateFile(richMessage, file);
+#endif
                 case MessageSticker sticker:
                     return sticker.UpdateFile(file);
                 case MessageText text:
@@ -2882,20 +2909,46 @@ namespace Telegram.Td.Api
             _positions = null;
         }
 
-        public (Rect[], Size) GetPositionsForWidth(double w)
+        private ((Rect, MosaicItemPosition)[], Size) GetBaseLayout()
         {
-            var positions = _positions = _positions ?? MosaicAlbumLayout.chatMessageBubbleMosaicLayout(new Size(MAX_WIDTH, MAX_HEIGHT), GetSizes());
+            _positions = _positions ?? MosaicAlbumLayout.chatMessageBubbleMosaicLayout(new Size(MAX_WIDTH, MAX_HEIGHT), GetSizes());
+            return _positions.Value;
+        }
 
-            var ratio = w / positions.Value.Item2.Width;
-            var rects = new Rect[positions.Value.Item1.Length];
+        internal Size GetSize(Size bounds)
+        {
+            return ScaleLayout(GetBaseLayout().Item2, bounds);
+        }
 
+        internal (Rect[], Size) GetPositions(Size bounds)
+        {
+            var (original, originalSize) = GetBaseLayout();
+            if (originalSize.Width <= 0 || originalSize.Height <= 0)
+            {
+                return (Array.Empty<Rect>(), new Size(0, 0));
+            }
+
+            var size = ScaleLayout(originalSize, bounds);
+            var ratio = size.Width / originalSize.Width;
+            var rects = new Rect[original.Length];
             for (int i = 0; i < rects.Length; i++)
             {
-                var rect = positions.Value.Item1[i].Item1;
+                var rect = original[i].Item1;
                 rects[i] = new Rect(rect.X * ratio, rect.Y * ratio, rect.Width * ratio, rect.Height * ratio);
             }
-            
-            return (rects, new Size(positions.Value.Item2.Width * ratio, positions.Value.Item2.Height * ratio));
+
+            return (rects, size);
+        }
+
+        private static Size ScaleLayout(Size original, Size bounds)
+        {
+            if (original.Width <= 0 || original.Height <= 0)
+            {
+                return new Size(0, 0);
+            }
+
+            var ratio = Math.Min(bounds.Width / original.Width, bounds.Height / original.Height);
+            return new Size(original.Width * ratio, original.Height * ratio);
         }
 
         private IEnumerable<Size> GetSizes()

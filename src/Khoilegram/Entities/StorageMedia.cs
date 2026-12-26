@@ -26,13 +26,17 @@ namespace Khoilegram.Entities
 
         public BasicProperties Basic { get; private set; }
 
+        private bool _thumbnailRequested;
         protected BitmapImage _thumbnail;
         public BitmapImage Thumbnail
         {
             get
             {
-                if (_thumbnail == null)
+                if (!_thumbnailRequested && _thumbnail == null)
+                {
+                    _thumbnailRequested = true;
                     LoadThumbnail();
+                }
 
                 return _thumbnail;
             }
@@ -119,7 +123,10 @@ namespace Khoilegram.Entities
                         }
                     }
 
-                    RaisePropertyChanged(() => Thumbnail);
+                    if (_thumbnail != null)
+                    {
+                        RaisePropertyChanged(() => Thumbnail);
+                    }
                 }
             }
             catch { }

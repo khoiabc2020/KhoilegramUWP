@@ -64,6 +64,7 @@ namespace Khoilegram.Services
         string AnimationSearchProvider { get; }
 #if MODERN_TDLIB
         IReadOnlyList<TextCompositionStyle> TextCompositionStyles { get; }
+        IReadOnlyList<ChatActiveStories> GetActiveStoryChats();
 #endif
 
         Background GetSelectedBackground(bool darkTheme);
@@ -200,6 +201,13 @@ namespace Khoilegram.Services
         private UpdateAnimationSearchParameters _animationSearchParameters;
 #if MODERN_TDLIB
         public IReadOnlyList<TextCompositionStyle> TextCompositionStyles { get; private set; } = Array.Empty<TextCompositionStyle>();
+        private readonly ConcurrentDictionary<long, ChatActiveStories> _activeStories = new ConcurrentDictionary<long, ChatActiveStories>();
+
+        public IReadOnlyList<ChatActiveStories> GetActiveStoryChats()
+        {
+            return _activeStories.Values.OrderByDescending(stories => stories.Order)
+                .ThenByDescending(stories => stories.ChatId).ToArray();
+        }
 #endif
 
         private AuthorizationState _authorizationState;
@@ -330,7 +338,7 @@ namespace Khoilegram.Services
                 throw;
             }
 
-            PushDiagnostics.Write("tdlib.client", "result=created;version=1.8.66;commit=022d602");
+            PushDiagnostics.Write("tdlib.client", "result=created;version=1.8.72;commit=ba53e6a");
 
             var parameters = ModernTdlibCompatibility.CreateTdlibParameters(
                 _settings.UseTestDC,
@@ -481,13 +489,6 @@ namespace Khoilegram.Services
 
                     _client.Send(request, result =>
                     {
-                        if (result is Error lockError && lockError.Code == 400 && lockError.Message != null && lockError.Message.StartsWith("Can't lock file", StringComparison.Ordinal))
-                        {
-                            // Another instance of the app still owns this database; background
-                            // sync can never become ready in this process and must stop waiting.
-                            Common.BackgroundSync.NotifyDatabaseLocked();
-                        }
-
                         PushDiagnostics.Write("tdlib.parameters", result is Error error
                             ? $"result=error;code={error.Code};message={PushDiagnostics.SanitizeErrorMessage(error.Message)}"
                             : "result=ok");
@@ -594,9 +595,20 @@ namespace Khoilegram.Services
 
         private void InitializeReady()
         {
-            Send(new LoadChats(new ChatListMain(), 20));
-
+            _ = PreloadChatListAsync();
             UpdateVersion();
+        }
+
+        private async Task PreloadChatListAsync()
+        {
+            try
+            {
+                await GetChatListAsync(new ChatListMain(), 0, 20).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                PushDiagnostics.WriteException("tdlib.chatlist.preload", ex);
+            }
         }
 
         private void UpdateConfig(BaseObject value)
@@ -691,6 +703,7 @@ namespace Khoilegram.Services
             _animationSearchParameters = null;
 #if MODERN_TDLIB
             TextCompositionStyles = Array.Empty<TextCompositionStyle>();
+            _activeStories.Clear();
 #endif
 
             _authorizationState = null;
@@ -716,21 +729,33 @@ namespace Khoilegram.Services
         //    _client.Send(function, handler);
         //}
 
+        private long _lastBackgroundNotFoundLog;
+
         public void Send(Function function, Action<BaseObject> handler = null)
         {
+            var mobile = !ApiInfo.IsFullExperience;
             _client.Send(function, result =>
             {
                 if (result is Error error)
                 {
-                    PushDiagnostics.Write("tdlib.result", $"type=error;code={error.Code}");
+                    if (!mobile || handler != null || error.Code != 404 || ShouldLogBackgroundNotFound())
+                        PushDiagnostics.Write("tdlib.result", $"request={function?.GetType().Name};type=error;code={error.Code}");
                 }
-                else
+                else if (!mobile || result == null)
                 {
                     PushDiagnostics.Write("tdlib.result", $"type={result?.GetType().Name ?? "null"}");
                 }
 
                 handler?.Invoke(result);
             });
+        }
+
+        private bool ShouldLogBackgroundNotFound()
+        {
+            var now = System.Diagnostics.Stopwatch.GetTimestamp();
+            var previous = Interlocked.Read(ref _lastBackgroundNotFoundLog);
+            return (previous == 0 || now - previous >= 2 * System.Diagnostics.Stopwatch.Frequency)
+                && Interlocked.CompareExchange(ref _lastBackgroundNotFoundLog, now, previous) == previous;
         }
 
         public Task<BaseObject> SendAsync(Function function)
@@ -740,12 +765,14 @@ namespace Khoilegram.Services
 
         private async Task<BaseObject> SendAsyncWithDiagnostics(Function function)
         {
+            var start = System.Diagnostics.Stopwatch.GetTimestamp();
             var result = await _client.SendAsync(function);
             if (result is Error error)
             {
                 PushDiagnostics.Write("tdlib.result", $"request={function?.GetType().Name ?? "null"};type=error;code={error.Code};message={PushDiagnostics.SanitizeErrorMessage(error.Message)}");
             }
-            else
+            else if (ApiInfo.IsFullExperience || result == null ||
+                System.Diagnostics.Stopwatch.GetTimestamp() - start >= System.Diagnostics.Stopwatch.Frequency / 4)
             {
                 PushDiagnostics.Write("tdlib.result", $"request={function?.GetType().Name ?? "null"};type={result?.GetType().Name ?? "null"}");
             }
@@ -1642,6 +1669,12 @@ namespace Khoilegram.Services
 
                 switch (updateAuthorizationState.AuthorizationState)
                 {
+                    case AuthorizationStateWaitCode waitCode when waitCode.CodeInfo != null:
+                        var codeInfo = waitCode.CodeInfo;
+                        var delivery = codeInfo.Type?.GetType().Name ?? "none";
+                        var nextDelivery = codeInfo.NextType?.GetType().Name ?? "none";
+                        PushDiagnostics.Write("signin.delivery", $"type={delivery};next_type={nextDelivery};retry_after_seconds={codeInfo.Timeout}");
+                        break;
                     case AuthorizationStateLoggingOut loggingOut:
                         _settings.Clear();
                         break;
@@ -1666,6 +1699,19 @@ namespace Khoilegram.Services
             else if (update is UpdateTextCompositionStyles compositionStyles)
             {
                 TextCompositionStyles = compositionStyles.Styles.ToArray();
+            }
+            else if (update is UpdateChatActiveStories active)
+            {
+                var stories = active.ActiveStories;
+                if (stories == null) return;
+                if (stories.List is StoryListMain && stories.Order != 0 && stories.Stories?.Count > 0)
+                {
+                    _activeStories[stories.ChatId] = stories;
+                }
+                else
+                {
+                    _activeStories.TryRemove(stories.ChatId, out _);
+                }
             }
 #endif
             else if (update is UpdateBasicGroup updateBasicGroup)

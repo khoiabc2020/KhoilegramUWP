@@ -66,6 +66,16 @@ namespace Khoilegram.Controls.Messages
                     return UpdateChatJoinByRequest(message, active);
                 case MessageChatSetMessageAutoDeleteTime chatSetMessageAutoDeleteTime:
                     return UpdateChatSetMessageAutoDeleteTime(message, chatSetMessageAutoDeleteTime, active);
+                case MessageChatSetTheme chatSetTheme:
+                    return UpdateEventLogSender(message, "changed chat theme", null, active);
+                case MessageInviteVideoChatParticipants inviteVideoChat:
+                    return UpdateEventLogSender(message, "invited participants to video chat", null, active);
+                case MessageVideoChatEnded _:
+                    return UpdateEventLogSender(message, Strings.Additional.EventLogEndedVideoChat, null, active);
+                case MessageVideoChatScheduled videoChatScheduled:
+                    return UpdateEventLogSender(message, Strings.Additional.EventLogStartedVideoChat, null, active);
+                case MessageVideoChatStarted _:
+                    return UpdateEventLogSender(message, Strings.Additional.EventLogStartedVideoChat, null, active);
 #else
                 case MessageChatSetTtl chatSetTtl:
                     return UpdateChatSetTtl(message, chatSetTtl, active);

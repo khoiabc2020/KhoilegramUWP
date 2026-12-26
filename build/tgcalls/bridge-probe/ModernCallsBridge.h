@@ -81,6 +81,10 @@ public:
     property bool IsVideo;
     property Platform::String^ CameraDeviceId;
     property bool CameraIsFront;
+    property Platform::String^ ProxyHost;
+    property unsigned short ProxyPort;
+    property Platform::String^ ProxyUsername;
+    property Platform::String^ ProxyPassword;
     property NetworkType InitialNetworkType;
     property Windows::Foundation::Collections::IVector<unsigned char>^ EncryptionKey;
     property Windows::Foundation::Collections::IVector<ReflectorEndpoint^>^ ReflectorEndpoints;

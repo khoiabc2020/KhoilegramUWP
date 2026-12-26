@@ -112,6 +112,14 @@ namespace Khoilegram.Services.Settings
             }
         }
 
+        // The primary tile belongs to the app, so all accounts and the native push task use this root setting.
+        public static bool LiveTileEnabled
+        {
+            get => !ApplicationData.Current.LocalSettings.Values.TryGetValue("LiveTileEnabled", out var value)
+                || !(value is bool enabled) || enabled;
+            set => ApplicationData.Current.LocalSettings.Values["LiveTileEnabled"] = value;
+        }
+
         private bool? _showSecretChatOnLiveTiles;
         public bool ShowSecretChatOnLiveTiles
         {

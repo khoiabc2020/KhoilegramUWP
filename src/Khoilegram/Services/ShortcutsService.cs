@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using System.Linq;
 using System.Text;
 using Khoilegram.Collections;
@@ -156,7 +157,7 @@ namespace Khoilegram.Services
             : base(protoService, cacheService, settingsService, aggregator)
         {
             InitializeDefault();
-            InitializeCustom();
+            _ = InitializeCustomAsync();
         }
 
         public IList<ShortcutCommand> Process(AcceleratorKeyEventArgs args)
@@ -407,15 +408,23 @@ namespace Khoilegram.Services
             Set("ctrl+9", ShortcutCommand.ShowArchive);
         }
 
-        private async void InitializeCustom()
+        private async Task InitializeCustomAsync()
         {
-            var file = await ApplicationData.Current.LocalFolder.TryGetItemAsync("shortcuts.json") as StorageFile;
-            if (file == null)
+            string text;
+            try
             {
+                var file = await ApplicationData.Current.LocalFolder.TryGetItemAsync("shortcuts.json") as StorageFile;
+                if (file == null)
+                {
+                    return;
+                }
+                text = await FileIO.ReadTextAsync(file);
+            }
+            catch (Exception ex)
+            {
+                Logs.PushDiagnostics.WriteException("main.shortcuts.file", ex);
                 return;
             }
-
-            var text = await FileIO.ReadTextAsync(file);
 
             if (JsonArray.TryParse(text, out JsonArray commands))
             {
@@ -427,10 +436,11 @@ namespace Khoilegram.Services
                     }
 
                     var item = data.GetObject();
-                    if (item.ContainsKey("keys") && item.ContainsKey("command"))
+                    if (item.TryGetValue("keys", out var keysValue) && keysValue.ValueType == JsonValueType.String &&
+                        item.TryGetValue("command", out var commandValue) && commandValue.ValueType == JsonValueType.String)
                     {
-                        var keys = item.GetNamedString("keys", string.Empty);
-                        var command = item.GetNamedString("command", string.Empty);
+                        var keys = keysValue.GetString();
+                        var command = commandValue.GetString();
 
                         if (string.IsNullOrEmpty(keys) || string.IsNullOrEmpty(command))
                         {

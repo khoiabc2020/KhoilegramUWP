@@ -6,7 +6,9 @@ using Khoilegram.Collections;
 using Khoilegram.Common;
 using Khoilegram.Controls;
 using Khoilegram.Services;
+using Khoilegram.Services.Settings;
 using Khoilegram.Views.Settings;
+using Windows.UI.Notifications;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Navigation;
 
@@ -208,6 +210,28 @@ namespace Khoilegram.ViewModels.Settings
             }
         }
 
+        public bool LiveTileEnabled
+        {
+            get => NotificationsSettings.LiveTileEnabled;
+            set
+            {
+                if (NotificationsSettings.LiveTileEnabled == value) return;
+                NotificationsSettings.LiveTileEnabled = value;
+                if (!value)
+                {
+                    try
+                    {
+                        TileUpdateManager.CreateTileUpdaterForApplication("App").Clear();
+                    }
+                    catch (Exception ex)
+                    {
+                        Logs.PushDiagnostics.WriteException("managed.tile.clear.failed", ex);
+                    }
+                }
+                RaisePropertyChanged();
+            }
+        }
+
         public bool ShowSecretChatOnLiveTiles
         {
             get
@@ -217,25 +241,6 @@ namespace Khoilegram.ViewModels.Settings
             set
             {
                 Settings.Notifications.ShowSecretChatOnLiveTiles = value;
-                RaisePropertyChanged();
-            }
-        }
-
-        public bool IsBackgroundSyncEnabled
-        {
-            get
-            {
-                return BackgroundSync.IsEnabled;
-            }
-            set
-            {
-                if (BackgroundSync.IsEnabled == value)
-                {
-                    return;
-                }
-
-                BackgroundSync.IsEnabled = value;
-                BackgroundSync.UpdateRegistration();
                 RaisePropertyChanged();
             }
         }
@@ -263,6 +268,7 @@ namespace Khoilegram.ViewModels.Settings
                 InAppSounds = true;
                 InAppPreview = true;
                 InAppVibrate = true;
+                LiveTileEnabled = true;
                 ShowSecretChatOnLiveTiles = false;
                 _suppressUpdating = false;
 

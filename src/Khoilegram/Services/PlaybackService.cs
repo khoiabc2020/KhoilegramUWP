@@ -71,7 +71,7 @@ namespace Khoilegram.Services
 
         private SystemMediaTransportControls _transport;
 
-        private Dictionary<string, PlaybackItem> _mapping;
+        private readonly Dictionary<string, PlaybackItem> _mapping = new Dictionary<string, PlaybackItem>();
 
         private readonly FileContext<RemoteFileStream> _streams = new FileContext<RemoteFileStream>();
 
@@ -85,42 +85,78 @@ namespace Khoilegram.Services
 
         public PlaybackService(IProtoService protoService, ICacheService cacheService, ISettingsService settingsService, IEventAggregator aggregator)
         {
-            if (!ApiInfo.IsMediaSupported)
-            {
-                return;
-            }
-
             _protoService = protoService;
             _cacheService = cacheService;
             _settingsService = settingsService;
             _aggregator = aggregator;
+            _aggregator.Subscribe(this);
+        }
 
-            _mediaPlayer = new MediaPlayer();
-            _mediaPlayer.PlaybackSession.PlaybackStateChanged += OnPlaybackStateChanged;
-            _mediaPlayer.PlaybackSession.PositionChanged += OnPositionChanged;
-            _mediaPlayer.MediaFailed += OnMediaFailed;
-            _mediaPlayer.MediaEnded += OnMediaEnded;
-            _mediaPlayer.SourceChanged += OnSourceChanged;
-            _mediaPlayer.CommandManager.IsEnabled = false;
-            _mediaPlayer.Volume = _settingsService.VolumeLevel;
+        private bool TryInitializePlayer()
+        {
+            if (_mediaPlayer != null)
+            {
+                return true;
+            }
+            if (!ApiInfo.IsMediaSupported)
+            {
+                return false;
+            }
 
-            _transport = _mediaPlayer.SystemMediaTransportControls;
-            _transport.ButtonPressed += Transport_ButtonPressed;
+            MediaPlayer player = null;
+            try
+            {
+                player = new MediaPlayer();
+                player.CommandManager.IsEnabled = false;
+                player.Volume = Volume;
+                var session = player.PlaybackSession;
+                session.PlaybackStateChanged += OnPlaybackStateChanged;
+                session.PositionChanged += OnPositionChanged;
+                player.MediaFailed += OnMediaFailed;
+                player.MediaEnded += OnMediaEnded;
+                player.SourceChanged += OnSourceChanged;
+                _mediaPlayer = player;
+            }
+            catch (Exception ex)
+            {
+                Logs.PushDiagnostics.WriteException("main.playback.media", ex);
+                try
+                {
+                    player?.Dispose();
+                }
+                catch (Exception disposeError)
+                {
+                    Logs.PushDiagnostics.WriteException("main.playback.media", disposeError, "step=dispose");
+                }
+                return false;
+            }
 
-            _transport.AutoRepeatMode = _settingsService.Playback.RepeatMode;
-            _isRepeatEnabled = _settingsService.Playback.RepeatMode == MediaPlaybackAutoRepeatMode.Track
-                ? null
-                : _settingsService.Playback.RepeatMode == MediaPlaybackAutoRepeatMode.List
-                ? true
-                : (bool?)false;
+            try
+            {
+                var transport = player.SystemMediaTransportControls;
+                transport.AutoRepeatMode = RepeatMode;
+                transport.PlaybackRate = _playbackRate;
+                transport.ShuffleEnabled = _isShuffleEnabled;
+                transport.ButtonPressed += Transport_ButtonPressed;
+                _transport = transport;
+            }
+            catch (Exception ex)
+            {
+                Logs.PushDiagnostics.WriteException("main.playback.transport", ex);
+            }
 
-            _mapping = new Dictionary<string, PlaybackItem>();
-
-            aggregator.Subscribe(this);
-
-            _watcher = Windows.Devices.Enumeration.DeviceInformation.CreateWatcher(ProximitySensor.GetDeviceSelector());
-            _watcher.Added += OnProximitySensorAdded;
-            _watcher.Start();
+            try
+            {
+                var watcher = Windows.Devices.Enumeration.DeviceInformation.CreateWatcher(ProximitySensor.GetDeviceSelector());
+                watcher.Added += OnProximitySensorAdded;
+                watcher.Start();
+                _watcher = watcher;
+            }
+            catch (Exception ex)
+            {
+                Logs.PushDiagnostics.WriteException("main.playback.proximity", ex);
+            }
+            return true;
         }
 
         #region SystemMediaTransportControls
@@ -191,7 +227,7 @@ namespace Khoilegram.Services
         {
             if (sender.Source is MediaSource source && source.CustomProperties.TryGet("token", out string token) && _mapping.TryGetValue(token, out PlaybackItem item))
             {
-                if (item.Message.Content is MessageAudio && _isRepeatEnabled == null)
+                if (item.Message.Content is MessageAudio && RepeatMode == MediaPlaybackAutoRepeatMode.Track)
                 {
                     _mediaPlayer.Play();
                 }
@@ -200,9 +236,9 @@ namespace Khoilegram.Services
                     var index = _items.IndexOf(item);
                     if (index == -1 || index == (_isReversed ? 0 : _items.Count - 1))
                     {
-                        if (item.Message.Content is MessageAudio && _isRepeatEnabled == true)
+                        if (item.Message.Content is MessageAudio && RepeatMode == MediaPlaybackAutoRepeatMode.List)
                         {
-                            _mediaPlayer.Source = _items[_isReversed ? _items.Count - 1 : 0].Source;
+                            SetSource(_items, _isReversed ? _items.Count - 1 : 0);
                             _mediaPlayer.Play();
                         }
                         else
@@ -212,7 +248,7 @@ namespace Khoilegram.Services
                     }
                     else
                     {
-                        _mediaPlayer.Source = _items[_isReversed ? index - 1 : index + 1].Source;
+                        SetSource(_items, _isReversed ? index - 1 : index + 1);
                         _mediaPlayer.Play();
                     }
                 }
@@ -221,16 +257,33 @@ namespace Khoilegram.Services
 
         private void OnMediaFailed(MediaPlayer sender, MediaPlayerFailedEventArgs args)
         {
-            if (ApiInfo.IsPhoneContractPresent && 
+            var current = CurrentPlayback;
+            var currentFile = current?.File;
+            var isVoice = current?.Message?.Content is MessageVoiceNote || (current?.Message?.Content as MessageText)?.WebPage?.VoiceNote != null;
+            var ext = string.Empty;
+            try
+            {
+                if (!string.IsNullOrEmpty(currentFile?.Local?.Path))
+                {
+                    ext = System.IO.Path.GetExtension(currentFile.Local.Path);
+                }
+            }
+            catch { }
+
+            if (ApiInfo.IsPhoneContractPresent &&
                 sender.Source is MediaSource source &&
                 source.CustomProperties.TryGet("alternativeMimeTypeSource", out MediaSource guessedMimeTypeSource) &&
-                guessedMimeTypeSource != null && CurrentPlayback.Source.Equals(source) &&
+                guessedMimeTypeSource != null && ReferenceEquals(current?.Source, source) &&
                 source.CustomProperties.TryGet("file", out int fileId) &&
                 source.CustomProperties.TryGet("message", out long messageId) &&
                 source.CustomProperties.TryGet("chat", out long chatId) &&
                 source.CustomProperties.TryGet("token", out string token))
             {
-                var index = _items.IndexOf(CurrentPlayback);
+                Logs.PushDiagnostics.Write("main.playback.failed",
+                    $"stage=retry;error={args.Error};hr=0x{args.ExtendedErrorCode?.HResult ?? 0:X8};msg={Logs.PushDiagnostics.SanitizeErrorMessage(args.ErrorMessage)};voice={isVoice};completed={currentFile?.Local?.IsDownloadingCompleted == true};ext={ext}");
+
+                source.CustomProperties.Remove("alternativeMimeTypeSource");
+                var index = _items.IndexOf(current);
                 guessedMimeTypeSource.CustomProperties["file"] = fileId;
                 guessedMimeTypeSource.CustomProperties["message"] = messageId;
                 guessedMimeTypeSource.CustomProperties["chat"] = chatId;
@@ -238,10 +291,14 @@ namespace Khoilegram.Services
                 if (index > -1)
                     _items[index].Source = guessedMimeTypeSource;
                 _mediaPlayer.Source = guessedMimeTypeSource;
+                try { source.Dispose(); } catch { }
                 _mediaPlayer.Play();
                 return;
             }
-            
+
+            Logs.PushDiagnostics.Write("main.playback.failed",
+                $"stage=final;error={args.Error};hr=0x{args.ExtendedErrorCode?.HResult ?? 0:X8};msg={Logs.PushDiagnostics.SanitizeErrorMessage(args.ErrorMessage)};voice={isVoice};completed={currentFile?.Local?.IsDownloadingCompleted == true};ext={ext};mime={GetMimeType(current?.Message) ?? "null"}");
+
             Clear();
             MediaFailed?.Invoke(sender.PlaybackSession, args);
         }
@@ -256,13 +313,13 @@ namespace Khoilegram.Services
             switch (sender.PlaybackState)
             {
                 case MediaPlaybackState.Playing:
-                    _transport.PlaybackStatus = MediaPlaybackStatus.Playing;
+                    if (_transport != null) _transport.PlaybackStatus = MediaPlaybackStatus.Playing;
                     break;
                 case MediaPlaybackState.Paused:
-                    _transport.PlaybackStatus = MediaPlaybackStatus.Paused;
+                    if (_transport != null) _transport.PlaybackStatus = MediaPlaybackStatus.Paused;
                     break;
                 case MediaPlaybackState.None:
-                    _transport.PlaybackStatus = MediaPlaybackStatus.Stopped;
+                    if (_transport != null) _transport.PlaybackStatus = MediaPlaybackStatus.Stopped;
                     DisableDisplayOnOffController();
                     break;
             }
@@ -326,6 +383,10 @@ namespace Khoilegram.Services
 
         private async void UpdateTransport()
         {
+            if (_transport == null)
+            {
+                return;
+            }
             var items = _items;
             var item = CurrentPlayback;
 
@@ -453,19 +514,21 @@ namespace Khoilegram.Services
             }
         }
 
-        private bool? _isRepeatEnabled = false;
+        private MediaPlaybackAutoRepeatMode RepeatMode => _settingsService.Playback.RepeatMode;
+
         public bool? IsRepeatEnabled
         {
-            get { return _isRepeatEnabled; }
+            get
+            {
+                var mode = RepeatMode;
+                return mode == MediaPlaybackAutoRepeatMode.Track ? (bool?)null : mode == MediaPlaybackAutoRepeatMode.List;
+            }
             set
             {
-                _isRepeatEnabled = value;
-                _transport.AutoRepeatMode =
-                    _settingsService.Playback.RepeatMode = value == true
-                        ? MediaPlaybackAutoRepeatMode.List
-                        : value == null
-                        ? MediaPlaybackAutoRepeatMode.Track
-                        : MediaPlaybackAutoRepeatMode.None;
+                var mode = value == true ? MediaPlaybackAutoRepeatMode.List : value == null
+                    ? MediaPlaybackAutoRepeatMode.Track : MediaPlaybackAutoRepeatMode.None;
+                _settingsService.Playback.RepeatMode = mode;
+                if (_transport != null) _transport.AutoRepeatMode = mode;
             }
         }
 
@@ -483,7 +546,7 @@ namespace Khoilegram.Services
             set
             {
                 _isShuffleEnabled = value;
-                _transport.ShuffleEnabled = value;
+                if (_transport != null) _transport.ShuffleEnabled = value;
             }
         }
 
@@ -497,11 +560,11 @@ namespace Khoilegram.Services
             set
             {
                 _playbackRate = value;
-                _transport.PlaybackRate = value;
+                if (_transport != null) _transport.PlaybackRate = value;
 
                 try
                 {
-                    _mediaPlayer.PlaybackSession.PlaybackRate = value;
+                    if (_mediaPlayer != null) _mediaPlayer.PlaybackSession.PlaybackRate = value;
                 }
                 catch { }
             }
@@ -509,17 +572,17 @@ namespace Khoilegram.Services
 
         public double Volume
         {
-            get => _mediaPlayer.Volume;
+            get => _mediaPlayer?.Volume ?? _settingsService.VolumeLevel;
             set
             {
                 _settingsService.VolumeLevel = value;
-                _mediaPlayer.Volume = value;
+                if (_mediaPlayer != null) _mediaPlayer.Volume = value;
             }
         }
 
         public void Pause()
         {
-            if (_mediaPlayer.PlaybackSession.CanPause)
+            if (_mediaPlayer?.PlaybackSession.CanPause == true)
             {
                 _mediaPlayer.Pause();
                 DisableDisplayOnOffController();
@@ -528,12 +591,13 @@ namespace Khoilegram.Services
 
         public void Play()
         {
-            _mediaPlayer.Play();
+            Controls.Messages.Content.VideoNoteContent.StopActiveMobilePlayback();
+            _mediaPlayer?.Play();
         }
 
         public void SetPosition(TimeSpan span)
         {
-            _mediaPlayer.PlaybackSession.Position = span;
+            if (_mediaPlayer != null) _mediaPlayer.PlaybackSession.Position = span;
             //var index = _playlist.CurrentItemIndex;
             //var playing = _mediaPlayer.PlaybackSession.PlaybackState == MediaPlaybackState.Playing;
 
@@ -593,7 +657,14 @@ namespace Khoilegram.Services
         {
             if (index >= 0 && index <= items.Count - 1)
             {
-                _mediaPlayer.Source = items[index].Source;
+                var previous = CurrentPlayback;
+                var next = items[index];
+                var source = EnsureSource(next);
+                _mediaPlayer.Source = source;
+                if (previous != null && !ReferenceEquals(previous, next))
+                {
+                    DisposeItem(previous);
+                }
             }
         }
 
@@ -606,7 +677,8 @@ namespace Khoilegram.Services
 
         public void Enqueue(Message message)
         {
-            if (message == null)
+            Controls.Messages.Content.VideoNoteContent.StopActiveMobilePlayback();
+            if (message == null || !TryInitializePlayer())
             {
                 return;
             }
@@ -614,10 +686,10 @@ namespace Khoilegram.Services
             var previous = _items;
             if (previous != null)
             {
-                var already = previous.FirstOrDefault(x => x.Message.Id == message.Id && x.Message.ChatId == message.ChatId);
-                if (already != null)
+                var alreadyIndex = previous.FindIndex(x => x.Message.Id == message.Id && x.Message.ChatId == message.ChatId);
+                if (alreadyIndex >= 0)
                 {
-                    _mediaPlayer.Source = already.Source;
+                    SetSource(previous, alreadyIndex);
                     _mediaPlayer.Play();
 
                     return;
@@ -627,11 +699,12 @@ namespace Khoilegram.Services
             Dispose();
 
             var item = GetPlaybackItem(message);
+            var source = EnsureSource(item);
 
             var items = _items = new List<PlaybackItem>();
             _items.Add(item);
 
-            _mediaPlayer.Source = item.Source;
+            _mediaPlayer.Source = source;
             _mediaPlayer.Play();
 
             if (message.Content is MessageText)
@@ -639,12 +712,13 @@ namespace Khoilegram.Services
                 return;
             }
 
-            var offset = -49;
+            var limit = PerformanceManager.LimitedMediaBudget ? 20 : 100;
+            var offset = -(limit / 2 - 1);
             var filter = message.Content is MessageAudio ? new SearchMessagesFilterAudio() : (SearchMessagesFilter)new SearchMessagesFilterVoiceAndVideoNote();
 
-            _protoService.Send(new SearchChatMessages(message.ChatId, null, string.Empty, null, message.Id, offset, 100, filter), result =>
+            _protoService.Send(new SearchChatMessages(message.ChatId, null, string.Empty, null, message.Id, offset, limit, filter), result =>
             {
-                if (result is Messages messages)
+                if (ReferenceEquals(items, _items) && result is Messages messages)
                 {
                     foreach (var add in message.Content is MessageAudio ? messages.MessagesValue.OrderBy(x => x.Id) : messages.MessagesValue.OrderByDescending(x => x.Id))
                     {
@@ -704,30 +778,97 @@ namespace Khoilegram.Services
             return originalMetadataMimeType;
         }
 
-        private PlaybackItem GetPlaybackItem(Message message)
+        private MediaSource EnsureSource(PlaybackItem item)
         {
-            var token = $"{message.ChatId}_{message.Id}";
-            var file = GetFile(message);
-            var mime = GetMimeType(message);
+            if (item == null)
+            {
+                return null;
+            }
+
+            if (item.Source != null)
+            {
+                return item.Source;
+            }
+
+            var message = item.Message;
+            var file = GetFile(message) ?? item.File;
+            item.File = file;
+
+            var isVoice = message.Content is MessageVoiceNote || (message.Content as MessageText)?.WebPage?.VoiceNote != null;
+            var mime = GetMimeType(message) ?? string.Empty;
+            if (isVoice)
+            {
+                if (string.IsNullOrWhiteSpace(mime) || mime.StartsWith("audio/ogg", StringComparison.OrdinalIgnoreCase) ||
+                    mime == "application/ogg" || mime == "audio/opus" || mime == "application/octet-stream")
+                {
+                    mime = "audio/ogg";
+                }
+            }
+
             var duration = GetDuration(message);
+            var token = item.Token;
+            MediaSource source = null;
 
-            var stream = new RemoteFileStream(_protoService, file, TimeSpan.FromSeconds(duration));
-            var source = MediaSource.CreateFromStream(stream, mime);
-            var item = new PlaybackItem(source);
+            if (file?.Local?.IsDownloadingCompleted == true && !string.IsNullOrEmpty(file.Local.Path))
+            {
+                var ext = string.Empty;
+                try { ext = System.IO.Path.GetExtension(file.Local.Path) ?? string.Empty; } catch { }
+                var canUseLocalUri = !isVoice ||
+                    string.Equals(ext, ".ogg", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(ext, ".oga", StringComparison.OrdinalIgnoreCase);
+                if (canUseLocalUri)
+                {
+                    try
+                    {
+                        source = MediaSource.CreateFromUri(UriEx.GetLocal(file.Local.Path));
+                    }
+                    catch { }
+                }
+            }
 
-            _streams[file.Id].Add(stream);
+            if (source == null)
+            {
+                var stream = new RemoteFileStream(_protoService, file, TimeSpan.FromSeconds(duration));
+                source = MediaSource.CreateFromStream(stream, mime);
+                _streams[file.Id].Add(stream);
+                item.Stream = stream;
+
+                if (ApiInfo.IsPhoneContractPresent && GuessMimeTypeByFileEnding(message, mime) is string mimeGuessed && !mime.Equals(mimeGuessed))
+                {
+                    var altStream = stream.CloneStream();
+                    if (altStream is RemoteFileStream altRemote)
+                    {
+                        _streams[file.Id].Add(altRemote);
+                        item.AltStream = altRemote;
+                    }
+                    source.CustomProperties["alternativeMimeTypeSource"] = MediaSource.CreateFromStream(altStream, mimeGuessed);
+                }
+            }
 
             source.CustomProperties["file"] = file.Id;
             source.CustomProperties["message"] = message.Id;
             source.CustomProperties["chat"] = message.ChatId;
             source.CustomProperties["token"] = token;
 
-            if (ApiInfo.IsPhoneContractPresent && GuessMimeTypeByFileEnding(message, mime) is string mimeGuessed && !mime.Equals(mimeGuessed))
-                source.CustomProperties["alternativeMimeTypeSource"] = MediaSource.CreateFromStream(stream, mimeGuessed);
+            if (isVoice)
+            {
+                Logs.PushDiagnostics.Write("main.playback.source",
+                    $"voice=true;completed={file.Local?.IsDownloadingCompleted == true};mime={mime};stage={(item.Stream == null ? "local_uri" : "remote_stream")}");
+            }
+            item.Source = source;
+            return source;
+        }
 
-            item.File = file;
-            item.Message = message;
-            item.Token = token;
+        private PlaybackItem GetPlaybackItem(Message message)
+        {
+            var token = $"{message.ChatId}_{message.Id}";
+            var file = GetFile(message);
+            var item = new PlaybackItem(null)
+            {
+                File = file,
+                Message = message,
+                Token = token
+            };
 
             if (message.Content is MessageAudio audio)
             {
@@ -861,6 +1002,49 @@ namespace Khoilegram.Services
             }
         }
 
+        private void DisposeItem(PlaybackItem item)
+        {
+            if (item == null)
+            {
+                return;
+            }
+
+            var source = item.Source;
+            item.Source = null;
+            if (source != null)
+            {
+                if (source.CustomProperties.TryGet("alternativeMimeTypeSource", out MediaSource alt) && alt != null)
+                {
+                    source.CustomProperties.Remove("alternativeMimeTypeSource");
+                    try { alt.Dispose(); } catch { }
+                }
+
+                try { source.Dispose(); } catch { }
+            }
+
+            var stream = item.Stream;
+            item.Stream = null;
+            if (stream != null)
+            {
+                if (item.File != null && _streams.TryGetValue(item.File.Id, out var list))
+                {
+                    list.Remove(stream);
+                }
+                try { stream.Dispose(); } catch { }
+            }
+
+            var altStream = item.AltStream;
+            item.AltStream = null;
+            if (altStream != null)
+            {
+                if (item.File != null && _streams.TryGetValue(item.File.Id, out var list))
+                {
+                    list.Remove(altStream);
+                }
+                try { altStream.Dispose(); } catch { }
+            }
+        }
+
         private void Dispose()
         {
             if (_mediaPlayer != null)
@@ -868,13 +1052,6 @@ namespace Khoilegram.Services
                 _mediaPlayer.Source = null;
                 _mediaPlayer.CommandManager.IsEnabled = false;
             }
-
-            //if (_playlist != null)
-            //{
-            //    _playlist.CurrentItemChanged -= OnCurrentItemChanged;
-            //    _playlist.Items.Clear();
-            //    _playlist = null;
-            //}
 
             if (_queue != null)
             {
@@ -884,14 +1061,23 @@ namespace Khoilegram.Services
 
             if (_items != null)
             {
-                // TODO: anything else?
+                foreach (var item in _items)
+                {
+                    DisposeItem(item);
+                }
                 _items = null;
             }
 
-            if (_mapping != null)
+            foreach (var list in _streams.Values)
             {
-                _mapping.Clear();
+                foreach (var stream in list)
+                {
+                    try { stream.Dispose(); } catch { }
+                }
             }
+
+            _streams.Clear();
+            _mapping.Clear();
         }
 
         public bool IsSupportedPlaybackRateRange(double min, double max)
@@ -908,6 +1094,8 @@ namespace Khoilegram.Services
     public class PlaybackItem
     {
         public MediaSource Source { get; set; }
+        public RemoteFileStream Stream { get; set; }
+        public RemoteFileStream AltStream { get; set; }
         public string Token { get; set; }
 
         public Message Message { get; set; }

@@ -48,6 +48,7 @@ namespace Khoilegram.ViewModels
 #endif
         public long ReplyInChatId => ModernTdlibCompatibility.GetMessageReplyInChatId(_message);
         public MessageForwardInfo ForwardInfo => _message.ForwardInfo;
+        public MessageImportInfo ImportInfo => _message.ImportInfo;
         public int EditDate { get => _message.EditDate; set => _message.EditDate = value; }
         public int Date => _message.Date;
         public bool ContainsUnreadMention { get => _message.ContainsUnreadMention; set => _message.ContainsUnreadMention = value; }
@@ -166,6 +167,10 @@ namespace Khoilegram.ViewModels
                     return invoice.UpdateFile(file);
                 case MessagePhoto photo:
                     return photo.UpdateFile(file);
+#if MODERN_TDLIB
+                case MessageRichMessage richMessage:
+                    return RichMessageRenderer.UpdateFile(richMessage, file);
+#endif
                 case MessageSticker sticker:
                     return sticker.UpdateFile(file);
                 case MessageText text:
@@ -360,6 +365,7 @@ namespace Khoilegram.ViewModels
             //_message.Date = message.Date;
             _message.EditDate = message.EditDate;
             _message.ForwardInfo = message.ForwardInfo;
+            _message.ImportInfo = message.ImportInfo;
             _message.Id = message.Id;
             _message.IsChannelPost = message.IsChannelPost;
             _message.IsOutgoing = message.IsOutgoing;

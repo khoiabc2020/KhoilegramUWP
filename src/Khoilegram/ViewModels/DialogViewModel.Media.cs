@@ -248,7 +248,10 @@ namespace Khoilegram.ViewModels
                         SendFileExecute(files, media: false);
                     }
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    Logs.PushDiagnostics.WriteException("media.pick_files", ex);
+                }
             }
             else
             {
@@ -617,7 +620,10 @@ namespace Khoilegram.ViewModels
                     await SendContactAsync(chat, contact, options);
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logs.PushDiagnostics.WriteException("media.send_contact", ex);
+            }
         }
 
         public async Task<BaseObject> SendContactAsync(Chat chat, Telegram.Td.Api.Contact contact, MessageSendOptions options)
@@ -782,6 +788,62 @@ namespace Khoilegram.ViewModels
         }
 
         public RelayCommand SendPollCommand { get; }
+#if MODERN_TDLIB
+        public bool CanComposeChecklist()
+        {
+            var chat = _chat;
+            if (chat == null || chat.Type is ChatTypeSecret || ComposerHeader?.EditingMessage != null ||
+                !ModernTdlibCompatibility.GetUserIsPremium(ProtoService.GetUser(ProtoService.Options.MyId))) return false;
+            if (chat.Type is ChatTypeSupergroup group &&
+                (group.IsChannel || ProtoService.GetSupergroup(group.SupergroupId)?.IsDirectMessagesGroup != false)) return false;
+            return !VerifyRights(chat, p => p.GetCanSendMessages(), Strings.Resources.GlobalAttachMediaRestricted,
+                Strings.Resources.AttachMediaRestrictedForever, Strings.Resources.AttachMediaRestricted, out string reason);
+        }
+
+        public async Task ComposeChecklistAsync()
+        {
+            if (!CanComposeChecklist()) return;
+            var chat = _chat;
+            var thread = _threadId;
+            string Label(string key) => LocaleService.Current.GetString("Additional." + key);
+            int Limit(string key, int fallback) => ProtoService.Options.TryGetValue<long>(key, out var n) &&
+                n > 0 && n <= int.MaxValue ? (int)n : fallback;
+            var maxTasks = Limit("checklist_task_count_max", 30);
+            var maxLength = Limit("checklist_task_text_length_max", 100);
+            var title = new TextBox { PlaceholderText = Label("ChecklistTitleHint"), MaxLength = Limit("checklist_title_length_max", 255) };
+            var lines = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 96,
+                MaxHeight = 200, PlaceholderText = Label("ChecklistLines") };
+            var add = new CheckBox { Content = Label("ChecklistAllowAdd") };
+            var done = new CheckBox { Content = Label("ChecklistAllowDone") };
+            var count = new TextBlock();
+            var panel = new StackPanel { Children = { title, lines, count, add, done } };
+            var popup = new ContentPopup { Title = Label("NewChecklist"), Content = new ScrollViewer { Content = panel },
+                PrimaryButtonText = Strings.Resources.Send, SecondaryButtonText = Strings.Resources.Cancel,
+                IsPrimaryButtonEnabled = false, FocusPrimaryButton = false };
+            string[] tasks = Array.Empty<string>();
+            void Validate(object sender, TextChangedEventArgs args)
+            {
+                tasks = lines.Text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                    .Select(t => t.Trim()).Where(t => t.Length > 0).ToArray();
+                int longest = tasks.Length == 0 ? 0 : tasks.Max(t => t.Length);
+                count.Text = $"{tasks.Length}/{maxTasks}  \U000000b7  {longest}/{maxLength}";
+                popup.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(title.Text) &&
+                    tasks.Length > 0 && tasks.Length <= maxTasks && longest <= maxLength;
+            }
+            title.TextChanged += Validate;
+            lines.TextChanged += Validate;
+            if (await popup.ShowQueuedAsync() != ContentDialogResult.Primary || !IsAttachmentDestination(chat, thread)) return;
+            var options = await PickMessageSendOptionsAsync();
+            if (options == null || !IsAttachmentDestination(chat, thread) || !CanComposeChecklist()) return;
+            FormattedText Plain(string value) => new FormattedText(value, Array.Empty<TextEntity>());
+            var list = new InputChecklist(Plain(title.Text.Trim()), tasks.Select((t, index) =>
+                new InputChecklistTask(index + 1, Plain(t))).ToArray(), add.IsChecked == true, done.IsChecked == true);
+            var reply = GetReply(false);
+            if (await SendMessageAsync(chat, reply, new InputMessageChecklist(list), options, _composerHeader) is Message)
+                ClearAttachmentReply(chat, thread, reply);
+        }
+#endif
+
         private async void SendPollExecute()
         {
             await SendPollAsync(false, false, _chat?.Type is ChatTypeSupergroup super && super.IsChannel);

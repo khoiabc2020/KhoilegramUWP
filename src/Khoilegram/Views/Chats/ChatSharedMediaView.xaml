@@ -151,7 +151,7 @@
                                         AutomationProperties.Name="{CustomResource JumpToDate}"
                                         Style="{StaticResource KhoilegramPillButtonStyle}">
                                     <StackPanel Orientation="Horizontal">
-                                        <BitmapIcon Width="16" Height="16" UriSource="ms-appx:///Assets/TelegramIos/ActionSchedule.png"/>
+                                        <FontIcon Width="16" Height="16" Glyph="&#xE163;"/>
                                         <TextBlock VerticalAlignment="Center" Margin="8,0,0,0"
                                                    Text="{x:Bind ViewModel.MediaDateLabel, Mode=OneWay}"/>
                                     </StackPanel>

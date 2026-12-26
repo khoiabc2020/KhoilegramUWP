@@ -6,7 +6,9 @@ using Khoilegram.Navigation.Services;
 using Khoilegram.Services;
 using Khoilegram.ViewModels;
 using Khoilegram.Views;
+using Khoilegram.Views.Host;
 using Khoilegram.Views.Payments;
+using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Media.Animation;
 using Windows.UI.Xaml.Navigation;
@@ -171,40 +173,55 @@ namespace Khoilegram.Common
 
         public static void NavigateToMain(this INavigationService service, string parameter)
         {
-            NavigatedEventHandler handler = null;
-            handler = (s, args) =>
-            {
-                service.Frame.Navigated -= handler;
-
-                if (args.Content is MainPage page)
-                {
-#if MODERN_TDLIB
-                    Logs.PushDiagnostics.Write("startup.navigate.main", "step=activate");
-#endif
-                    page.Activate(parameter);
-                }
-            };
-
-            service.Frame.Navigated += handler;
-#if MODERN_TDLIB
-            // This is the launch-time path to MainPage (the post-login path lives in
-            // TLRootNavigationService). Both reach Frame.Navigate from an async void
-            // caller, so a failure here is reported by Application.UnhandledException
-            // with no indication of where it came from. Bracket it explicitly.
-            Logs.PushDiagnostics.Write("startup.navigate.main", "step=navigate");
+            var frame = service.Frame;
+            var root = Window.Current?.Content as RootPage;
             try
             {
-                service.Navigate(typeof(MainPage));
-                Logs.PushDiagnostics.Write("startup.navigate.main", "step=done;result=ok");
+                if (!(frame.Content is MainPage))
+                {
+                    Logs.PushDiagnostics.Write("startup.navigate.main", "step=navigate");
+                    void OnNavigationFailed(object sender, NavigationFailedEventArgs args)
+                    {
+                        Logs.PushDiagnostics.WriteException("startup.navigation.failed", args.Exception,
+                            $"source={args.SourcePageType?.Name ?? "none"}");
+                        args.Handled = root?.OwnsStartupFrame(frame) == true;
+                    }
+
+                    frame.NavigationFailed += OnNavigationFailed;
+                    try
+                    {
+                        service.Navigate(typeof(MainPage));
+                    }
+                    finally
+                    {
+                        frame.NavigationFailed -= OnNavigationFailed;
+                    }
+                }
+
+                if (!(frame.Content is MainPage page))
+                {
+                    throw new InvalidOperationException("Navigation did not open the chat list.");
+                }
+
+                if (App.StartupClock.IsRunning) App.StartupClock.Stop();
+                Logs.PushDiagnostics.Write("startup.navigate.main", $"step=done;result=ok;first_main_ms={App.StartupClock.ElapsedMilliseconds}");
+                if (!string.IsNullOrEmpty(parameter))
+                {
+                    page.Activate(parameter);
+                }
             }
             catch (Exception ex)
             {
                 Logs.PushDiagnostics.WriteException("startup.navigate.main", ex);
-                throw;
+                if (root?.OwnsStartupFrame(frame) == true)
+                {
+                    root.ShowStartupFailure(frame, "navigation", () => service.NavigateToMain(parameter));
+                }
+                else
+                {
+                    throw;
+                }
             }
-#else
-            service.Navigate(typeof(MainPage));
-#endif
         }
 
         public static void NavigateToPasscode(this INavigationService service)

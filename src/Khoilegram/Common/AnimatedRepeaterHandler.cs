@@ -142,7 +142,7 @@ namespace Khoilegram.Common
                 }
             }
 
-            if (animations.Count > 0)
+            if (animations.Count > 0 || _old.Count > 0)
             {
                 Play(animations, !intermediate);
             }
@@ -183,7 +183,7 @@ namespace Khoilegram.Common
 
         private void Play(IEnumerable<(Button Contaner, T Sticker)> items, bool auto)
         {
-            if (Services.SettingsService.Current.Appearance.ReduceEffects)
+            if (!Services.SettingsService.Current.IsAutoPlayAnimationsEnabled || !Services.SettingsService.Current.Diagnostics.PlayGifPreview)
             {
                 UnloadVisibleItems();
                 return;
@@ -191,8 +191,10 @@ namespace Khoilegram.Common
 
             var news = new Dictionary<long, MediaPlayerItem>();
 
+            var maxPlayers = Services.SettingsService.Current.Appearance.ReduceEffects ? 2 : 4;
             foreach (var item in items)
             {
+                if (news.Count >= maxPlayers) break;
                 File file;
                 if (item.Sticker is StickerViewModel viewModel)
                 {

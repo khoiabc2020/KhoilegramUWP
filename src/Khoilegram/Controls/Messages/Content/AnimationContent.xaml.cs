@@ -126,25 +126,41 @@ namespace Khoilegram.Controls.Messages.Content
                     if (_playWhenDownloaded && file.Local.IsDownloadingCompleted)
                     {
                         _playWhenDownloaded = false;
-                        TryPlayGif(file, animation.MimeType);
+                        if (!TryPlayAnimation(file, animation.MimeType))
+                            message.Delegate.OpenMedia(message, this);
                     }
                 }
             }
         }
 
-        private bool TryPlayGif(File file, string mimeType)
+        private bool TryPlayAnimation(File file, string mimeType)
         {
-            if (_message.IsSecret() || !file.IsGif(mimeType) || !AnimationView.CanPlayGif ||
+            var gif = file.IsGif(mimeType);
+            var mp4 = string.Equals(mimeType, "video/mp4", StringComparison.OrdinalIgnoreCase)
+                || file.Local.Path?.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase) == true;
+            if (_message.IsSecret() || (!gif && !mp4) || (gif && !AnimationView.CanPlayGif) ||
                 string.IsNullOrEmpty(file.Local.Path) || Children.OfType<AnimationView>().Any())
             {
                 return false;
             }
 
-            Logs.PushDiagnostics.Write("media.animation", "result=gif_start;source=tap");
+            Logs.PushDiagnostics.Write("media.animation", $"result=manual_start;gif={gif}");
             _manualPlayer = new AnimationView { AutoPlay = true, IsHitTestVisible = false };
+            _manualPlayer.PlaybackFailed += ManualPlaybackFailed;
             _manualPlayer.SetFileSource(file.Local.Path);
             Children.Insert(1, _manualPlayer);
             return true;
+        }
+
+        private async void ManualPlaybackFailed(object sender, EventArgs e)
+        {
+            await Dispatcher.RunIdleAsync(_ =>
+            {
+                if (!ReferenceEquals(_manualPlayer, sender) || _message == null) return;
+                var message = _message;
+                StopManualPlayback();
+                message.Delegate.OpenMedia(message, this);
+            });
         }
 
         private void StopManualPlayback()
@@ -152,7 +168,9 @@ namespace Khoilegram.Controls.Messages.Content
             _playWhenDownloaded = false;
             if (_manualPlayer != null)
             {
+                _manualPlayer.PlaybackFailed -= ManualPlaybackFailed;
                 _manualPlayer.Pause();
+                _manualPlayer.Dispose();
                 Children.Remove(_manualPlayer);
                 _manualPlayer = null;
             }
@@ -230,14 +248,14 @@ namespace Khoilegram.Controls.Messages.Content
             }
             else if (file.Local.CanBeDownloaded && !file.Local.IsDownloadingActive && !file.Local.IsDownloadingCompleted)
             {
-                _playWhenDownloaded = file.IsGif(animation.MimeType) && !Message.IsSecret();
+                _playWhenDownloaded = !Message.IsSecret();
                 _message.ProtoService.DownloadFile(file.Id, 32);
             }
             else if (_manualPlayer != null)
             {
                 StopManualPlayback();
             }
-            else if (!TryPlayGif(file, animation.MimeType))
+            else if (!TryPlayAnimation(file, animation.MimeType))
             {
                 _message.Delegate.OpenMedia(_message, this);
             }

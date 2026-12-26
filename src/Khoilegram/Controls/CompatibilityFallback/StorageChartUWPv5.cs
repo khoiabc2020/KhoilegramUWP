@@ -46,7 +46,7 @@ namespace Khoilegram.Controls.CompatibilityFallback
 
             foreach (var item in Items)
             {
-                if (!item.IsVisible) continue;
+                if (!item.IsVisible || item.Size <= 0) continue;
                 var percentage = (double)item.Size / totalAbs * 100;
                 var sweep = onePercentOf360Degrees * percentage;
                 Canvas.Children.Add(GetPath(ref angle, sweep, radius, hole, item.Stroke));

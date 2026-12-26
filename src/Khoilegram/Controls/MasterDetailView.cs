@@ -94,15 +94,10 @@ namespace Khoilegram.Controls
             }
         }
 
-        private void OnBackRequested(object sender, HandledRoutedEventArgs args)
-        {
-            //var type = BackStackType.Navigation;
-            //if (_backStack.Count > 0)
-            //{
-            //    type = _backStack.Last.Value;
-            //    _backStack.RemoveLast();
-            //}
+        private void OnBackRequested(object sender, HandledRoutedEventArgs args) => RouteBack(args);
 
+        internal void RouteBack(HandledRoutedEventArgs args)
+        {
             if (ParentFrame.Content is INavigatingPage masterPaging && CurrentState != MasterDetailState.Minimal)
             {
                 masterPaging.OnBackRequesting(args);
@@ -122,15 +117,15 @@ namespace Khoilegram.Controls
                 }
             }
 
-            // TODO: maybe checking for the actual width is not the perfect way,
-            // but if it is 0 it means that the control is not loaded, and the event shouldn't be handled
-            if (CanGoBack && ActualWidth > 0 /*&& type == BackStackType.Navigation*/)
+            // Mobile routes Back directly to the active view, even during a layout pass.
+            var canNavigateDetail = !ApiInfo.IsFullExperience || ActualWidth > 0;
+            if (CanGoBack && canNavigateDetail)
             {
                 WriteBackDiagnostic("detail_go_back");
                 DetailFrame.GoBack();
                 args.Handled = true;
             }
-            else if (ActualWidth > 0 && CurrentState == MasterDetailState.Minimal && DetailFrame.CurrentSourcePageType != null && DetailFrame.CurrentSourcePageType != BlankPageType)
+            else if (canNavigateDetail && CurrentState == MasterDetailState.Minimal && DetailFrame.CurrentSourcePageType != null && DetailFrame.CurrentSourcePageType != BlankPageType)
             {
                 // A page opened during activation (e.g. a toast that switched account) can end up
                 // with no BlankPage beneath it, which left the back arrow doing nothing. Restore the

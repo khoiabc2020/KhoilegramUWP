@@ -1,5 +1,24 @@
 # Đối chiếu Khoilegram với Telegram Android
 
+## Rà soát ngày 21/12/2026
+
+Đối chiếu mã UWP với báo cáo REA 13.4.5 bên dưới và các tệp Java ở `scratch/Khoilegram-search-reference`. Chưa tìm lại được APK Telegram để quét mới. Các dòng ghi “có” chỉ xác nhận đường xử lý trong mã. Chưa kiểm thử trên điện thoại hoặc tài khoản thật.
+
+| Khu vực | Kết quả hiện tại | Còn cần làm hoặc xác minh |
+| --- | --- | --- |
+| Chat | Enter mặc định xuống dòng. Khi sửa tin, bỏ qua tùy chọn gửi bằng Enter như ChatActivityEnterView.java. Có sao chép và trích dẫn. | Thử bàn phím ảo, phím cứng, gợi ý và chọn một phần văn bản. Kiểm tra tin legacyprojectsnews/2754 bằng TDLib. |
+| Media | SharedMediaLayout.java cuộn đến mốc. UWP cuộn trực tiếp nếu đã tải, nếu chưa thì tìm từ cuối ngày theo giờ địa phương và tải tiếp về trước. | Thử ngày trống, ngày trước tin đầu tiên, đổi chat khi lịch mở. Chưa có hiệu ứng làm nổi bật và tải hai chiều quanh mốc. |
+| Đính kèm | Thêm tạo checklist cho tài khoản và chat đủ quyền. ChecklistContent đã hỗ trợ đánh dấu hoàn thành. | Thử gửi, trả lời và hẹn giờ. Chưa thấy UI bổ sung việc vào danh sách đã gửi. |
+| Danh sách chat và nhóm | Có mốc chưa đọc, ForumTopicsPage có tạo, sửa, ghim và đóng chủ đề. | Kiểm tra mốc khi mở lại nhóm nhiều tin, chuyển chủ đề và phân trang. |
+| Stories | MainPage.Stories, ProfileStoriesPopup và PostStoryPopup có hiển thị, đăng và truy vấn tương tác. | Thử bàn phím trên màn hình thấp, đổi hướng và đăng media. |
+| Hồ sơ và cài đặt | Có danh sách phiên đăng nhập, quà tặng đã nhận, giao dịch Stars và tạo chat bí mật. | Kiểm tra avatar khi thiếu ảnh, biểu tượng Saved Messages, tên ứng dụng trong phiên mới và bản dịch Thổ Nhĩ Kỳ. |
+| Đăng nhập | Có định dạng số điện thoại khi nhập và dán. | Thử mã +49 và +58. Chưa thấy UI passkey. |
+| Bot và gọi | Chưa tìm thấy luồng OpenWebApp hoặc JoinGroupCall hoàn chỉnh trong mã UI đã đọc. | Kiểm tra Mini Apps, tham gia gọi nhóm từ liên kết, nhận cuộc gọi khi app đóng. |
+| Push | Người dùng xác nhận WNS hoạt động ngày 21/12/2026. | Đã bỏ khỏi danh sách lỗi đang xử lý. Lỗi 400 thuộc báo cáo lịch sử. |
+| Tìm kiếm, danh bạ và điều hướng | Chưa đo lại giao diện theo cùng kích thước màn hình. | So kết quả tìm kiếm, tab, cử chỉ và bố cục trên máy thật trước khi kết luận tương đương. |
+
+## Báo cáo lịch sử
+
 Khoilegram **26.11.6340.0** là bản được rà soát. Mốc Android là APK **13.4.5** do người dùng cung cấp, ảnh chụp nhóm có chủ đề và mã nguồn Telegram Android tại commit [`7606ec2c`](https://github.com/TelegramMessenger/Telegram-Android/tree/7606ec2c479e52973bb7f6bee76ce30dfa925370). REA đã đọc base APK và split tài nguyên. Những khác biệt về kích thước, hiệu ứng và cử chỉ bên dưới dựa trên XAML, mã Android và ảnh tham chiếu. Chưa có ảnh của hai app ở cùng độ phân giải và trạng thái để đo sai lệch từng pixel.
 
 ## Cập nhật .6347

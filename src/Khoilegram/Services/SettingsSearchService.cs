@@ -204,7 +204,7 @@ namespace Khoilegram.Services
                     new SettingsSearchPage(typeof(SettingsNotificationsPage), Strings.Resources.BadgeNumberUnread)
                 }),
 
-                // Secret Chats
+                new SettingsSearchPage(typeof(SettingsNotificationsPage), LocaleService.Current.GetString("Additional.LiveTileEnabled")),
                 new SettingsSearchPage(typeof(SettingsNotificationsPage), Strings.Resources.SecretChatLiveTile),
 
                 // Background Check

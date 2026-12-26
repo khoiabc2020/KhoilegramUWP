@@ -71,14 +71,22 @@ namespace Khoilegram.Navigation.Services
                         e.Cancel = !NavigatingFrom(page, e.SourcePageType, e.Parameter, dataContext, false, e.NavigationMode);
                         if (!e.Cancel)
                         {
-                            await NavigateFromAsync(page, dataContext, false).ConfigureAwait(false);
+                            try
+                            {
+                                await NavigateFromAsync(page, dataContext, false);
+                            }
+                            catch (Exception error)
+                            {
+                                Logs.PushDiagnostics.WriteException("navigation.leave", error);
+                            }
+                            if (!e.Cancel && ReferenceEquals(ResolveForPage(page), dataContext)
+                                && page is IDisposable disposable)
+                            {
+                                disposable.Dispose();
+                            }
                         }
                     }
 
-                    if (page is IDisposable disposable)
-                    {
-                        disposable.Dispose();
-                    }
                 }
             };
             FrameFacade.Navigated += async (s, e) =>
@@ -86,7 +94,12 @@ namespace Khoilegram.Navigation.Services
                 var parameter = e.Parameter;
                 if (parameter is string cacheKey && e.SourcePageType == typeof(ChatPage))
                 {
-                    parameter = CacheKeyToChatId[cacheKey];
+                    if (!CacheKeyToChatId.TryGetValue(cacheKey, out var chatId))
+                    {
+                        Logs.PushDiagnostics.Write("navigation.chat", "result=missing_cache_key");
+                        return;
+                    }
+                    parameter = chatId;
                 }
 
                 var currentContent = FrameFacade.Frame.Content;
@@ -187,6 +200,11 @@ namespace Khoilegram.Navigation.Services
                     dataContext.SessionState = BootStrapper.Current.SessionState;
                     var pageState = FrameFacade.PageStateSettingsService(page.GetType(), parameter: parameter).Values;
                     await dataContext.OnNavigatedToAsync(parameter, mode, pageState);
+                    if (page is ChatPage &&
+                        (!ReferenceEquals(FrameFacade.Frame.Content, page) || !ReferenceEquals(page.DataContext, dataContext)))
+                    {
+                        return;
+                    }
 
                     // update bindings after NavTo initializes data
                     //XamlUtils.InitializeBindings(page);

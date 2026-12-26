@@ -90,15 +90,32 @@ namespace Khoilegram.Views.Chats
             _datePickerOpen = true;
             try
             {
-                var dialog = new CalendarPopup { MaxDate = DateTimeOffset.Now };
-                var selectedDate = viewModel.MediaDate ?? DateTime.Today;
-                dialog.SelectedDates.Add(new DateTimeOffset(DateTime.SpecifyKind(selectedDate, DateTimeKind.Local)));
+                var picker = new CalendarView { MaxDate = DateTimeOffset.Now, SelectionMode = CalendarViewSelectionMode.Single };
+                var selectedDate = new DateTimeOffset(viewModel.MediaDate ?? DateTime.Today);
+                picker.SelectedDates.Add(selectedDate);
+                picker.SetDisplayDate(selectedDate);
+                var dialog = new ContentPopup
+                {
+                    Title = Strings.Resources.JumpToDate, Content = picker,
+                    PrimaryButtonText = Strings.Resources.OK, SecondaryButtonText = Strings.Resources.Cancel
+                };
                 var result = await dialog.ShowQueuedAsync();
-                if (result == ContentDialogResult.Primary && dialog.SelectedDates.Count > 0 &&
+                if (result == ContentDialogResult.Primary && picker.SelectedDates.Count > 0 &&
                     ReferenceEquals(ViewModel, viewModel) && viewModel.Chat?.Id == chatId &&
                     viewModel.SelectionMode == ListViewSelectionMode.None && SelectedMediaTab?.List == ScrollingMedia)
                 {
-                    viewModel.SetMediaDate(dialog.SelectedDates[0].Date);
+                    var date = picker.SelectedDates[0].Date;
+                    var end = DateTime.SpecifyKind(date.AddDays(1), DateTimeKind.Local).ToTimestamp();
+                    var target = viewModel.Media?.FirstOrDefault(item => item != null &&
+                        !(item.Content is MessageHeaderDate) && item.Date < end);
+                    if (target != null && (!viewModel.MediaDate.HasValue || viewModel.MediaDate == date))
+                    {
+                        ScrollingMedia.ScrollIntoView(target, ScrollIntoViewAlignment.Leading);
+                    }
+                    else
+                    {
+                        viewModel.SetMediaDate(date);
+                    }
                 }
             }
             finally
@@ -539,12 +556,24 @@ namespace Khoilegram.Views.Chats
 
         private void OnContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
         {
+            var container = args.ItemContainer;
+            if (container == null) return;
             if (args.InRecycleQueue)
             {
+                container.Tag = null;
+                if (container.ContentTemplateRoot is SimpleHyperlinkButton recycled)
+                {
+                    recycled.Tag = null;
+                    if (recycled.Content is Image image) image.Source = null;
+                    else if (recycled.Content is Grid layout && layout.Children.Count > 0 &&
+                        layout.Children[0] is Image preview) preview.Source = null;
+                }
                 return;
             }
 
-            args.ItemContainer.Tag = args.Item;
+            // A deferred phase must never paint a tile reassigned during a fast scroll.
+            if (args.Phase == 0) container.Tag = args.Item;
+            else if (!ReferenceEquals(container.Tag, args.Item)) return;
 
             var message = args.Item as Message;
             if (message == null)
@@ -630,7 +659,7 @@ namespace Khoilegram.Views.Chats
         {
             const int maxSize = 128;
             return PlaceholderHelper.GetBitmap(ViewModel.ProtoService, file,
-                width >= height ? Math.Min(maxSize, width) : 0,
+                width <= 0 && height <= 0 ? maxSize : width >= height ? Math.Min(maxSize, width) : 0,
                 height > width ? Math.Min(maxSize, height) : 0);
         }
 
@@ -655,7 +684,7 @@ namespace Khoilegram.Views.Chats
                     var container = ScrollingMedia.ContainerFromItem(message) as GridViewItem;
                     var content = container?.ContentTemplateRoot as HyperlinkButton;
 
-                    if (content == null)
+                    if (content == null || !ReferenceEquals(container.Tag, message))
                     {
                         continue;
                     }

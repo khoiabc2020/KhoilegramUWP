@@ -46,7 +46,6 @@
                       SelectedItem="{x:Bind ViewModel.SelectedCountry, Mode=TwoWay}"
                       PlaceholderText="{CustomResource ChooseCountry}"
                       AutomationProperties.Name="{CustomResource ChooseCountry}"
-                      SelectionChanged="Countries_SelectionChanged"
                       MinHeight="44"
                       HorizontalAlignment="Stretch"
                       Grid.Row="2">

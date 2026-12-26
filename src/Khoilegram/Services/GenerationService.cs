@@ -33,7 +33,8 @@ namespace Khoilegram.Services
         TranscodeThumbnail,
         DocumentThumbnail,
         // TDLib
-        Url
+        Url,
+        StoryPhoto
     }
 
     public class GenerationService : IGenerationService
@@ -80,6 +81,10 @@ namespace Khoilegram.Services
                 {
                     await ThumbnailDocumentAsync(update, args);
                 }
+                else if (conversion == ConversionType.StoryPhoto)
+                {
+                    await GenerateStoryPhotoAsync(update, args[0]);
+                }
                 // TDLib
                 else if (conversion == ConversionType.Url)
                 {
@@ -91,6 +96,61 @@ namespace Khoilegram.Services
         public void Handle(UpdateFileGenerationStop update)
         {
             //throw new NotImplementedException();
+        }
+
+        private async Task GenerateStoryPhotoAsync(UpdateFileGenerationStart update, string token)
+        {
+            try
+            {
+                var source = await StorageApplicationPermissions.FutureAccessList.GetFileAsync(token);
+                var target = await StorageFile.GetFileFromPathAsync(update.DestinationPath);
+                using (var input = await source.OpenReadAsync())
+                using (var output = await target.OpenAsync(FileAccessMode.ReadWrite))
+                {
+                    var decoder = await BitmapDecoder.CreateAsync(input);
+                    var ratio = Math.Min(1d, 2400d / Math.Max(decoder.PixelWidth, decoder.PixelHeight));
+                    var scaledWidth = Math.Max(1u, (uint)Math.Round(decoder.PixelWidth * ratio));
+                    var scaledHeight = Math.Max(1u, (uint)Math.Round(decoder.PixelHeight * ratio));
+                    // The decoder scales before applying EXIF orientation and crops afterward.
+                    var swapAxes = decoder.PixelWidth != decoder.OrientedPixelWidth;
+                    var width = swapAxes ? scaledHeight : scaledWidth;
+                    var height = swapAxes ? scaledWidth : scaledHeight;
+                    var cropWidth = Math.Min(width, Math.Max(1u, (uint)Math.Round(height * 9d / 16)));
+                    var cropHeight = Math.Min(height, Math.Max(1u, (uint)Math.Round(width * 16d / 9)));
+                    var transform = new BitmapTransform
+                    {
+                        ScaledWidth = scaledWidth,
+                        ScaledHeight = scaledHeight,
+                        InterpolationMode = BitmapInterpolationMode.Fant,
+                        Bounds = new BitmapBounds
+                        {
+                            X = (width - cropWidth) / 2,
+                            Y = (height - cropHeight) / 2,
+                            Width = cropWidth,
+                            Height = cropHeight
+                        }
+                    };
+                    using (var pixels = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore,
+                        transform, ExifOrientationMode.RespectExifOrientation, ColorManagementMode.ColorManageToSRgb))
+                    {
+                        output.Size = 0;
+                        var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.JpegEncoderId, output);
+                        encoder.SetSoftwareBitmap(pixels);
+                        encoder.BitmapTransform.ScaledWidth = 1080;
+                        encoder.BitmapTransform.ScaledHeight = 1920;
+                        encoder.BitmapTransform.InterpolationMode = BitmapInterpolationMode.Fant;
+                        await encoder.FlushAsync();
+                    }
+                    PushDiagnostics.Write("stories.photo", $"result=ready;bytes={output.Size}");
+                }
+
+                _protoService.Send(new FinishFileGeneration(update.GenerationId, null));
+            }
+            catch (Exception ex)
+            {
+                PushDiagnostics.WriteException("stories.photo", ex);
+                _protoService.Send(new FinishFileGeneration(update.GenerationId, new Error(500, "Unable to prepare the story photo")));
+            }
         }
 
         private bool IsTemporary(StorageFile source)

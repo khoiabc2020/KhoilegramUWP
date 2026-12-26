@@ -1,4 +1,4 @@
-﻿using Microsoft.Graphics.Canvas.Geometry;
+using Microsoft.Graphics.Canvas.Geometry;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -40,7 +40,7 @@ namespace Khoilegram.Controls.Cells
 
     public sealed partial class ChatCell : ToggleButton
     {
-        private const int AvatarSize = 44;
+        private const int AvatarSize = ChatListMetrics.DefaultAvatarSize;
 
         private Chat _chat;
         private Message _searchResult;
@@ -53,7 +53,7 @@ namespace Khoilegram.Controls.Cells
 
         private bool _expanded = false;
         private AppearanceSettings _appearance;
-        private double _textScale = 1;
+        private int _appliedLayoutScale;
 
         private MessageTicksState _ticksState;
 
@@ -110,31 +110,26 @@ namespace Khoilegram.Controls.Cells
                 return;
             }
 
-            var scale = _appearance.ChatListTextScale / 100d;
-            if (_textScale == scale)
+            var scale = _appearance.ChatListTextScale;
+            var metrics = new ChatListMetrics(scale / 100d);
+            ChatRow.MinHeight = metrics.RowHeight(_expanded);
+            if (_appliedLayoutScale == scale)
             {
                 return;
             }
 
-            _textScale = scale;
-            var verticalPadding = Math.Round(7 + (scale - 1) * 12);
-            var avatarSize = Math.Round(AvatarSize * Math.Min(1, (1 + scale) / 2));
-            PhotoViewport.Width = PhotoViewport.Height = avatarSize;
-            RowSeparator.Margin = new Thickness(74 + avatarSize - AvatarSize, 0, 12, 0);
-            ChatRow.MinHeight = Math.Round(64 * scale);
-            ChatRowContent.Margin = new Thickness(0, verticalPadding, 12, verticalPadding);
-            TitleLabel.FontSize = 18 * scale;
-            UpdatePreviewFontSize();
-            TypingLabel.FontSize = 16 * scale;
-            TimeLabel.FontSize = 12 * scale;
-            UnreadLabel.FontSize = 13 * scale;
-            UnreadBadge.Height = 22 * Math.Max(1, scale);
+            _appliedLayoutScale = scale;
+            PhotoViewport.Width = PhotoViewport.Height = metrics.AvatarSize;
+            RowSeparator.Margin = new Thickness(24 + metrics.AvatarSize, 0, 12, 0);
+            ChatRowContent.Margin = new Thickness(0, metrics.VerticalPadding, 12, metrics.VerticalPadding);
+            TitleLabel.FontSize = metrics.TitleSize;
+            TypeIcon.FontSize = metrics.PreviewSize;
+            BriefInfo.FontSize = metrics.PreviewSize;
+            TypingLabel.FontSize = metrics.PreviewSize;
+            TimeLabel.FontSize = metrics.TimeSize;
+            UnreadLabel.FontSize = metrics.UnreadTextSize;
+            UnreadBadge.Height = metrics.UnreadHeight;
             UnreadBadge.CornerRadius = new CornerRadius(UnreadBadge.Height / 2);
-        }
-
-        private void UpdatePreviewFontSize()
-        {
-            BriefInfo.FontSize = (_expanded ? 15 : 16) * _textScale;
         }
 
         protected override AutomationPeer OnCreateAutomationPeer()
@@ -177,6 +172,7 @@ namespace Khoilegram.Controls.Cells
             UpdateMinithumbnail(message);
 
             PinnedIcon.Visibility = Visibility.Collapsed;
+            PinnedBackdrop.Visibility = Visibility.Collapsed;
             UnreadBadge.Visibility = Visibility.Collapsed;
             UnreadMentionsBadge.Visibility = Visibility.Collapsed;
             FailedBadge.Visibility = Visibility.Collapsed;
@@ -226,6 +222,7 @@ namespace Khoilegram.Controls.Cells
             PremiumBadge.Visibility = Visibility.Collapsed;
             UnreadMentionsBadge.Visibility = Visibility.Collapsed;
             PinnedIcon.Visibility = Visibility.Collapsed;
+            PinnedBackdrop.Visibility = Visibility.Collapsed;
 
             DraftLabel.Text = string.Empty;
             TimeLabel.Text = string.Empty;
@@ -399,7 +396,9 @@ namespace Khoilegram.Controls.Cells
                 position = chat.GetPosition(_chatList);
             }
 
-            PinnedIcon.Visibility = position?.IsPinned == true ? Visibility.Visible : Visibility.Collapsed;
+            var pinnedVisibility = position?.IsPinned == true ? Visibility.Visible : Visibility.Collapsed;
+            PinnedIcon.Visibility = pinnedVisibility;
+            PinnedBackdrop.Visibility = pinnedVisibility;
             UnreadBadge.Visibility = (chat.UnreadCount > 0 || chat.IsMarkedAsUnread) ? chat.UnreadMentionCount == 1 && chat.UnreadCount == 1 ? Visibility.Collapsed : Visibility.Visible : Visibility.Collapsed;
             UnreadLabel.Text = chat.UnreadCount > 0 ? chat.UnreadCount.ToString() : string.Empty;
 
@@ -436,7 +435,18 @@ namespace Khoilegram.Controls.Cells
 
         public void UpdateChatPhoto(Chat chat)
         {
-            Photo.Source = PlaceholderHelper.GetChat(_protoService, chat, AvatarSize);
+            var saved = _protoService?.IsSavedMessages(chat) == true;
+            PhotoInitials.Text = saved ? string.Empty : InitialNameStringConverter.Convert(chat);
+            PhotoSavedGlyph.Visibility = saved ? Visibility.Visible : Visibility.Collapsed;
+            var avatar = PlaceholderHelper.GetChatAvatar(_protoService, chat, AvatarSize, ApiInfo.IsFullExperience);
+            if (avatar == null && !ApiInfo.IsFullExperience)
+            {
+                var color = PlaceholderHelper.GetColor(chat);
+                if (!(PhotoFallback.Fill is SolidColorBrush brush) || brush.Color != color)
+                    PhotoFallback.Fill = new SolidColorBrush(color);
+            }
+            if (!ReferenceEquals(Photo.Source, avatar))
+                Photo.Source = avatar;
         }
 
         internal void UpdateChatPreviewImages(Chat chat)
@@ -447,14 +457,7 @@ namespace Khoilegram.Controls.Cells
 
         public void UpdateFile(Chat chat, File file)
         {
-            if (chat.Type is ChatTypePrivate privata && privata.UserId == _protoService.Options.MyId)
-            {
-                Photo.Source = PlaceholderHelper.GetSavedMessages(privata.UserId, 96);
-            }
-            else
-            {
-                Photo.Source = PlaceholderHelper.GetChat(null, chat, AvatarSize);
-            }
+            UpdateChatPhoto(chat);
         }
 
         public void UpdateChatActions(Chat chat, IDictionary<MessageSender, ChatAction> actions)
@@ -581,7 +584,7 @@ namespace Khoilegram.Controls.Cells
             if (threeLines != _expanded && _protoService != null)
             {
                 _expanded = threeLines;
-                UpdatePreviewFontSize();
+                ApplyChatListSize();
 
                 var position = chat.GetPosition(_chatList);
 
@@ -600,7 +603,7 @@ namespace Khoilegram.Controls.Cells
             if (threeLines != _expanded && _protoService != null)
             {
                 _expanded = threeLines;
-                UpdatePreviewFontSize();
+                ApplyChatListSize();
 
                 UpdateChatList(_protoService, _delegate, chatList);
             }
@@ -926,6 +929,10 @@ namespace Khoilegram.Controls.Cells
             {
                 return result + RichMessageRenderer.GetSummary(richMessage.Message);
             }
+            else if (message.Content.ModernSummary() is string summary)
+            {
+                return result + summary;
+            }
 #endif
             else if (message.Content is MessageUnsupported)
             {
@@ -1167,6 +1174,8 @@ namespace Khoilegram.Controls.Cells
         public void Mockup(ChatType type, int color, string title, string from, string message, bool sent, int unread, bool muted, bool pinned, DateTime date, bool online = false)
         {
             TitleLabel.Text = title;
+            PhotoInitials.Text = string.Empty;
+            PhotoSavedGlyph.Visibility = Visibility.Collapsed;
             Photo.Source = type is ChatTypeSupergroup ? PlaceholderHelper.GetNameForChat(title, AvatarSize, color) : PlaceholderHelper.GetNameForUser(title, AvatarSize, color);
             var isChannel = type is ChatTypeSupergroup supergroup && supergroup.IsChannel;
             TypeIcon.Text = isChannel ? Icons.Channel : string.Empty;
@@ -1178,7 +1187,9 @@ namespace Khoilegram.Controls.Cells
 
             VerifiedIcon.Visibility = Visibility.Collapsed;
 
-            PinnedIcon.Visibility = pinned ? Visibility.Visible : Visibility.Collapsed;
+            var pinnedVisibility = pinned ? Visibility.Visible : Visibility.Collapsed;
+            PinnedIcon.Visibility = pinnedVisibility;
+            PinnedBackdrop.Visibility = pinnedVisibility;
             UnreadBadge.Visibility = unread > 0 ? Visibility.Visible : Visibility.Collapsed;
             UnreadLabel.Text = unread.ToString();
             UnreadMentionsBadge.Visibility = Visibility.Collapsed;

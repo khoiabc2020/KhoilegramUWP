@@ -22,8 +22,8 @@ namespace Khoilegram.Views
 {
     public sealed partial class ForumTopicsPage : HostedPage
     {
-        public ObservableCollection<ForumGroupRow> ForumGroups { get; } = new ObservableCollection<ForumGroupRow>();
         public ObservableCollection<ForumTopicRow> Topics { get; } = new ObservableCollection<ForumTopicRow>();
+        public ObservableCollection<ForumGroupRow> ForumGroups { get; } = new ObservableCollection<ForumGroupRow>();
 
         private readonly HashSet<int> _loadedTopics = new HashSet<int>();
         private TLNavigationService _navigation;
@@ -46,16 +46,23 @@ namespace Khoilegram.Views
 
         protected override async void OnNavigatedTo(NavigationEventArgs e)
         {
-            _navigation = WindowContext.GetForCurrentView().NavigationServices
+            var navigation = WindowContext.GetForCurrentView().NavigationServices
                 .OfType<TLNavigationService>().FirstOrDefault(service => ReferenceEquals(service.Frame, Frame));
-            if (_navigation == null || !(e.Parameter is long chatId))
-            {
-                return;
-            }
+            if (navigation != null && e.Parameter is long chatId)
+                await LoadForumAsync(navigation, chatId);
+        }
 
+        private async Task LoadForumAsync(TLNavigationService navigation, long chatId)
+        {
+            _navigation = navigation;
             _chatId = chatId;
             _visitVersion++;
             _actionPending = false;
+            _hasNextPage = false;
+            _loading = false;
+            LoadMoreButton.Visibility = Visibility.Collapsed;
+            LoadingRing.IsActive = false;
+            LoadingRing.Visibility = Visibility.Collapsed;
             var chat = _navigation.ProtoService.GetChat(chatId);
             ForumTitle.Text = chat == null ? Strings.Resources.Search : _navigation.ProtoService.GetTitle(chat);
             if (chat != null)
@@ -71,57 +78,29 @@ namespace Khoilegram.Views
                     ForumSubtitle.Visibility = Visibility.Visible;
                 }
             }
-            await Task.WhenAll(RefreshAsync(), LoadForumGroupsAsync(chatId));
+            ForumGroups.Clear();
+            if (chat != null)
+                ForumGroups.Add(new ForumGroupRow(navigation.ProtoService, chat, true));
+            GroupRail.Visibility = ForumGroups.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            await Task.WhenAll(RefreshAsync(), LoadForumGroupsAsync(navigation.ProtoService, chatId, _visitVersion));
         }
 
-        protected override void OnNavigatedFrom(NavigationEventArgs e)
-        {
-            _chatId = 0;
-            _searchVersion++;
-            _visitVersion++;
-        }
-
-        private async Task LoadForumGroupsAsync(long currentChatId)
+        private async Task LoadForumGroupsAsync(IProtoService service, long chatId, int visit)
         {
 #if MODERN_TDLIB
-            var service = _navigation.ProtoService;
             try
             {
-                var result = await service.GetChatListAsync(new ChatListMain(), 0, 100);
-                if (_chatId != currentChatId || result == null)
-                {
-                    return;
-                }
+                var chats = await service.GetChatListAsync(new ChatListMain(), 0, 100);
+                if (chats == null || visit != _visitVersion) return;
 
-                IEnumerable<long> ids = result.ChatIds;
-                if (!ids.Contains(currentChatId))
+                foreach (var id in chats.ChatIds.Distinct())
                 {
-                    ids = new[] { currentChatId }.Concat(ids);
-                }
-                ForumGroups.Clear();
-                ForumGroupRow current = null;
-                foreach (var id in ids)
-                {
+                    if (id == chatId) continue;
                     var chat = service.GetChat(id);
-                    if (chat == null)
-                    {
-                        continue;
-                    }
-
-                    var row = new ForumGroupRow(service, chat, id == currentChatId);
-                    ForumGroups.Add(row);
-                    if (row.IsCurrent)
-                    {
-                        current = row;
-                    }
+                    if (chat?.Type is ChatTypeSupergroup group &&
+                        service.GetSupergroup(group.SupergroupId)?.IsForum == true)
+                        ForumGroups.Add(new ForumGroupRow(service, chat, false));
                 }
-
-                GroupRail.Visibility = ForumGroups.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
-                if (current != null && ForumGroups.Count > 1)
-                {
-                    GroupRailList.ScrollIntoView(current);
-                }
-                Logs.PushDiagnostics.Write("forum.rail", $"result=ok;count={ForumGroups.Count}");
             }
             catch (Exception error)
             {
@@ -134,28 +113,29 @@ namespace Khoilegram.Views
 
         private void Group_ItemClick(object sender, ItemClickEventArgs e)
         {
-            if (!(e.ClickedItem is ForumGroupRow group) || group.IsCurrent || _chatId == 0)
-            {
-                return;
-            }
+            if (_chatId == 0 || !(e.ClickedItem is ForumGroupRow group) || group.IsCurrent) return;
 
             var currentChatId = _chatId;
             var frame = _navigation.Frame;
             _navigation.NavigateToChat(group.Id);
-            if (_chatId != 0 || !(frame.Content is ForumTopicsPage))
-            {
-                return;
-            }
+            if (_chatId != 0 || !(frame.Content is ForumTopicsPage)) return;
 
-            var entries = frame.BackStack;
-            if (entries.Count > 0)
-            {
-                var previous = entries[entries.Count - 1];
-                if (previous.SourcePageType == typeof(ForumTopicsPage) && previous.Parameter is long previousId && previousId == currentChatId)
-                {
-                    entries.RemoveAt(entries.Count - 1);
-                }
-            }
+            var history = frame.BackStack;
+            if (history.Count > 0 && history[history.Count - 1].SourcePageType == typeof(ForumTopicsPage) &&
+                history[history.Count - 1].Parameter is long previousId && previousId == currentChatId)
+                history.RemoveAt(history.Count - 1);
+        }
+
+        protected override void OnNavigatedFrom(NavigationEventArgs e)
+        {
+            _chatId = 0;
+            _searchVersion++;
+            _visitVersion++;
+            _loading = false;
+            _hasNextPage = false;
+            LoadMoreButton.Visibility = Visibility.Collapsed;
+            LoadingRing.IsActive = false;
+            LoadingRing.Visibility = Visibility.Collapsed;
         }
 
         private void Search_Click(object sender, RoutedEventArgs e)
@@ -524,6 +504,7 @@ namespace Khoilegram.Views
 
             var icons = new List<ForumTopicRow>();
             var canManage = CanManageTopics(GetForumGroup(_navigation.ProtoService.GetChat(_chatId)));
+            var addedCount = 0;
             foreach (var topic in found.Topics)
             {
                 if (topic?.Info == null || !_loadedTopics.Add(topic.Info.ForumTopicId))
@@ -540,20 +521,21 @@ namespace Khoilegram.Views
                     topic.Info.IsGeneral, topic.IsPinned, topic.Info.IsClosed, canManage, topic.Info.IsOutgoing,
                     topic.Info.Icon?.CustomEmojiId ?? 0, deliveryGlyph);
                 Topics.Add(row);
+                addedCount++;
                 if (row.CustomEmojiId != 0)
                 {
                     icons.Add(row);
                 }
             }
 
-            Logs.PushDiagnostics.Write("forum.topics", $"result=ok;count={Topics.Count}");
+            Logs.PushDiagnostics.Write("forum.topics", $"result=ok;count={Topics.Count};page={found.Topics.Count};added={addedCount}");
             if (Topics.Count == 0)
             {
                 StatusLabel.Text = Strings.Resources.NoResult;
             }
 
-            var hasNext = found.NextOffsetForumTopicId != 0 &&
-                found.Topics.Count > 0 &&
+            var hasNext = found.Topics.Count >= request.Limit &&
+                found.NextOffsetForumTopicId != 0 &&
                 (found.NextOffsetDate != _offsetDate || found.NextOffsetMessageId != _offsetMessage || found.NextOffsetForumTopicId != _offsetTopic);
             _offsetDate = found.NextOffsetDate;
             _offsetMessage = found.NextOffsetMessageId;
@@ -677,23 +659,18 @@ namespace Khoilegram.Views
 
     public sealed class ForumGroupRow
     {
-        private readonly IProtoService _service;
-        private readonly Chat _chat;
-        private ImageSource _photo;
-
         public ForumGroupRow(IProtoService service, Chat chat, bool isCurrent)
         {
-            _service = service;
-            _chat = chat;
             Id = chat.Id;
             Title = service.GetTitle(chat);
+            Photo = PlaceholderHelper.GetChat(service, chat, 37);
             IsCurrent = isCurrent;
             UnreadCount = chat.UnreadCount;
         }
 
         public long Id { get; }
         public string Title { get; }
-        public ImageSource Photo => _photo ?? (_photo = PlaceholderHelper.GetChat(_service, _chat, 37));
+        public ImageSource Photo { get; }
         public bool IsCurrent { get; }
         public int UnreadCount { get; }
         public string UnreadLabel => UnreadCount > 99 ? "99+" : UnreadCount.ToString();

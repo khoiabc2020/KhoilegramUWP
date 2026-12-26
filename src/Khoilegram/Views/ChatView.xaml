@@ -375,11 +375,10 @@
                                     Background="{ThemeResource KhoilegramSurfaceBrush}" BorderBrush="{ThemeResource KhoilegramOutlineBrush}">
             <Grid MaxWidth="{StaticResource ConversationMaxWidth}">
               <Grid x:Name="ConversationHeaderContent" Margin="12,0,8,0">
-                <Grid x:Name="InfoPanel" SizeChanged="ConversationHeader_SizeChanged">
+                <Grid x:Name="InfoPanel">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition/>
-                        <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
@@ -463,7 +462,7 @@
                         AutomationProperties.Name="{CustomResource Call}"
                         ToolTipService.ToolTip="{CustomResource Call}"
                         Grid.Column="2">
-                        <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/ProfileCall.png" Width="20" Height="20"/>
+                        <controls:ChatIcon Asset="ProfileCall" Foreground="{ThemeResource PageHeaderHighlightBrush}" Width="20" Height="20"/>
                     </Button>
 
                     <Button
@@ -475,19 +474,7 @@
                         AutomationProperties.Name="{CustomResource VideoCall}"
                         ToolTipService.ToolTip="{CustomResource VideoCall}"
                         Grid.Column="3">
-                        <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/ProfileVideo.png" Width="20" Height="20"/>
-                    </Button>
-
-                    <Button
-                        x:Name="HeaderSearch"
-                        Visibility="Collapsed"
-                        Command="{x:Bind ViewModel.SearchCommand}"
-                        Style="{StaticResource KhoilegramPillButtonStyle}"
-                        Width="40" Height="44" VerticalAlignment="Center" Padding="0" Background="Transparent"
-                        AutomationProperties.Name="{CustomResource Search}"
-                        ToolTipService.ToolTip="{CustomResource Search}"
-                        Grid.Column="4">
-                        <BitmapIcon UriSource="ms-appx:///Assets/TelegramIos/Search.png" Width="20" Height="20"/>
+                        <controls:ChatIcon Asset="ProfileVideo" Foreground="{ThemeResource PageHeaderHighlightBrush}" Width="20" Height="20"/>
                     </Button>
 
                     <Button x:Name="Options"
@@ -496,8 +483,8 @@
                             Style="{StaticResource KhoilegramPillButtonStyle}" Background="Transparent"
                             AutomationProperties.Name="{CustomResource AccDescrMoreOptions}"
                             ToolTipService.ToolTip="{CustomResource AccDescrMoreOptions}"
-                            Grid.Column="5">
-                        <BitmapIcon x:Name="EllipsisIcon" UriSource="ms-appx:///Assets/TelegramIos/More.png" Width="20" Height="20"/>
+                            Grid.Column="4">
+                        <controls:ChatIcon Asset="More" Foreground="{ThemeResource PageHeaderHighlightBrush}" Width="20" Height="20"/>
                     </Button>
                 </Grid>
 
@@ -583,7 +570,7 @@
                         <!--
                         <Setter Target="StickersPanel.Height" Value="300"/>
                         -->
-                        <Setter Target="StickersPanel.MinHeight" Value="260"/>
+                        <Setter Target="StickersPanel.MinHeight" Value="0"/>
                         <Setter Target="StickersPanel.MaxHeight" Value="360"/>
                         <Setter Target="StickersPanel.Margin" Value="0"/>
                     </VisualState.Setters>
@@ -636,6 +623,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition />
             <RowDefinition x:Name="ComposerRow" Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition x:Name="KeyboardPlaceholder" Height="Auto"/>
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
@@ -643,7 +631,7 @@
             <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
 
-        <chats:ChatBackgroundPresenter x:Name="BackgroundPresenter" x:DeferLoadStrategy="Lazy" Grid.RowSpan="5"/>
+        <chats:ChatBackgroundPresenter x:Name="BackgroundPresenter" x:DeferLoadStrategy="Lazy" Grid.RowSpan="6"/>
 
         <Grid Padding="0,0,0,8" VerticalAlignment="Bottom" Grid.RowSpan="4">
             <Grid.ColumnDefinitions>
@@ -700,7 +688,10 @@
                         Visibility="Collapsed"
                         HorizontalAlignment="Center"
                         SizeChanged="DateHeaderPanel_SizeChanged">
-                    <messages:MessageService x:Name="DateHeader" BorderThickness="0,4,0,4" Style="{StaticResource ServiceButtonStyle}">
+                    <messages:MessageService x:Name="DateHeader" Background="#FF344658" BorderThickness="0,4,0,4" Style="{StaticResource ServiceButtonStyle}">
+                        <messages:MessageService.RenderTransform>
+                            <TranslateTransform x:Name="DateHeaderTranslation"/>
+                        </messages:MessageService.RenderTransform>
                         <TextBlock x:Name="DateHeaderLabel" Text="31 dicembre 2017" Foreground="White" TextAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"/>
                     </messages:MessageService>
                 </Border>
@@ -961,6 +952,7 @@
                   CornerRadius="8,8,0,0">
                 <controls:InlineBotResultsView
                     x:Name="ListInline"
+                    x:Load="{x:Bind ConvertInlineBotResultsLoaded(ViewModel.InlineBotResultsVisibility), Mode=OneWay}"
                     Visibility="{x:Bind ViewModel.InlineBotResultsVisibility, Mode=OneWay}"
                     ItemClick="InlineBotResults_ItemClick"
                     VerticalAlignment="Bottom"/>
@@ -1001,7 +993,7 @@
         </ScrollViewer>
 
         <Grid x:Name="KeyboardItems" Grid.Row="4">
-            <controls:StickerPanel x:Name="StickersPanel" Visibility="Collapsed" Height="260" MaxHeight="360" MinHeight="260"
+            <controls:StickerPanel x:Name="StickersPanel" Visibility="Collapsed" Height="260" MaxHeight="360"
                                    ToggleExpand="StickersPanel_ExpandButtonClicked" DeleteLast="StickersPanel_DeleteLast"/>
         </Grid>
 
@@ -1023,6 +1015,8 @@
                   SizeChanged="TextArea_SizeChanged"
                   CornerRadius="19">
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
@@ -1059,11 +1053,12 @@
                     <chats:ChatTextBox
                         x:Name="TextField"
                         FontFamily="{ThemeResource EmojiThemeFontFamily}"
+                        MinWidth="0"
                         Background="Transparent"
                         Formatting="{x:Bind TextFormatting}"
                         Messages="{x:Bind Messages}"
                         Autocomplete="{x:Bind ListAutocomplete}"
-                        AcceptsReturn="False"
+                        AcceptsReturn="True"
                         BorderThickness="0"
                         Padding="48,4,4,6"
                         TextWrapping="Wrap"
@@ -1072,7 +1067,7 @@
                         VerticalContentAlignment="Bottom"
                         PreventKeyboardDisplayOnProgrammaticFocus="True"
                         MinHeight="{StaticResource TelegramToolBarHeight}"
-                        MaxHeight="192"
+                        MaxHeight="144"
                         TextChanged="TextField_TextChanged"
                         Capture="TextField_Tapped"
                         Sending="TextField_Sending"
@@ -1104,7 +1099,7 @@
                 <Border HorizontalAlignment="Left" Margin="0,0,48,0" Grid.ColumnSpan="4" Grid.Row="1">
                     <StackPanel x:Name="ElapsedPanel" SizeChanged="ElapsedPanel_SizeChanged" Orientation="Horizontal">
                         <Ellipse Fill="Red" Width="12" Height="12" Margin="12,0,8,0"/>
-                        <TextBlock x:Name="ElapsedLabel" Text="0:00,00" Margin="0,0,0,1" Width="64" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="ElapsedLabel" Text="..." Margin="0,0,0,1" Width="64" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Border>
 
@@ -1134,22 +1129,7 @@
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-
-                        <!-- Button to choose the message sender (Send As), groups/channels with alternatives only -->
-                        <controls:ProfilePicture
-                            x:Name="ButtonSendAs"
-                            Click="SendAs_Click"
-                            AllowFocusOnInteraction="False"
-                            Width="32"
-                            Height="32"
-                            Margin="8,0,8,8"
-                            VerticalAlignment="Bottom"
-                            Visibility="Collapsed"
-                            AutomationProperties.Name="Send message as"
-                            ToolTipService.ToolTip="Send message as"
-                            Grid.Column="3"/>
 
                         <!-- Button to access scheduled messages -->
                         <Border x:Name="btnScheduled">
@@ -1214,12 +1194,18 @@
                                               Click="AiEditor_Click" VerticalAlignment="Bottom" AllowFocusOnInteraction="False"
                                               Visibility="Collapsed" AutomationProperties.Name="{CustomResource Additional.AiDraftEditor}"
                                               ToolTipService.ToolTip="{CustomResource Additional.AiDraftEditor}"/>
-                        <controls:GlyphButton x:Name="ContextMenu" Width="38" Glyph="&#xE10C;" IconUri="ms-appx:///Assets/TelegramIos/More.png"
+                        <controls:GlyphButton x:Name="ContextMenu" Width="38"
                                               Click="ContextMenu_Click" VerticalAlignment="Bottom" AllowFocusOnInteraction="False"
-                                              AutomationProperties.Name="{CustomResource AccDescrMoreOptions}"/>
+                                              AutomationProperties.Name="{CustomResource AccDescrMoreOptions}">
+                            <controls:GlyphButton.Template>
+                                <ControlTemplate TargetType="controls:GlyphButton">
+                                    <Grid Background="Transparent"><controls:ChatIcon Asset="More" Width="20" Height="20" Foreground="{TemplateBinding Foreground}"/></Grid>
+                                </ControlTemplate>
+                            </controls:GlyphButton.Template>
+                        </controls:GlyphButton>
                     <controls:GlyphButton x:Name="ButtonAttach"
                                           Click="Attach_Click"
-                                          Glyph="ms-appx:///Assets/TelegramIos/AttachClip.png"
+                                          Glyph="AttachClip"
                                           AllowFocusOnInteraction="False"
                                           VerticalAlignment="Bottom"
                                           AutomationProperties.Name="{CustomResource AccDescrAttachButton}"
@@ -1229,9 +1215,8 @@
                             <ControlTemplate TargetType="controls:GlyphButton">
                                 <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding Radius}"
                                         Padding="{TemplateBinding Padding}">
-                                    <BitmapIcon Width="22" Height="22" VerticalAlignment="Center" HorizontalAlignment="Center"
-                                                Foreground="{TemplateBinding Foreground}"
-                                                UriSource="{Binding Glyph, RelativeSource={RelativeSource Mode=TemplatedParent}}"/>
+                                    <controls:ChatIcon Width="22" Height="22" VerticalAlignment="Center" HorizontalAlignment="Center"
+                                              Foreground="{TemplateBinding Foreground}" Asset="{TemplateBinding Glyph}"/>
                                 </Border>
                             </ControlTemplate>
                         </controls:GlyphButton.Template>
@@ -1258,6 +1243,9 @@
                         VerticalAlignment="Bottom"
                         Click="btnSendMessage_Click"
                         Glyph="&#xE919;"
+                        FontSize="24"
+                        Padding="0"
+                        HorizontalAlignment="Stretch"
                         Background="{ThemeResource KhoilegramActionBrush}"
                         Foreground="{ThemeResource KhoilegramActionTextBrush}"
                         AllowFocusOnInteraction="False"
@@ -1295,6 +1283,10 @@
                             Visibility="Collapsed"/>
                     </ScrollViewer>
                 </Border>
+                <TextBlock x:Name="ComposerAutoRewriteStatus" Grid.Row="3" Grid.ColumnSpan="4"
+                           Visibility="Collapsed" Margin="12,0,12,4" FontSize="12"
+                           TextWrapping="Wrap" Foreground="{ThemeResource KhoilegramAccentBrush}"
+                           AutomationProperties.LiveSetting="Polite"/>
             </Grid>
         </ContentControl>
 
@@ -1319,7 +1311,7 @@
             Grid.RowSpan="4"
             Canvas.ZIndex="3"/>
 
-        <Grid x:Name="AttachmentOverlay" Visibility="Collapsed" Grid.RowSpan="5" Grid.ColumnSpan="2" Canvas.ZIndex="2000">
+        <Grid x:Name="AttachmentOverlay" Visibility="Collapsed" Grid.RowSpan="6" Grid.ColumnSpan="2" Canvas.ZIndex="2000">
             <Border Background="#88000000" Tapped="AttachmentBackdrop_Tapped"/>
             <Border x:Name="AttachmentSheet" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" MaxWidth="520" Margin="6,0,6,4"
                     Background="{ThemeResource KhoilegramSurfaceBrush}" CornerRadius="20" Padding="8,6,8,8">
@@ -1355,6 +1347,8 @@
                         <controls:AttachPickerFlyout x:Name="AttachPicker" x:DeferLoadStrategy="Lazy"
                             ItemSelectionChanged="AttachPickerFlyout_ItemSelectionChanged" ItemClick="AttachPickerFlyout_ItemClick"/>
                     </Border>
+                    <ScrollViewer HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Hidden"
+                                  VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" HorizontalContentAlignment="Center">
                     <StackPanel x:Name="AttachmentActions" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,6,0,0">
                         <Button x:Name="AttachMedia" Width="54" MinHeight="55" Padding="1,4" Background="Transparent"
                                 Click="AttachmentAction_Click" Command="{x:Bind ViewModel.SendMediaCommand}"
@@ -1401,7 +1395,17 @@
                                            TextAlignment="Center" TextWrapping="Wrap" MaxLines="2"/>
                             </StackPanel>
                         </Button>
+                        <Button x:Name="AttachChecklist" Visibility="Collapsed" Width="74" MinHeight="55" Padding="1,4"
+                                Style="{StaticResource KhoilegramPillButtonStyle}" Background="Transparent" Click="AttachChecklist_Click"
+                                AutomationProperties.Name="{CustomResource Additional.NewChecklist}">
+                            <StackPanel HorizontalAlignment="Center">
+                                <FontIcon Glyph="&#xE73A;" FontSize="22"/>
+                                <TextBlock Text="{CustomResource Additional.NewChecklist}" FontSize="11" Margin="0,4,0,0"
+                                           TextAlignment="Center" TextWrapping="Wrap" MaxLines="2"/>
+                            </StackPanel>
+                        </Button>
                     </StackPanel>
+                    </ScrollViewer>
                     <StackPanel x:Name="AttachmentCaptionPanel" Visibility="Collapsed" Margin="0,7,0,0">
                         <TextBlock x:Name="AttachmentSendError" Visibility="Collapsed" Margin="8,0,8,4"
                                    Foreground="{ThemeResource PageHeaderDisabledBrush}" TextWrapping="Wrap"
@@ -1443,6 +1447,5 @@
             </Border>
         </Grid>
 
-        <!--<controls:UndoView x:Name="Undo" VerticalAlignment="Bottom" Margin="0,0,0,-48" Grid.RowSpan="4"/>-->
     </Grid>
 </local:HostedPage>

@@ -1642,6 +1642,15 @@ public:
             _videoCapture = CreateVideoCapture(_configuration.cameraDeviceId);
         }
 
+        auto proxy = std::unique_ptr<tgcalls::Proxy>{};
+        if (!_configuration.proxyHost.empty() && _configuration.proxyPort != 0) {
+            proxy = std::make_unique<tgcalls::Proxy>();
+            proxy->host = ToUtf8(_configuration.proxyHost);
+            proxy->port = _configuration.proxyPort;
+            proxy->login = ToUtf8(_configuration.proxyUsername);
+            proxy->password = ToUtf8(_configuration.proxyPassword);
+        }
+
         auto descriptor = tgcalls::Descriptor{
             .version = ToUtf8(_configuration.version),
             .config = {
@@ -1656,6 +1665,7 @@ public:
                 .maxApiLayer = _configuration.maxApiLayer,
             },
             .endpoints = std::move(endpoints),
+            .proxy = std::move(proxy),
             .rtcServers = std::move(rtcServers),
             .initialNetworkType = ToTgCallsNetworkType(_configuration.initialNetworkType),
             .encryptionKey = tgcalls::EncryptionKey(encryptionKey, _configuration.isOutgoing),

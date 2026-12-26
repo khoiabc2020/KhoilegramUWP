@@ -44,7 +44,10 @@ namespace Khoilegram.Views.Popups
                 Online.Visibility = Visibility.Collapsed;
             }
 
-            DefaultButton = ContentDialogButton.Primary;
+            if (ApiInfo.IsUniversalApiContract5Present)
+            {
+                DefaultButton = ContentDialogButton.Primary;
+            }
         }
 
         public DateTime Value

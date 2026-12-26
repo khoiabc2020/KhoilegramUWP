@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <data name="PlayGifPreview" xml:space="preserve">
     <value>Phát ảnh GIF xem trước khi chọn</value>
@@ -394,7 +394,7 @@
     <value>Cập nhật dung lượng</value>
   </data>
   <data name="StorageByChat" xml:space="preserve">
-    <value>Xem dung lượng theo chat</value>
+    <value>Dung lượng theo chat</value>
   </data>
   <data name="SettingsNavigationBar" xml:space="preserve">
     <value>Ẩn thanh điều hướng Windows</value>
@@ -644,7 +644,12 @@
   <data name="TranslateChatEmpty" xml:space="preserve"><value>Chưa có tin nhắn văn bản đã tải để dịch.</value></data>
   <data name="MuteUntilTurnedOn" xml:space="preserve"><value>Tắt thông báo đến khi bật lại</value></data>
   <data name="ChatAutoDelete" xml:space="preserve"><value>Đặt thời gian tự động xóa</value></data>
-  <data name="StorageLocalDatabaseInfo" xml:space="preserve"><value>Telegram quản lý cơ sở dữ liệu cục bộ. Dùng Xóa bộ nhớ đệm phương tiện để giải phóng dung lượng tệp đã tải.</value></data>
+  <data name="StorageLocalDatabaseInfo" xml:space="preserve"><value>Cơ sở dữ liệu cục bộ lưu phiên đăng nhập và dữ liệu tin nhắn. Bạn có thể xóa bộ nhớ đệm phương tiện riêng.</value></data>
+  <data name="StorageShowMoreChats" xml:space="preserve"><value>Xem thêm chat</value></data>
+  <data name="StorageCacheLimit" xml:space="preserve"><value>Giới hạn bộ nhớ đệm</value></data>
+  <data name="StorageCacheLimitDefault" xml:space="preserve"><value>Mặc định</value></data>
+  <data name="LiveTile" xml:space="preserve"><value>Live Tile</value></data>
+  <data name="LiveTileEnabled" xml:space="preserve"><value>Hiện tin nhắn trên ô Start</value></data>
   <data name="StorageNoRemovableCache" xml:space="preserve"><value>Không có tệp phương tiện có thể dọn.</value></data>
   <data name="StorageFreed" xml:space="preserve"><value>Đã giải phóng {0} bộ nhớ phương tiện.</value></data>
   <data name="TranslateDraftWithAi" xml:space="preserve"><value>Dịch bản nháp bằng AI</value></data>
@@ -680,4 +685,59 @@
   <data name="InviteMessage" xml:space="preserve"><value>Tìm mình trên Telegram nhé: {0}</value></data>
   <data name="InviteProfileLinkUnavailable" xml:space="preserve"><value>Chưa lấy được liên kết trang Telegram.</value></data>
   <data name="CallRemoteMicrophoneMuted" xml:space="preserve"><value>Người bên kia đã tắt mic</value></data>
+  <data name="StoryPost" xml:space="preserve"><value>Đăng tin</value></data>
+  <data name="StoryCapture" xml:space="preserve"><value>Chụp ảnh đăng tin</value></data>
+  <data name="StoryPublish" xml:space="preserve"><value>Đăng</value></data>
+  <data name="StoryCaption" xml:space="preserve"><value>Chú thích</value></data>
+  <data name="StoryAudience" xml:space="preserve"><value>Ai có thể xem</value></data>
+  <data name="StoryActivePeriod" xml:space="preserve"><value>Thời gian hiển thị</value></data>
+  <data name="StoryText" xml:space="preserve"><value>Story chữ</value></data>
+  <data name="StoryAddMusic" xml:space="preserve"><value>Thêm âm thanh từ máy</value></data>
+  <data name="StoryRemoveMusic" xml:space="preserve"><value>Bỏ âm thanh</value></data>
+  <data name="StoryMusicEncodingFailed" xml:space="preserve"><value>Máy không mã hóa được video Story có âm thanh. Hãy bỏ âm thanh để đăng dưới dạng ảnh.</value></data>
+  <data name="OpenTelegramMessage" xml:space="preserve"><value>Mở trong Telegram</value></data>
+  <data name="TranscriptStillPending" xml:space="preserve"><value>Telegram vẫn đang phiên âm. Bạn có thể mở lại để xem kết quả.</value></data>
+  <data name="StoryContacts" xml:space="preserve"><value>Danh bạ của tôi</value></data>
+  <data name="StoryCloseFriends" xml:space="preserve"><value>Bạn thân</value></data>
+  <data name="StoryEveryone" xml:space="preserve"><value>Mọi người</value></data>
+  <data name="StoryKeepOnProfile" xml:space="preserve"><value>Giữ trên trang cá nhân</value></data>
+  <data name="StoryVideoFormat" xml:space="preserve"><value>Chọn video MP4 HEVC 720 × 1280, tối đa 60 giây và 30 MB.</value></data>
+  <data name="StoryPremiumNeeded" xml:space="preserve"><value>Telegram yêu cầu Premium để đăng tin này.</value></data>
+  <data name="StoryPostUnavailable" xml:space="preserve"><value>Tài khoản hiện chưa thể đăng thêm tin.</value></data>
+  <data name="StoryPosting" xml:space="preserve"><value>Đang đăng tin…</value></data>
+  <data name="StoryPosted" xml:space="preserve"><value>Đã đăng tin.</value></data>
+  <data name="StoryPostFailed" xml:space="preserve"><value>Không thể đăng tin.</value></data>
+  <data name="AiDraftAutoTranslate" xml:space="preserve"><value>Luôn dịch trong chat này</value></data>
+  <data name="AiDraftAutoTranslateHint" xml:space="preserve"><value>Bấm Gửi để tự dịch rồi gửi.</value></data>
+  <data name="AiDraftAutoLanguage" xml:space="preserve"><value>Tự dịch sang {0}</value></data>
+  <data name="AiDraftAutoTranslateOff" xml:space="preserve"><value>Tắt tự động dịch</value></data>
+  <data name="AiDraftAutoSending" xml:space="preserve"><value>Đang xử lý tin nhắn…</value></data>
+  <data name="AiDraftAutoRetry" xml:space="preserve"><value>Chưa xử lý được tin nhắn. Bấm Gửi để thử lại.</value></data>
+  <data name="StoryExpand" xml:space="preserve"><value>Mở hàng tin</value></data>
+  <data name="StoryCollapse" xml:space="preserve"><value>Thu gọn hàng tin</value></data>
+  <data name="StoryMyStory" xml:space="preserve"><value>Tin của tôi</value></data>
+  <data name="StoryMore" xml:space="preserve"><value>Thêm tin</value></data>
+  <data name="StoryJustNow" xml:space="preserve"><value>Vừa xong</value></data>
+  <data name="StoryTimeAgo" xml:space="preserve"><value>{0} trước</value></data>
+  <data name="StoryMoreViewers" xml:space="preserve"><value>Xem thêm</value></data>
+  <data name="StoryNoViewers" xml:space="preserve"><value>Chưa có lượt xem.</value></data>
+  <data name="StorySelectedViewers" xml:space="preserve"><value>Người được chọn</value></data>
+  <data name="StoryUnknownViewer" xml:space="preserve"><value>Người xem</value></data>
+  <data name="StartupExportLog" xml:space="preserve"><value>Xuất log khởi động</value></data>
+  <data name="StartupLogSaved" xml:space="preserve"><value>Đã lưu log khởi động thành tệp văn bản.</value></data>
+  <data name="StartupLogCopied" xml:space="preserve"><value>Không lưu được tệp. Log khởi động đã được sao chép vào bộ nhớ tạm.</value></data>
+  <data name="StartupLogExportFailed" xml:space="preserve"><value>Không xuất được log khởi động.</value></data>
+  <data name="ComposerSendAs" xml:space="preserve">
+    <value>Gửi tin nhắn với tư cách</value>
+  </data>
+  <data name="SharedStoryLabel" xml:space="preserve"><value>Tin</value></data>
+  <data name="GiveawayLabel" xml:space="preserve"><value>Tặng quà</value></data>
+  <data name="WinnersLabel" xml:space="preserve"><value>Người thắng</value></data>
+  <data name="GiftLabel" xml:space="preserve"><value>Quà tặng</value></data>
+  <data name="VoiceExpiredLabel" xml:space="preserve"><value>Tin nhắn thoại đã hết hạn</value></data>
+  <data name="NewChecklist" xml:space="preserve"><value>Danh sách</value></data>
+  <data name="ChecklistTitleHint" xml:space="preserve"><value>Tiêu đề</value></data>
+  <data name="ChecklistLines" xml:space="preserve"><value>Mỗi dòng một công việc</value></data>
+  <data name="ChecklistAllowAdd" xml:space="preserve"><value>Cho phép người khác thêm việc</value></data>
+  <data name="ChecklistAllowDone" xml:space="preserve"><value>Cho phép người khác đánh dấu hoàn thành</value></data>
 </root>

@@ -14,7 +14,7 @@ heading hide in compact, search, and multi-select layouts.
 | Checklists | Display incoming checklists and task status. TDLib applies task changes when the account can edit them. Checklist creation is pending. |
 | Telegram sign-in | Sign in by phone, QR, password, or email as requested by Telegram. From an already signed-in account, open Settings → Devices → Scan QR code to link a device. The scanner uses the local camera and asks for confirmation before TDLib creates a session. |
 | Calls and notifications | Uses the upstream ARM TgCalls bridge and TDLib. Windows push when the app is closed requires a Store-associated package and server-side WNS credentials for this app's Telegram API ID. |
-| Current Telegram features | Stories, passkeys, Mini Apps, full forum topics, rich text parity, and sponsored channel messages need separate implementation or verification. |
+| Current Telegram features | Active Stories can be viewed and posted. Story reactions, passkeys, Mini Apps, full forum topics, rich text parity, and sponsored channel messages need separate implementation or verification. |
 
 ## Android reference
 

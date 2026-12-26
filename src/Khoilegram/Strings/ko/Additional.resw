@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -144,4 +144,16 @@
   </data>
   <data name="TransparentTabBars" xml:space="preserve"><value>반투명 탭 막대</value></data>
   <data name="ReduceEffects" xml:space="preserve"><value>효과 줄이기</value></data>
+  <data name="LiveTile" xml:space="preserve"><value>Live Tile</value></data>
+  <data name="LiveTileEnabled" xml:space="preserve"><value>라이브 타일에 메시지 표시</value></data>
+  <data name="StorageShowMoreChats" xml:space="preserve"><value>채팅 더 보기</value></data>
+  <data name="StorageCacheLimit" xml:space="preserve"><value>미디어 캐시 한도</value></data>
+  <data name="StorageCacheLimitDefault" xml:space="preserve"><value>기본값</value></data>
+  <data name="StorageCachedMedia" xml:space="preserve"><value>캐시된 미디어</value></data>
+  <data name="StorageByChat" xml:space="preserve"><value>채팅별 저장 공간</value></data>
+  <data name="StorageNoRemovableCache" xml:space="preserve"><value>삭제할 수 있는 캐시 미디어가 없습니다.</value></data>
+  <data name="StorageFreed" xml:space="preserve"><value>미디어 저장 공간 {0}을 확보했습니다.</value></data>
+  <data name="ComposerSendAs" xml:space="preserve">
+    <value>보내는 사람 선택</value>
+  </data>
 </root>

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -365,9 +365,10 @@ namespace Khoilegram.ViewModels
 #if MODERN_TDLIB
         public void Handle(UpdateChatMessageSender update)
         {
-            if (update.ChatId == _chat?.Id)
+            var chat = _chat;
+            if (update.ChatId == chat?.Id)
             {
-                BeginOnUIThread(() => Delegate?.UpdateChatMessageSender(_chat, update.MessageSenderId));
+                BeginOnUIThread(() => Delegate?.UpdateChatMessageSender(chat));
             }
         }
 #endif
@@ -425,89 +426,70 @@ namespace Khoilegram.ViewModels
 
         public void Handle(UpdateDeleteMessages update)
         {
-            if (update.ChatId == _chat?.Id && !update.FromCache)
-            {
-                var table = update.MessageIds.ToImmutableHashSet();
+            if (_disposed || update.ChatId != _chat?.Id || update.FromCache || update.MessageIds.Count == 0)
+                return;
 
-                BeginOnUIThread(async () =>
+            var table = update.MessageIds.ToImmutableHashSet();
+            BeginOnUIThread(async () =>
+            {
+                try
                 {
                     using (await _loadMoreLock.WaitAsync())
                     {
-                        for (int i = 0; i < Items.Count; i++)
+                        if (_disposed || update.ChatId != _chat?.Id) return;
+
+                        foreach (var message in Items.ToArray())
                         {
-                            var message = Items[i];
                             if (message.MediaAlbumId != 0 && message.Content is MessageAlbum album)
                             {
-                                var found = false;
-                                var invalidated = true;
-
-                                for (int k = 0; k < album.Messages.Count; k++)
+                                var changed = false;
+                                for (var index = album.Messages.Count - 1; index >= 0; index--)
                                 {
-                                    if (table.Contains(album.Messages[k].Id))
+                                    if (table.Contains(album.Messages[index].Id))
                                     {
-                                        album.Messages.RemoveAt(k);
-                                        k--;
-
-                                        if (album.Messages.Count > 0)
-                                        {
-                                            message.UpdateWith(album.Messages[0]);
-                                            album.Invalidate();
-                                        }
-                                        else
-                                        {
-                                            invalidated = false;
-
-                                            Items.RemoveAt(i);
-                                            i--;
-                                        }
-
-                                        found = true;
-                                        //break;
+                                        album.Messages.RemoveAt(index);
+                                        changed = true;
                                     }
                                 }
-
-                                if (found)
+                                if (changed)
                                 {
-                                    if (invalidated)
+                                    if (album.Messages.Count == 0)
+                                        Items.Remove(message);
+                                    else
                                     {
+                                        var previousId = message.Id;
+                                        message.UpdateWith(album.Messages[0]);
+                                        Items.UpdateMessageId(previousId, message.Id);
+                                        album.Invalidate();
                                         Handle(new UpdateMessageContent(message.ChatId, message.Id, album));
                                     }
-
                                     continue;
                                 }
                             }
 
                             if (table.Contains(message.Id))
-                            {
-                                Items.RemoveAt(i);
-                                i--;
-                            }
+                                Items.Remove(message);
                             else if (table.Contains(message.ReplyToMessageId))
                             {
                                 message.ReplyToMessage = null;
                                 message.ReplyToMessageState = ReplyToMessageState.Deleted;
-
                                 Handle(message, bubble => bubble.UpdateMessageReply(message), service => service.UpdateMessage(message));
                             }
-
-                            if (i >= 0 && i == Items.Count - 1 && Items[i].Content is MessageHeaderUnread)
-                            {
-                                Items.RemoveAt(i);
-                                i--;
-                            }
                         }
+
+                        if (Items.LastOrDefault()?.Content is MessageHeaderUnread)
+                            Items.RemoveAt(Items.Count - 1);
                     }
 
-                    foreach (var id in update.MessageIds)
-                    {
-                        if (_composerHeader != null && _composerHeader.Matches(id))
-                        {
-                            ClearReplyCommand.Execute();
-                            break;
-                        }
-                    }
-                });
-            }
+                    if (update.MessageIds.Any(id => _composerHeader?.Matches(id) == true))
+                        ClearReplyCommand.Execute();
+                    Logs.PushDiagnostics.Write("chat.delete", $"phase=updated;count={table.Count}");
+                }
+                catch (Exception error)
+                {
+                    Logs.PushDiagnostics.WriteException("chat.delete.update", error);
+                }
+            });
         }
 
 

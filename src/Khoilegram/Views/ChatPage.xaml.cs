@@ -15,11 +15,15 @@ namespace Khoilegram.Views
 
         public ChatPage()
         {
+            if (!ApiInfo.IsFullExperience)
+                Logs.PushDiagnostics.Write("chat.navigation", "phase=construct");
             InitializeComponent();
 
             Content = new ChatView(deleg => (DataContext = TLContainer.Current.Resolve<DialogViewModel, IDialogDelegate>(deleg)) as DialogViewModel);
             Header = View.Header;
-            NavigationCacheMode = NavigationCacheMode.Required;
+            NavigationCacheMode = PerformanceManager.CacheMainChatPage ? NavigationCacheMode.Required : NavigationCacheMode.Disabled;
+            if (!ApiInfo.IsFullExperience)
+                Logs.PushDiagnostics.Write("chat.navigation", "phase=constructed");
         }
 
         public void OnBackRequested(HandledRoutedEventArgs args)
@@ -39,7 +43,11 @@ namespace Khoilegram.Views
 
         public void Activate()
         {
+            if (!ApiInfo.IsFullExperience)
+                Logs.PushDiagnostics.Write("chat.navigation", "phase=activate");
             View.Activate();
+            if (!ApiInfo.IsFullExperience)
+                Logs.PushDiagnostics.Write("chat.navigation", "phase=activated");
         }
     }
 }

@@ -26,6 +26,7 @@
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
             <TextBlock
                 x:Name="TitleLabel"
@@ -46,7 +47,12 @@
                 PlaceholderText="{x:Bind ViewModel.PromptPlaceholder, Mode=OneWay}"
                 Grid.Row="3"/>
 
-            <ProgressBar IsIndeterminate="{x:Bind ViewModel.IsLoading, Mode=OneWay}" Background="Transparent" Grid.Row="4"/>
+            <StackPanel Grid.Row="4">
+                <ProgressBar IsIndeterminate="{x:Bind ViewModel.IsLoading, Mode=OneWay}" Background="Transparent"/>
+                <TextBlock Text="{x:Bind ViewModel.Status, Mode=OneWay}" TextWrapping="Wrap"
+                           AutomationProperties.LiveSetting="Polite"
+                           Visibility="{x:Bind ViewModel.Status, Mode=OneWay, Converter={StaticResource NullToVisibilityConverter}}"/>
+            </StackPanel>
 
             <Button x:Name="NextButton"
                     Content="{CustomResource OK}"
@@ -58,8 +64,12 @@
 
             <HyperlinkButton Command="{x:Bind ViewModel.ResendCommand}"
                              Visibility="{x:Bind ViewModel.CanResendCode, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}"
-                             Content="{CustomResource DidNotGetTheCode}"
+                             Content="{x:Bind ViewModel.ResendLabel, Mode=OneWay}"
                              Grid.Row="6"/>
+
+            <HyperlinkButton Command="{x:Bind ViewModel.ChangePhoneCommand}"
+                             Content="{CustomResource WrongNumber}"
+                             Grid.Row="7"/>
         </Grid>
 
         <controls:BackButton Grid.Row="1"/>

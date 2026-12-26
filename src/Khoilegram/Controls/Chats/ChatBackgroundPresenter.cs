@@ -34,7 +34,10 @@ namespace Khoilegram.Controls.Chats
         private Visual _motionVisual;
         private Compositor _compositor;
 
-        private BackgroundParallaxEffect _parallaxEffect;
+        private readonly BackgroundParallaxEffect _parallaxEffect;
+        private readonly DisposableMutex _motionLock = new DisposableMutex();
+        private bool _wallpaperLoaded;
+        private bool _motionRegistered;
 
         public ChatBackgroundPresenter()
         {
@@ -45,26 +48,28 @@ namespace Khoilegram.Controls.Chats
 
             Children.Add(_colorBackground);
             Children.Add(_imageBackground);
+            _motionVisual = ElementCompositionPreview.GetElementVisual(_colorBackground);
+            _compositor = _motionVisual?.Compositor;
+            if (_compositor != null)
+            {
+                ElementCompositionPreview.GetElementVisual(this).Clip = _compositor.CreateInsetClip();
+            }
+
 
             RegisterPropertyChangedCallback(OpacityProperty, OnOpacityChanged);
             Loaded += (sender, args) =>
             {
+                _wallpaperLoaded = true;
                 SettingsService.Current.Appearance.EffectsModeChanged += EffectsModeChanged;
                 RefreshWallpaperEffects();
             };
             Unloaded += (sender, args) =>
             {
+                _wallpaperLoaded = false;
                 SettingsService.Current.Appearance.EffectsModeChanged -= EffectsModeChanged;
-                UpdateMotion(false);
+                UpdateMotion();
                 UpdateBlurred(false);
             };
-
-
-
-            _motionVisual = ElementCompositionPreview.GetElementVisual(_colorBackground);
-            _compositor = _motionVisual.Compositor;
-
-            ElementCompositionPreview.GetElementVisual(this).Clip = _compositor.CreateInsetClip();
         }
 
         private void EffectsModeChanged(object sender, EventArgs e)
@@ -74,44 +79,34 @@ namespace Khoilegram.Controls.Chats
 
         private void RefreshWallpaperEffects()
         {
-            UpdateMotion(Opacity > 0 && (_oldBackground?.IsMoving() ?? false));
+            UpdateMotion();
             UpdateBlurred(_oldBackground?.Type is BackgroundTypeWallpaper wallpaper && wallpaper.IsBlurred);
         }
 
-        private async void OnOpacityChanged(DependencyObject sender, DependencyProperty dp)
+        private void OnOpacityChanged(DependencyObject sender, DependencyProperty dp)
         {
-            if (Opacity > 0 && (_protoService?.SelectedBackground?.IsMoving() ?? false) &&
-                !SettingsService.Current.Appearance.ReduceEffects && await _parallaxEffect.IsSupportedAsync() &&
-                !SettingsService.Current.Appearance.ReduceEffects)
-            {
-                await _parallaxEffect.RegisterAsync(OnParallaxChanged);
-            }
-            else
-            {
-                await _parallaxEffect.UnregisterAsync(OnParallaxChanged);
-            }
+            UpdateMotion();
         }
 
         private void OnParallaxChanged(object sender, (int x, int y) e)
         {
-            _motionVisual.Offset = new Vector3(e.x, e.y, 0);
+            this.BeginOnUIThread(() =>
+            {
+                if (_motionRegistered && WantsMotion)
+                {
+                    _motionVisual.Offset = new Vector3(e.x, e.y, 0);
+                }
+            });
         }
 
-        private async void OnSizeChanged(object sender, SizeChangedEventArgs e)
+        private void OnSizeChanged(object sender, SizeChangedEventArgs e)
         {
-            _motionVisual.Size = e.NewSize.ToVector2();
+            if (_motionVisual == null) return;
 
-            if ((_protoService?.SelectedBackground?.IsMoving() ?? false) &&
-                !SettingsService.Current.Appearance.ReduceEffects && await _parallaxEffect.IsSupportedAsync() &&
-                !SettingsService.Current.Appearance.ReduceEffects)
+            _motionVisual.Size = e.NewSize.ToVector2();
+            if (_motionRegistered)
             {
-                _motionVisual.CenterPoint = new Vector3((float)e.NewSize.Width / 2, (float)e.NewSize.Height / 2, 0);
-                _motionVisual.Scale = new Vector3(_parallaxEffect.getScale(e.NewSize.Width, e.NewSize.Height));
-            }
-            else
-            {
-                _motionVisual.CenterPoint = new Vector3(0);
-                _motionVisual.Scale = new Vector3(1);
+                ApplyMotionLayout(e.NewSize.Width, e.NewSize.Height);
             }
         }
 
@@ -149,7 +144,6 @@ namespace Khoilegram.Controls.Chats
 
             if (background == null)
             {
-                UpdateMotion(false);
                 UpdateBlurred(false);
 
                 Background = null;
@@ -166,7 +160,6 @@ namespace Khoilegram.Controls.Chats
             }
             else if (background.Type is BackgroundTypeFill typeFill)
             {
-                UpdateMotion(false);
                 UpdateBlurred(false);
 
                 Background = typeFill.ToBrush();
@@ -175,7 +168,6 @@ namespace Khoilegram.Controls.Chats
             }
             else if (background.Type is BackgroundTypePattern typePattern)
             {
-                UpdateMotion(typePattern.IsMoving);
                 UpdateBlurred(false);
 
                 Background = typePattern.ToBrush();
@@ -190,13 +182,12 @@ namespace Khoilegram.Controls.Chats
                     }
                     else
                     {
-                        _colorBackground.Fill = new ImageBrush { ImageSource = new BitmapImage(new Uri("file:///" + document.Local.Path)), AlignmentX = AlignmentX.Center, AlignmentY = AlignmentY.Center, Stretch = Stretch.UniformToFill };
+                        _colorBackground.Fill = new ImageBrush { ImageSource = PerformanceManager.CreateDownsampledBitmap(document.Local.Path, PerformanceManager.WallpaperMaxEdgePx), AlignmentX = AlignmentX.Center, AlignmentY = AlignmentY.Center, Stretch = Stretch.UniformToFill };
                     }
                 }
             }
             else if (background.Type is BackgroundTypeWallpaper typeWallpaper)
             {
-                UpdateMotion(typeWallpaper.IsMoving);
                 UpdateBlurred(typeWallpaper.IsBlurred);
 
                 Background = null;
@@ -205,9 +196,10 @@ namespace Khoilegram.Controls.Chats
                 var document = background.Document.DocumentValue;
                 if (document.Local.IsDownloadingCompleted)
                 {
-                    _colorBackground.Fill = new ImageBrush { ImageSource = new BitmapImage(new Uri("file:///" + document.Local.Path)), AlignmentX = AlignmentX.Center, AlignmentY = AlignmentY.Center, Stretch = Stretch.UniformToFill };
+                    _colorBackground.Fill = new ImageBrush { ImageSource = PerformanceManager.CreateDownsampledBitmap(document.Local.Path, PerformanceManager.WallpaperMaxEdgePx), AlignmentX = AlignmentX.Center, AlignmentY = AlignmentY.Center, Stretch = Stretch.UniformToFill };
                 }
             }
+            UpdateMotion();
         }
 
         private bool BackgroundEquals(Background prev, Background next)
@@ -233,29 +225,53 @@ namespace Khoilegram.Controls.Chats
             }
         }
 
-        private async void UpdateMotion(bool enabled)
+        private bool WantsMotion => _wallpaperLoaded && _motionVisual != null &&
+            Opacity > 0 && (_oldBackground?.IsMoving() ?? false) &&
+            !SettingsService.Current.Appearance.ReduceEffects;
+
+        private void ApplyMotionLayout(double width, double height)
         {
-            if (enabled && !SettingsService.Current.Appearance.ReduceEffects &&
-                await _parallaxEffect.IsSupportedAsync() && !SettingsService.Current.Appearance.ReduceEffects)
-            {
-                _motionVisual.CenterPoint = new Vector3((float)ActualWidth / 2, (float)ActualHeight / 2, 0);
-                _motionVisual.Scale = new Vector3(_parallaxEffect.getScale(ActualWidth, ActualHeight));
+            if (width <= 0 || height <= 0) return;
 
-                await _parallaxEffect.RegisterAsync(OnParallaxChanged);
+            _motionVisual.CenterPoint = new Vector3((float)width / 2, (float)height / 2, 0);
+            _motionVisual.Scale = new Vector3(_parallaxEffect.getScale(width, height));
+        }
+
+        private async void UpdateMotion()
+        {
+            try
+            {
+                using (await _motionLock.WaitAsync())
+                {
+                    if (WantsMotion && !_motionRegistered && await _parallaxEffect.IsSupportedAsync() && WantsMotion)
+                    {
+                        await _parallaxEffect.RegisterAsync(OnParallaxChanged);
+                        _motionRegistered = true;
+                    }
+
+                    if (_motionRegistered && WantsMotion)
+                    {
+                        ApplyMotionLayout(ActualWidth, ActualHeight);
+                    }
+                    else if (_motionRegistered)
+                    {
+                        await _parallaxEffect.UnregisterAsync(OnParallaxChanged);
+                        _motionRegistered = false;
+                        _motionVisual.CenterPoint = Vector3.Zero;
+                        _motionVisual.Scale = Vector3.One;
+                        _motionVisual.Offset = Vector3.Zero;
+                    }
+                }
             }
-            else
+            catch (Exception ex)
             {
-                _motionVisual.CenterPoint = new Vector3(0);
-                _motionVisual.Scale = new Vector3(1);
-                _motionVisual.Offset = Vector3.Zero;
-
-                await _parallaxEffect.UnregisterAsync(OnParallaxChanged);
+                Logs.PushDiagnostics.WriteException("wallpaper.motion", ex);
             }
         }
 
         private void UpdateBlurred(bool enabled)
         {
-            var applyBlur = enabled && !SettingsService.Current.Appearance.ReduceEffects;
+            var applyBlur = enabled && _compositor != null && !SettingsService.Current.Appearance.ReduceEffects;
             if (applyBlur == (_blurVisual != null))
             {
                 return;

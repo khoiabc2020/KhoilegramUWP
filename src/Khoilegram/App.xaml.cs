@@ -52,6 +52,8 @@ namespace Khoilegram
         private ExtendedExecutionSession _extendedSession;
         private MediaExtensionManager _mediaExtensionManager;
 
+        internal static readonly System.Diagnostics.Stopwatch StartupClock = System.Diagnostics.Stopwatch.StartNew();
+
         public ViewModelLocator Locator { get; } = new ViewModelLocator();
 
         /// <summary>
@@ -100,6 +102,7 @@ namespace Khoilegram
                 // User won't be able to play and record voice messages, but it still better than not being able to use the app at all.
             }
 
+            PerformanceManager.Initialize();
             InactivityHelper.Detected += Inactivity_Detected;
 
             // Background activations (e.g. the periodic sync) start without UI and never
@@ -108,9 +111,14 @@ namespace Khoilegram
             EnteredBackground += (s, e) =>
             {
                 IsInForeground = false;
+                ChatHistoryCache.Clear();
                 PlaceholderHelper.ClearAvatarCache();
+#if MODERN_TDLIB
+                Services.LocalSpeechService.ReleaseCachedModel();
+#endif
             };
 
+#if !MODERN_TDLIB
             UnhandledException += (s, args) =>
             {
                 if (args.Exception is NotSupportedException)
@@ -122,9 +130,7 @@ namespace Khoilegram
                     Client.Execute(new AddLogMessage(1, "Unhandled exception:\n" + args.Exception.ToString()));
                 }
 
-#if MODERN_TDLIB
-                Logs.PushDiagnostics.WriteException("app.unhandled", args.Exception, null, args.Message);
-#elif !DEBUG
+#if !DEBUG
                 Microsoft.AppCenter.Crashes.Crashes.TrackError(args.Exception);
 #endif
 
@@ -134,6 +140,7 @@ namespace Khoilegram
                 //}
                 //catch { }
             };
+#endif
 
 #if MODERN_TDLIB
             // App Center is deliberately never started on the experimental TDLib branch.
@@ -317,11 +324,7 @@ namespace Khoilegram
                 var deferral = args.TaskInstance.GetDeferral();
                 try
                 {
-                    if (args.TaskInstance.Task.Name == BackgroundSync.TaskName)
-                    {
-                        await BackgroundSync.RunAsync(args.TaskInstance, IsInForeground);
-                    }
-                    else if (args.TaskInstance.TriggerDetails is ToastNotificationActionTriggerDetail triggerDetail)
+                    if (args.TaskInstance.TriggerDetails is ToastNotificationActionTriggerDetail triggerDetail)
                     {
                         var data = Toast.GetData(triggerDetail);
                         if (data == null)
@@ -634,6 +637,7 @@ namespace Khoilegram
         {
             Logs.Logger.Info(Logs.Target.Lifecycle, "OnSuspendingAsync");
 
+            Logs.PushDiagnostics.Flush();
             return base.OnSuspendingAsync(s, e, prelaunchActivated);
         }
 

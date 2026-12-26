@@ -6,6 +6,7 @@ using Khoilegram.Services;
 using Khoilegram.ViewModels;
 using Windows.Storage;
 using Windows.UI.Xaml;
+using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Media;
 using Windows.UI.Xaml.Media.Imaging;
@@ -31,10 +32,20 @@ namespace Khoilegram.Controls.Messages.Content
     public sealed partial class DocumentContent : Grid, IContentWithFile
     {
         private MessageViewModel _message;
+        private Document _overrideDocument;
+        private File _file;
+        private bool _fileActionPending;
         public MessageViewModel Message => _message;
 
         public DocumentContent(MessageViewModel message)
         {
+            InitializeComponent();
+            UpdateMessage(message);
+        }
+
+        public DocumentContent(MessageViewModel message, Document document)
+        {
+            _overrideDocument = document;
             InitializeComponent();
             UpdateMessage(message);
         }
@@ -44,6 +55,9 @@ namespace Khoilegram.Controls.Messages.Content
             _message = message;
 
             var document = GetContent(message.Content);
+            _file = document?.DocumentValue;
+            FileOptions.Visibility = document == null ? Visibility.Collapsed : Visibility.Visible;
+            AutomationProperties.SetName(FileOptions, IsVietnamese ? "Tùy chọn tệp" : "File options");
             if (document == null)
             {
                 return;
@@ -90,6 +104,7 @@ namespace Khoilegram.Controls.Messages.Content
             {
                 return;
             }
+            _file = file;
 
             var size = Math.Max(file.Size, file.ExpectedSize);
             if (file.Local.IsDownloadingActive)
@@ -116,7 +131,7 @@ namespace Khoilegram.Controls.Messages.Content
 
                 Subtitle.Text = FileSizeConverter.Convert(size);
 
-                if (message.Delegate.CanBeDownloaded(message))
+                if (_overrideDocument == null && message.Delegate.CanBeDownloaded(message))
                 {
                     _message.ProtoService.DownloadFile(file.Id, 32);
                 }
@@ -172,6 +187,10 @@ namespace Khoilegram.Controls.Messages.Content
 
         private Document GetContent(MessageContent content)
         {
+            if (_overrideDocument != null)
+            {
+                return _overrideDocument;
+            }
             if (content is MessageDocument document)
             {
                 return document.Document;
@@ -182,6 +201,89 @@ namespace Khoilegram.Controls.Messages.Content
             }
 
             return null;
+        }
+
+        private static bool IsVietnamese =>
+            LocaleService.Current?.Language?.StartsWith("vi", StringComparison.OrdinalIgnoreCase) == true;
+
+        private void FileOptions_Click(object sender, RoutedEventArgs e)
+        {
+            var message = _message;
+            var document = GetContent(message.Content);
+            var file = _file;
+            if (document == null || file == null) return;
+
+            bool vi = IsVietnamese;
+            var menu = new MenuFlyout();
+            void Add(string title, RoutedEventHandler handler)
+            {
+                var item = new MenuFlyoutItem { Text = title };
+                item.Click += handler;
+                menu.Items.Add(item);
+            }
+
+            if (file.Local.IsDownloadingActive)
+                Add(vi ? "Hủy tải xuống" : "Cancel download",
+                    (_, __) => message.ProtoService.CancelDownloadFile(file.Id));
+            else if (!file.Local.IsDownloadingCompleted && file.Local.CanBeDownloaded)
+                Add(vi ? "Tải xuống" : "Download", (_, __) => message.ProtoService.DownloadFile(file.Id, 32));
+
+            if (file.Local.IsDownloadingCompleted)
+                Add(Strings.Resources.Open, (_, __) => OpenDocument(message, document, file));
+
+            if (message.CanBeSaved && message.Ttl <= 0 && !message.IsSecret() &&
+                (file.Local.IsDownloadingCompleted || file.Local.CanBeDownloaded || file.Local.IsDownloadingActive))
+            {
+                Add(Strings.Additional.SaveAs, (_, __) => RunFileAction(message, document, file, true));
+                Add(Strings.Resources.OpenInExternalApp, (_, __) => RunFileAction(message, document, file, false));
+            }
+
+            if (message.CanBeForwarded && message.Delegate is DialogViewModel dialog)
+                Add(Strings.Resources.Forward, (_, __) => dialog.MessageForwardCommand.Execute(message));
+
+            if (menu.Items.Count > 0) menu.ShowAt((FrameworkElement)sender);
+        }
+
+        private async void RunFileAction(MessageViewModel message, Document document, File file, bool save)
+        {
+            if (_fileActionPending) return;
+            _fileActionPending = true;
+            try
+            {
+                if (!file.Local.IsDownloadingCompleted)
+                    file = await message.ProtoService.SendAsync(new DownloadFile(file.Id, 32, 0, 0, true)) as File;
+
+                if (file?.Local?.IsDownloadingCompleted != true)
+                {
+                    await ShowFileActionError();
+                    return;
+                }
+                if (save)
+                    await DialogViewModel.SaveMessageFileAsync(message.ProtoService, file, document.FileName);
+                else
+                    await DialogViewModel.OpenMessageFileWithAsync(message.ProtoService, file);
+            }
+            catch (Exception error)
+            {
+                Logs.PushDiagnostics.WriteException("message.file_menu", error);
+                await ShowFileActionError();
+            }
+            finally
+            {
+                _fileActionPending = false;
+            }
+        }
+
+        private static System.Threading.Tasks.Task<ContentDialogResult> ShowFileActionError() =>
+            MessagePopup.ShowAsync(IsVietnamese ? "Không thể hoàn tất thao tác với tệp." :
+                "Couldn't complete the file action.", Strings.Resources.AppName, Strings.Resources.OK);
+
+        private void OpenDocument(MessageViewModel message, Document document, File file)
+        {
+            if (message.Content is MessageDocument && file.IsGif(document.MimeType))
+                message.Delegate.OpenMedia(message, this);
+            else
+                message.Delegate.OpenFile(file);
         }
 
         private void Button_Click(object sender, RoutedEventArgs e)
@@ -205,13 +307,9 @@ namespace Khoilegram.Controls.Messages.Content
             {
                 _message.ProtoService.DownloadFile(file.Id, 32);
             }
-            else if (_message.Content is MessageDocument && file.IsGif(document.MimeType))
-            {
-                _message.Delegate.OpenMedia(_message, this);
-            }
             else
             {
-                _message.Delegate.OpenFile(file);
+                OpenDocument(_message, document, file);
             }
         }
 

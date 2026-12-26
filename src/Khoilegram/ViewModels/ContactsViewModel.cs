@@ -27,7 +27,6 @@ namespace Khoilegram.ViewModels
 
             Items = new SortedObservableCollection<User>(new UserComparer(Settings.IsContactsSortedByEpoch));
 
-            Initialize();
         }
 
         private async void Initialize()
@@ -58,6 +57,7 @@ namespace Khoilegram.ViewModels
 
         public async void Activate()
         {
+            Initialize();
             Aggregator.Subscribe(this);
 
             using (await _loadMoreLock.WaitAsync())

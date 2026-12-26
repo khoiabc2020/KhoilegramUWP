@@ -40,7 +40,7 @@ namespace Khoilegram.Views
     public partial class ChatView
     {
         private long _lastIntermediateViewScan;
-        private long _lastIntermediateHeaderScan;
+        private int _mobileScrollVersion;
         private IProtoService _lastViewedService;
         private long _lastViewedChatId;
         private long _lastViewedThreadId;
@@ -49,7 +49,8 @@ namespace Khoilegram.Views
 
         private void OnViewSizeChanged(object sender, SizeChangedEventArgs e)
         {
-            if (Messages.ScrollingHost.ScrollableHeight > 0)
+            if (!_isChatViewLoaded || Messages.ScrollingHost == null || Messages.ScrollingHost.ScrollableHeight > 0 ||
+                (!ApiInfo.IsFullExperience && _messageListScrolling))
             {
                 return;
             }
@@ -63,24 +64,34 @@ namespace Khoilegram.Views
 
         private void OnViewChanged(object sender, ScrollViewerViewChangedEventArgs e)
         {
-            var intermediate = e.IsIntermediate;
-            if (intermediate && _chatTouchPointer != null && !_suppressTouchAction)
+            if (!_isChatViewLoaded || !(sender is ScrollViewer scroll) || ViewModel?.Chat == null)
             {
-                _suppressTouchAction = true;
-                _messageContextSequence++;
-            }
-            if (intermediate && !ApiInfo.IsFullExperience)
-            {
-                // Leave layout time for the scroll itself. The settled event always refreshes the header.
-                var now = System.Diagnostics.Stopwatch.GetTimestamp();
-                if (now - _lastIntermediateHeaderScan < System.Diagnostics.Stopwatch.Frequency / 20)
-                {
-                    return;
-                }
-                _lastIntermediateHeaderScan = now;
+                return;
             }
 
-            if (Messages.ScrollingHost.ScrollableHeight - Messages.ScrollingHost.VerticalOffset < 120 && ViewModel.IsFirstSliceLoaded != false)
+            var intermediate = e.IsIntermediate;
+            var mobile = !ApiInfo.IsFullExperience;
+            var version = mobile ? ++_mobileScrollVersion : 0;
+            if (intermediate && !_messageListScrolling)
+            {
+                _messageContextSequence++;
+            }
+            else if (!intermediate && _messageListScrolling)
+            {
+                _lastMessageScrollStop = System.Diagnostics.Stopwatch.GetTimestamp();
+            }
+            _messageListScrolling = intermediate;
+            if (intermediate && _chatTouchPointer != null)
+            {
+                SuppressMessageTouch();
+            }
+            if (intermediate && mobile)
+            {
+                // Avoid walking containers and transforming detached visuals during inertia.
+                return;
+            }
+
+            if (scroll.ScrollableHeight - scroll.VerticalOffset < 120 && ViewModel.IsFirstSliceLoaded != false)
             {
                 Arrow.Visibility = Visibility.Collapsed;
                 //VisualUtilities.SetIsVisible(Arrow, false);
@@ -96,8 +107,23 @@ namespace Khoilegram.Views
                 //VisualUtilities.SetIsVisible(Arrow, true);
             }
 
-            ViewVisibleMessages(intermediate);
-            UpdateHeaderDate(intermediate);
+            if (!mobile)
+            {
+                ViewVisibleMessages(intermediate);
+                UpdateHeaderDate(intermediate);
+            }
+            else if (!intermediate)
+            {
+                _ = Dispatcher.RunAsync(CoreDispatcherPriority.Low, () =>
+                {
+                    if (_isChatViewLoaded && _mobileScrollVersion == version &&
+                        ReferenceEquals(Messages.ScrollingHost, scroll) && ViewModel?.Chat != null)
+                    {
+                        UpdateHeaderDate(false);
+                        ViewVisibleMessages(false);
+                    }
+                });
+            }
         }
 
         public void ViewVisibleMessages(bool intermediate)
@@ -195,9 +221,9 @@ namespace Khoilegram.Views
             var lastVisible = panel.LastVisibleIndex;
             var capacity = lastVisible - firstVisible + 1;
             var messages = new List<long>(capacity);
-            var reducedEffects = SettingsService.Current.Appearance.ReduceEffects;
+            var reducedEffects = ShouldLimitChatAnimations();
             var autoPlay = ViewModel.Settings.IsAutoPlayAnimationsEnabled;
-            var animations = intermediate ? null : new List<MessageViewModel>(capacity);
+            List<MessageViewModel> animations = null;
 
             for (int i = firstVisible; i <= lastVisible; i++)
             {
@@ -225,7 +251,12 @@ namespace Khoilegram.Views
                 else if (message.SendingState is MessageSendingStatePending == false)
                 {
                     messages.Add(message.Id);
-                    animations?.Add(message);
+                    if (!intermediate && (message.GetAnimation()?.Local?.IsDownloadingCompleted == true ||
+                        message.IsAnimatedStickerDownloadCompleted()))
+                    {
+                        if (animations == null) animations = new List<MessageViewModel>();
+                        animations.Add(message);
+                    }
                 }
             }
 
@@ -234,9 +265,9 @@ namespace Khoilegram.Views
                 ReportVisibleMessages(chat.Id, ViewModel.ThreadId, messages);
             }
 
-            if (animations != null)
+            if (!intermediate && (animations != null || _old.Count != 0 || _oldStickers.Count != 0))
             {
-                if (reducedEffects)
+                if (reducedEffects && animations != null)
                 {
                     // Keep a manually playing visible message. Otherwise animate one GIF or
                     // video sticker at a time on low-memory phones.
@@ -249,7 +280,7 @@ namespace Khoilegram.Views
                         animations.Add(selected);
                     }
                 }
-                Play(animations, autoPlay, false);
+                Play((IEnumerable<MessageViewModel>)animations ?? Array.Empty<MessageViewModel>(), autoPlay, false);
             }
         }
 
@@ -264,6 +295,11 @@ namespace Khoilegram.Views
 
             var animation = (content as MessageAnimation)?.Animation ?? (content as MessageText)?.WebPage?.Animation;
             return autoPlay && animation?.AnimationValue?.Local?.IsDownloadingCompleted == true;
+        }
+
+        private static bool ShouldLimitChatAnimations()
+        {
+            return SettingsService.Current.Appearance.ReduceEffects || PerformanceManager.ShouldLimitChatAnimations;
         }
 
         private void ReportVisibleMessages(long chatId, long threadId, List<long> messages)
@@ -383,6 +419,27 @@ namespace Khoilegram.Views
         // threw; this ordinal identifies the statement range instead.
         private int _headerStep;
 
+        private static void SetContainerOpacity(SelectorItem container, double opacity)
+        {
+            if (container.Opacity != opacity)
+            {
+                container.Opacity = opacity;
+            }
+        }
+
+        private void SetDateHeaderContent(object commandParameter, string text)
+        {
+            if (!Equals(DateHeader.CommandParameter, commandParameter))
+            {
+                DateHeader.CommandParameter = commandParameter;
+            }
+
+            if (!string.Equals(DateHeaderLabel.Text, text, StringComparison.Ordinal))
+            {
+                DateHeaderLabel.Text = text;
+            }
+        }
+
         private void UpdateHeaderDateCore(bool intermediate)
         {
             _headerStep = 1;
@@ -439,7 +496,7 @@ namespace Khoilegram.Views
                         if (transform == null)
                         {
                             TraceTransform(3);
-                            container.Opacity = 1;
+                            SetContainerOpacity(container, 1);
                             continue;
                         }
 
@@ -450,7 +507,7 @@ namespace Khoilegram.Views
                         // WinRT can throw from either transform operation when virtualization
                         // detaches the container during the call. Its position is undefined.
                         TraceTransform(3, "throw");
-                        container.Opacity = 1;
+                        SetContainerOpacity(container, 1);
                         continue;
                     }
 
@@ -467,18 +524,15 @@ namespace Khoilegram.Views
 #endif
                         if (message.SchedulingState is MessageSchedulingStateSendAtDate sendAtDate)
                         {
-                            DateHeader.CommandParameter = null;
-                            DateHeaderLabel.Text = string.Format(Strings.Resources.MessageScheduledOn, BindConvert.DayGrouping(Utils.UnixTimestampToDateTime(sendAtDate.SendDate)));
+                            SetDateHeaderContent(null, string.Format(Strings.Resources.MessageScheduledOn, BindConvert.DayGrouping(Utils.UnixTimestampToDateTime(sendAtDate.SendDate))));
                         }
                         else if (message.SchedulingState is MessageSchedulingStateSendWhenOnline)
                         {
-                            DateHeader.CommandParameter = null;
-                            DateHeaderLabel.Text = Strings.Resources.MessageScheduledUntilOnline;
+                            SetDateHeaderContent(null, Strings.Resources.MessageScheduledUntilOnline);
                         }
                         else
                         {
-                            DateHeader.CommandParameter = message.Date;
-                            DateHeaderLabel.Text = BindConvert.DayGrouping(Utils.UnixTimestampToDateTime(message.Date));
+                            SetDateHeaderContent(message.Date, BindConvert.DayGrouping(Utils.UnixTimestampToDateTime(message.Date)));
                         }
                     }
                 }
@@ -496,7 +550,7 @@ namespace Khoilegram.Views
                         if (transform == null)
                         {
                             TraceTransform(5);
-                            container.Opacity = 1;
+                            SetContainerOpacity(container, 1);
                             continue;
                         }
 
@@ -530,7 +584,7 @@ namespace Khoilegram.Views
 #if MODERN_TDLIB
                         _headerStep = 14;
 #endif
-                        container.Opacity = 0;
+                        SetContainerOpacity(container, 0);
                         minDateIndex = int.MaxValue; // Force show
                     }
                     else
@@ -538,7 +592,7 @@ namespace Khoilegram.Views
 #if MODERN_TDLIB
                         _headerStep = 15;
 #endif
-                        container.Opacity = 1;
+                        SetContainerOpacity(container, 1);
                         minDateIndex = i;
                     }
 
@@ -546,15 +600,20 @@ namespace Khoilegram.Views
                     // _dateHeader/_dateHeaderPanel/_dateHeaderTimer are only created when
                     // DateHeaderPanel resolved during construction, but every use below assumed
                     // they exist. A date separator scrolling into view is what first reaches this.
-                    if (_dateHeader != null)
+                    var translation = offset >= height && offset < height * 2 ? -height * 2 + offset : 0;
+                    if (!ApiInfo.IsFullExperience)
+                    {
+                        if (DateHeaderTranslation.Y != translation)
+                            DateHeaderTranslation.Y = translation;
+                    }
+                    else if (_dateHeader != null)
                     {
 #if MODERN_TDLIB
                         _headerStep = 16;
                         try
                         {
-                            _dateHeader.Offset = offset >= height && offset < height * 2
-                                ? new Vector3(0, -height * 2 + offset, 0)
-                                : Vector3.Zero;
+                            if (_dateHeader.Offset.Y != translation)
+                                _dateHeader.Offset = new Vector3(0, translation, 0);
                         }
                         catch (NullReferenceException)
                         {
@@ -581,7 +640,7 @@ namespace Khoilegram.Views
                 }
                 else
                 {
-                    container.Opacity = 1;
+                    SetContainerOpacity(container, 1);
                 }
             }
 
@@ -683,7 +742,7 @@ namespace Khoilegram.Views
         private void ShowHideDateHeader(bool show, bool animate)
         {
 #if MODERN_TDLIB
-            if (DateHeaderPanel == null || _dateHeaderPanel == null)
+            if (DateHeaderPanel == null || (ApiInfo.IsFullExperience && _dateHeaderPanel == null))
             {
                 return;
             }
@@ -702,9 +761,11 @@ namespace Khoilegram.Views
                 _dateHeaderCollapsed = true;
             }
 
-            if (!animate)
+            if (!animate || !ApiInfo.IsFullExperience)
             {
                 DateHeaderPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+                if (!show && !ApiInfo.IsFullExperience)
+                    DateHeaderTranslation.Y = 0;
                 return;
             }
 
@@ -750,9 +811,23 @@ namespace Khoilegram.Views
 
         private Dictionary<long, MediaPlayerItem> _old = new Dictionary<long, MediaPlayerItem>();
         private Dictionary<long, LottieViewItem> _oldStickers = new Dictionary<long, LottieViewItem>();
+        private VideoNoteContent _activeMobileVideoNote;
 
         public async void PlayMessage(MessageViewModel message, FrameworkElement target)
         {
+            if (!ApiInfo.IsFullExperience && !message.IsSecret() && target is VideoNoteContent videoNoteContent)
+            {
+                if (!ReferenceEquals(_activeMobileVideoNote, videoNoteContent))
+                {
+                    _activeMobileVideoNote?.StopMobilePlayback();
+                    _activeMobileVideoNote = videoNoteContent;
+                }
+
+                ViewModel.PlaybackService?.Pause();
+                await videoNoteContent.ToggleMobilePlayback();
+                return;
+            }
+
             var text = message.Content as MessageText;
 
             // If autoplay is enabled and the message contains a video note, then we want a different behavior
@@ -1035,6 +1110,11 @@ namespace Khoilegram.Views
 
                 if (target is VideoNote)
                 {
+                    if (!ApiInfo.IsFullExperience && !message.IsSecret())
+                    {
+                        continue;
+                    }
+
                     panel = panel?.FindName("Presenter") as Panel;
                 }
 
@@ -1150,6 +1230,20 @@ namespace Khoilegram.Views
         public void PlayStickers(IEnumerable<MessageViewModel> items)
         {
             if (!SettingsService.Current.Stickers.PlayStickers) return;
+            if (items == null) return;
+
+            // Telegram's power saving mode reduces autoplay and effects on older phones.
+            // Keep one visible sticker animation while effects are reduced, and also when
+            // Windows reports high memory use on mobile.
+            var limitPlayback = ShouldLimitChatAnimations();
+            if (limitPlayback)
+            {
+                var candidates = items.Where(message => message != null && message.IsAnimatedStickerDownloadCompleted()).ToList();
+                var selected = candidates.FirstOrDefault(message => _oldStickers.ContainsKey(message.AnimationHash()))
+                    ?? candidates.FirstOrDefault(message => !(message.Content is MessageDice) || message.GeneratedContentUnread);
+                items = selected == null ? Array.Empty<MessageViewModel>() : new[] { selected };
+            }
+
             var next = new Dictionary<long, LottieViewItem>();
             var prev = new HashSet<long>();
 
@@ -1368,6 +1462,57 @@ namespace Khoilegram.Views
             args.IsContainerPrepared = true;
         }
 
+        private void UpdateSenderAvatar(ProfilePicture photo, MessageViewModel message)
+        {
+            photo.Visibility = message.IsLast ? Visibility.Visible : Visibility.Collapsed;
+            photo.Tag = message;
+            photo.Source = null;
+            if (!message.IsLast) return;
+            if (message.IsSaved())
+            {
+                if (message.ForwardInfo?.Origin is MessageForwardOriginUser fromUser)
+                {
+                    var user = message.ProtoService.GetUser(fromUser.SenderUserId);
+                    if (user != null)
+                    {
+                        photo.Source = PlaceholderHelper.GetUser(ViewModel.ProtoService, user, 30);
+                    }
+                }
+                else if (message.ForwardInfo?.Origin is MessageForwardOriginChat fromChat)
+                {
+                    var chat = message.ProtoService.GetChat(fromChat.SenderChatId);
+                    if (chat != null)
+                    {
+                        photo.Source = PlaceholderHelper.GetChat(ViewModel.ProtoService, chat, 30);
+                    }
+                }
+                else if (message.ForwardInfo?.Origin is MessageForwardOriginChannel fromChannel)
+                {
+                    var chat = message.ProtoService.GetChat(fromChannel.ChatId);
+                    if (chat != null)
+                    {
+                        photo.Source = PlaceholderHelper.GetChat(ViewModel.ProtoService, chat, 30);
+                    }
+                }
+                else if (message.ForwardInfo?.Origin is MessageForwardOriginMessageImport fromImport)
+                {
+                    photo.Source = PlaceholderHelper.GetNameForUser(fromImport.SenderName, 30);
+                }
+                else if (message.ForwardInfo?.Origin is MessageForwardOriginHiddenUser fromHiddenUser)
+                {
+                    photo.Source = PlaceholderHelper.GetNameForUser(fromHiddenUser.SenderName, 30);
+                }
+            }
+            else if (message.ProtoService.TryGetUser(message.SenderId, out User senderUser))
+            {
+                photo.Source = PlaceholderHelper.GetUser(ViewModel.ProtoService, senderUser, 30);
+            }
+            else if (message.ProtoService.TryGetChat(message.SenderId, out Chat senderChat))
+            {
+                photo.Source = PlaceholderHelper.GetChat(ViewModel.ProtoService, senderChat, 30);
+            }
+        }
+
         private void OnContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
         {
 #if MODERN_TDLIB
@@ -1392,8 +1537,18 @@ namespace Khoilegram.Views
                 }
 
                 var test = args.ItemContainer.ContentTemplateRoot as FrameworkElement;
+                if (test != null) test.Tag = null;
                 if (test is Grid grudd)
                 {
+                    if (grudd.FindName("Photo") is ProfilePicture oldAvatar)
+                    {
+                        oldAvatar.Tag = null;
+                        oldAvatar.Source = null;
+                    }
+                    if (grudd.FindName("Action") is Border oldAction && oldAction.Child is GlyphButton oldButton)
+                    {
+                        oldButton.Tag = null;
+                    }
                     test = grudd.FindName("Bubble") as FrameworkElement;
                 }
 
@@ -1423,7 +1578,18 @@ namespace Khoilegram.Views
             var message = args.Item as MessageViewModel;
 
             var content = args.ItemContainer.ContentTemplateRoot as FrameworkElement;
-            if (content == null)
+            if (args.Phase > 0)
+            {
+                // The list may have recycled this row since the initial render.
+                if (message != null && content is Grid row && ReferenceEquals(row.Tag, message)
+                    && row.FindName("Photo") is ProfilePicture avatar)
+                {
+                    UpdateSenderAvatar(avatar, message);
+                }
+                args.Handled = true;
+                return;
+            }
+            if (content == null || message == null)
             {
                 return;
             }
@@ -1440,51 +1606,14 @@ namespace Khoilegram.Views
                 var photo = grid.FindName("Photo") as ProfilePicture;
                 if (photo != null)
                 {
-                    photo.Visibility = message.IsLast ? Visibility.Visible : Visibility.Collapsed;
-                    photo.Tag = message;
-
-                    if (message.IsSaved())
+                    if (!ApiInfo.IsFullExperience && _messageListScrolling)
                     {
-                        if (message.ForwardInfo?.Origin is MessageForwardOriginUser fromUser)
-                        {
-                            var user = message.ProtoService.GetUser(fromUser.SenderUserId);
-                            if (user != null)
-                            {
-                                photo.Source = PlaceholderHelper.GetUser(ViewModel.ProtoService, user, 30);
-                            }
-                        }
-                        else if (message.ForwardInfo?.Origin is MessageForwardOriginChat fromChat)
-                        {
-                            var chat = message.ProtoService.GetChat(fromChat.SenderChatId);
-                            if (chat != null)
-                            {
-                                photo.Source = PlaceholderHelper.GetChat(ViewModel.ProtoService, chat, 30);
-                            }
-                        }
-                        else if (message.ForwardInfo?.Origin is MessageForwardOriginChannel fromChannel)
-                        {
-                            var chat = message.ProtoService.GetChat(fromChannel.ChatId);
-                            if (chat != null)
-                            {
-                                photo.Source = PlaceholderHelper.GetChat(ViewModel.ProtoService, chat, 30);
-                            }
-                        }
-                        else if (message.ForwardInfo?.Origin is MessageForwardOriginMessageImport fromImport)
-                        {
-                            photo.Source = PlaceholderHelper.GetNameForUser(fromImport.SenderName, 30);
-                        }
-                        else if (message.ForwardInfo?.Origin is MessageForwardOriginHiddenUser fromHiddenUser)
-                        {
-                            photo.Source = PlaceholderHelper.GetNameForUser(fromHiddenUser.SenderName, 30);
-                        }
+                        photo.Source = null;
+                        args.RegisterUpdateCallback(OnContainerContentChanging);
                     }
-                    else if (message.ProtoService.TryGetUser(message.SenderId, out User senderUser))
+                    else
                     {
-                        photo.Source = PlaceholderHelper.GetUser(ViewModel.ProtoService, senderUser, 30);
-                    }
-                    else if (message.ProtoService.TryGetChat(message.SenderId, out Chat senderChat))
-                    {
-                        photo.Source = PlaceholderHelper.GetChat(ViewModel.ProtoService, senderChat, 30);
+                        UpdateSenderAvatar(photo, message);
                     }
                 }
 

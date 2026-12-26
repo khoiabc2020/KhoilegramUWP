@@ -89,7 +89,7 @@ Settings search and the main Settings page open the Premium screen. It reads sub
 | Reactions and posting identity | The picker resolves the standard and custom emoji Telegram supplies for the message. Eligible reactions and send-as identities use the account's current Premium flag. | A searchable custom emoji catalog, animated Premium stickers, and effects in the composer. |
 | Limits and chat tools | Server values for the known limits. Existing folder, pin, and checklist operations continue to use TDLib. | Large upload testing, Saved Messages tags, checklist creation, and Premium management workflows. |
 | Stars and gifts | Balance and paged transaction history. Profiles list displayed gifts with collectible names and available thumbnails. | Private gift management, purchase and transfer flows, checkout, and paid messages. |
-| Stories | Profile shows active photo and video stories, marks displayed stories opened, and closes each story when moving on. | Main story feed, pinned archive, posting, audience editor, and Story reactions. |
+| Stories | The chat list shows up to 12 active story entries. The viewer opens photos and videos, marks them as viewed, and advances when playback finishes. The chat menu can post a photo or a compatible video, with a caption and a choice of audience. | Story archive, custom audiences, reactions, and conversion of other video formats. |
 | Translation | Per-message translation with a language selector for eligible cloud-chat text and captions. | Realtime translation within the chat and rendering translated formatting entities. |
 | Boosts and Business | Group and channel profiles show server boost counts. A user can confirm using an unused slot. Business profiles display the published address, hours and intro. | Boost transfer, giveaways, Business settings and automation, Premium privacy settings, and themed profiles. |
 
@@ -165,7 +165,6 @@ Scrolling near the end loads one page at a time. Manual retry remains available 
 ## Separately tracked
 
 - The [Android parity audit](Android-Parity-Audit.md) covers visible differences and missing features against the Android APK and source.
-- Profile Stories can load active photo and video stories and mark them as viewed. The chat-list Stories feed and publishing flow are pending.
 - Forum topic color and custom icon selection, pin reordering, and per-topic notification controls remain open.
 - Passkeys, Mini Apps, and several newer Telegram features have separate implementation or verification work. See [feature status](Unofficial-Telegram.md).
 - Background push still depends on Telegram accepting the WNS registration for this package and API ID.

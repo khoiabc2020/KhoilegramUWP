@@ -17,7 +17,11 @@ namespace Khoilegram.Services.Settings
             get
             {
                 if (_repeatMode == null)
-                    _repeatMode = GetValueOrDefault("RepeatMode", 0);
+                {
+                    var stored = GetValueOrDefault<object>("RepeatMode", null);
+                    _repeatMode = stored is int mode && (mode == (int)MediaPlaybackAutoRepeatMode.Track || mode == (int)MediaPlaybackAutoRepeatMode.List)
+                        ? mode : (int)MediaPlaybackAutoRepeatMode.None;
+                }
 
                 return (MediaPlaybackAutoRepeatMode)(_repeatMode ?? 0);
             }

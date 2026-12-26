@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text;
+using System.Threading.Tasks;
 using Telegram.Td.Api;
 #if MODERN_TDLIB
 using MessageForwardOriginUser = Telegram.Td.Api.MessageOriginUser;
@@ -177,65 +178,79 @@ namespace Khoilegram.ViewModels
             //}
 
             MessagesDelete(chat, new[] { message });
-
-            TextField?.Focus(FocusState.Programmatic);
         }
+
+        private bool _deletingMessages;
 
         private async void MessagesDelete(Chat chat, IList<MessageViewModel> messages)
         {
-            var first = messages.FirstOrDefault();
-            if (first == null)
+            if (_disposed || _deletingMessages || _chat?.Id != chat.Id) return;
+            _deletingMessages = true;
+            try
             {
-                return;
-            }
+                var ids = messages.Where(message => message.ChatId == chat.Id && message.Id != 0)
+                    .Select(message => message.Id).Distinct().ToArray();
+                if (ids.Length == 0) return;
 
-            var items = messages.Select(x => x.Get()).ToArray();
+                var response = await ProtoService.SendAsync(new GetMessages(chat.Id, ids));
+                if (_disposed || _chat?.Id != chat.Id) return;
 
-            var response = await ProtoService.SendAsync(new GetMessages(chat.Id, items.Select(x => x.Id).ToArray()));
-            if (response is Messages updated)
-            {
-                for (int i = 0; i < updated.MessagesValue.Count; i++)
+                if (!(response is Messages updated))
                 {
-                    items[i] = updated.MessagesValue[i];
+                    await MessagePopup.ShowAsync(Strings.Resources.ErrorOccurred, Strings.Resources.AppName, Strings.Resources.OK);
+                    return;
+                }
+
+                var items = updated.MessagesValue.Where(item => item != null && item.ChatId == chat.Id && ids.Contains(item.Id)).ToArray();
+                if (items.Length == 0) return;
+
+                var properties = new Dictionary<long, BaseObject>();
+                foreach (var item in items)
+                {
+                    var permission = await ProtoService.SendAsync(new GetMessageProperties(chat.Id, item.Id));
+                    if (_disposed || _chat?.Id != chat.Id) return;
+                    if (!ModernTdlibCompatibility.GetMessageCanBeDeletedForAllUsers(item, permission) &&
+                        !ModernTdlibCompatibility.GetMessageCanBeDeletedOnlyForSelf(item, permission))
+                    {
+                        await MessagePopup.ShowAsync(Strings.Resources.ErrorOccurred, Strings.Resources.AppName, Strings.Resources.OK);
+                        return;
+                    }
+                    properties[item.Id] = permission;
+                }
+
+                Logs.PushDiagnostics.Write("chat.delete", $"phase=confirm;count={items.Length}");
+                var dialog = new DeleteMessagesPopup(ProtoService, items, properties);
+                var confirm = await dialog.ShowQueuedAsync();
+                if (confirm != ContentDialogResult.Primary || _disposed || _chat?.Id != chat.Id) return;
+
+                var first = items[0];
+                var sameUser = items.All(item => item.SenderId.IsEqual(first.SenderId));
+                var messageIds = items.Select(item => item.Id).ToArray();
+                var result = dialog.DeleteAll && sameUser
+                    ? await ProtoService.SendAsync(new DeleteChatMessagesBySender(chat.Id, first.SenderId))
+                    : await ProtoService.SendAsync(new DeleteMessages(chat.Id, messageIds, dialog.Revoke));
+
+                if (result is Ok)
+                {
+                    if (dialog.BanUser && sameUser)
+                        ProtoService.Send(new SetChatMemberStatus(chat.Id, first.SenderId, new ChatMemberStatusBanned()));
+                    if (dialog.ReportSpam && sameUser && chat.Type is ChatTypeSupergroup supertype)
+                        ProtoService.Send(new ReportSupergroupSpam(supertype.SupergroupId, messageIds));
+
+                    if (!_disposed && _chat?.Id == chat.Id) SelectionMode = ListViewSelectionMode.None;
+                }
+                else if (!_disposed && _chat?.Id == chat.Id)
+                {
+                    await MessagePopup.ShowAsync(Strings.Resources.ErrorOccurred, Strings.Resources.AppName, Strings.Resources.OK);
                 }
             }
-
-            var sameUser = messages.All(x => x.SenderId.IsEqual(first.SenderId));
-            var valid = items.Where(x => x != null).ToArray();
-            var properties = new Dictionary<long, BaseObject>();
-
-            foreach (var item in valid)
+            catch (Exception error)
             {
-                properties[item.Id] = await ProtoService.SendAsync(new GetMessageProperties(item.ChatId, item.Id));
+                Logs.PushDiagnostics.WriteException("chat.delete", error);
             }
-
-            var dialog = new DeleteMessagesPopup(ProtoService, valid, properties);
-
-            var confirm = await dialog.ShowQueuedAsync();
-            if (confirm != ContentDialogResult.Primary)
+            finally
             {
-                return;
-            }
-
-            SelectionMode = ListViewSelectionMode.None;
-
-            if (dialog.DeleteAll && sameUser)
-            {
-                ProtoService.Send(new DeleteChatMessagesBySender(chat.Id, first.SenderId));
-            }
-            else
-            {
-                ProtoService.Send(new DeleteMessages(chat.Id, messages.Select(x => x.Id).ToList(), dialog.Revoke));
-            }
-
-            if (dialog.BanUser && sameUser)
-            {
-                ProtoService.Send(new SetChatMemberStatus(chat.Id, first.SenderId, new ChatMemberStatusBanned()));
-            }
-
-            if (dialog.ReportSpam && sameUser && chat.Type is ChatTypeSupergroup supertype)
-            {
-                ProtoService.Send(new ReportSupergroupSpam(supertype.SupergroupId, messages.Select(x => x.Id).ToList()));
+                _deletingMessages = false;
             }
         }
 
@@ -478,14 +493,14 @@ namespace Khoilegram.ViewModels
                     else if (message.Content is MessageLocation location)
                     {
                         builder.AppendLine($"[{Strings.Resources.AttachLocation}]");
-                        builder.AppendLine(string.Format(CultureInfo.InvariantCulture, "https://www.bing.com/maps/?pc=W8AP&FORM=MAPXSH&where1=44.312783,9.33426&locsearch=1", location.Location.Latitude, location.Location.Longitude));
+                        builder.AppendLine(string.Format(CultureInfo.InvariantCulture, "https://www.bing.com/maps/?pc=W8AP&FORM=MAPXSH&where1={0},{1}&locsearch=1", location.Location.Latitude, location.Location.Longitude));
                     }
                     else if (message.Content is MessageVenue venue)
                     {
                         builder.AppendLine($"[{Strings.Resources.AttachLocation}]");
                         builder.AppendLine(venue.Venue.Title);
                         builder.AppendLine(venue.Venue.Address);
-                        builder.AppendLine(string.Format(CultureInfo.InvariantCulture, "https://www.bing.com/maps/?pc=W8AP&FORM=MAPXSH&where1=44.312783,9.33426&locsearch=1", venue.Venue.Location.Latitude, venue.Venue.Location.Longitude));
+                        builder.AppendLine(string.Format(CultureInfo.InvariantCulture, "https://www.bing.com/maps/?pc=W8AP&FORM=MAPXSH&where1={0},{1}&locsearch=1", venue.Venue.Location.Latitude, venue.Venue.Location.Longitude));
                     }
                     else if (message.Content is MessageContact contact)
                     {
@@ -1395,26 +1410,28 @@ namespace Khoilegram.ViewModels
         private async void MessageSaveMediaExecute(MessageViewModel message)
         {
             var result = message.Get().GetFileAndName(true);
+            await SaveMessageFileAsync(ProtoService, result.File, result.FileName);
+        }
 
-            var file = result.File;
+        internal static async Task SaveMessageFileAsync(IProtoService service, Telegram.Td.Api.File file, string fileName)
+        {
             if (file == null || !file.Local.IsDownloadingCompleted)
             {
                 return;
             }
 
-            var cached = await ProtoService.GetFileAsync(file);
+            var cached = await service.GetFileAsync(file);
             if (cached == null)
             {
                 return;
             }
 
-            var fileName = result.FileName;
             if (string.IsNullOrEmpty(fileName))
             {
                 fileName = Path.GetFileName(file.Local.Path);
             }
 
-            var clean = ProtoService.Execute(new CleanFileName(fileName));
+            var clean = service.Execute(new CleanFileName(fileName));
             if (clean is Text text && !string.IsNullOrEmpty(text.TextValue))
             {
                 fileName = text.TextValue;
@@ -1439,7 +1456,10 @@ namespace Khoilegram.ViewModels
                     await cached.CopyAndReplaceAsync(picked);
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Logs.PushDiagnostics.WriteException("message.save_file", ex);
+            }
         }
 
         #endregion
@@ -1467,14 +1487,17 @@ namespace Khoilegram.ViewModels
         private async void MessageOpenWithExecute(MessageViewModel message)
         {
             var result = message.Get().GetFileAndName(true);
+            await OpenMessageFileWithAsync(ProtoService, result.File);
+        }
 
-            var file = result.File;
+        internal static async Task OpenMessageFileWithAsync(IProtoService service, Telegram.Td.Api.File file)
+        {
             if (file == null || !file.Local.IsDownloadingCompleted)
             {
                 return;
             }
 
-            var item = await ProtoService.GetFileAsync(file);
+            var item = await service.GetFileAsync(file);
             if (item != null)
             {
                 var options = new LauncherOptions();

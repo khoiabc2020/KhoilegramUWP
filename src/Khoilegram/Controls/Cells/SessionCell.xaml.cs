@@ -14,7 +14,12 @@ namespace Khoilegram.Controls.Cells
 
         public void UpdateSession(Session session)
         {
-            if (session.IsOfficialApplication)
+            if (session.IsCurrent)
+            {
+                var version = Windows.ApplicationModel.Package.Current.Id.Version;
+                NameApp.Text = $"Khoilegram Mobile {version.Major}.{version.Minor}.{version.Build}";
+            }
+            else if (session.IsOfficialApplication)
             {
                 NameApp.Text = string.Format("{0} {1}", session.ApplicationName, session.ApplicationVersion);
             }

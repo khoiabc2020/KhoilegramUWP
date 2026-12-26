@@ -9,8 +9,7 @@
     mc:Ignorable="d"
     MinWidth="{ThemeResource TelegramMediaMinWidth}"
     MinHeight="{ThemeResource TelegramMediaMinHeight}"
-    MaxWidth="{ThemeResource TelegramMediaMaxWidth}"
-    MaxHeight="{ThemeResource TelegramMediaMaxHeight}">
+    ScaleChatMedia="True">
 
     <Border x:Name="PreviewSurface" CornerRadius="14"/>
     <Border x:Name="PhotoSurface" CornerRadius="14"/>

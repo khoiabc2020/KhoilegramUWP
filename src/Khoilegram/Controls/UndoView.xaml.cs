@@ -32,6 +32,21 @@ namespace Khoilegram.Controls
             _timeout.Tick += Timeout_Tick;
 
             _queue = new Queue<UndoOp>();
+            Unloaded += OnUnloaded;
+        }
+
+        private void OnUnloaded(object sender, RoutedEventArgs e)
+        {
+            if (_queue.Count > 0)
+            {
+                Reset(false);
+            }
+            else
+            {
+                _timeout.Stop();
+                _storyboard?.Stop();
+                _storyboard = null;
+            }
         }
 
         private void Timeout_Tick(object sender, object e)

@@ -1,4 +1,5 @@
 ﻿using RLottie;
+using System.Runtime.InteropServices.WindowsRuntime;
 using System;
 using System.Collections.Generic;
 using System.IO.Compression;
@@ -16,16 +17,104 @@ namespace Khoilegram.Common
 {
     public static class PlaceholderHelper
     {
-        private const int AvatarCacheLimit = 64;
+        private static volatile int _cacheGeneration;
         [ThreadStatic]
-        private static Dictionary<(string Path, int Side), BitmapImage> _avatarCache;
+        private static int _threadCacheGeneration;
+
         [ThreadStatic]
-        private static Queue<(string Path, int Side)> _avatarOrder;
+        private static Dictionary<(string Path, int Side), LinkedListNode<((string Path, int Side) Key, BitmapImage Value)>> _avatarCache;
+        [ThreadStatic]
+        private static LinkedList<((string Path, int Side) Key, BitmapImage Value)> _avatarOrder;
+
+        [ThreadStatic]
+        private static Dictionary<(string Path, float Blur), LinkedListNode<((string Path, float Blur) Key, BitmapImage Value)>> _previews;
+        [ThreadStatic]
+        private static LinkedList<((string Path, float Blur) Key, BitmapImage Value)> _previewOrder;
+
+        [ThreadStatic]
+        private static Dictionary<(string, Color, int), LinkedListNode<((string, Color, int) Key, BitmapImage Value)>> _initials;
+        [ThreadStatic]
+        private static LinkedList<((string, Color, int) Key, BitmapImage Value)> _initialOrder;
 
         internal static void ClearAvatarCache()
         {
+            System.Threading.Interlocked.Increment(ref _cacheGeneration);
+            ResetThreadCaches();
+        }
+
+        private static void EnsureCacheGeneration()
+        {
+            var generation = _cacheGeneration;
+            if (_threadCacheGeneration != generation)
+            {
+                ResetThreadCaches();
+                _threadCacheGeneration = generation;
+            }
+        }
+
+        private static void ResetThreadCaches()
+        {
+            _previews?.Clear();
+            _previewOrder?.Clear();
+            _initials?.Clear();
+            _initialOrder?.Clear();
             _avatarCache?.Clear();
             _avatarOrder?.Clear();
+        }
+
+        private static bool TryGetLru<TKey>(
+            Dictionary<TKey, LinkedListNode<(TKey Key, BitmapImage Value)>> cache,
+            LinkedList<(TKey Key, BitmapImage Value)> order,
+            TKey key,
+            out BitmapImage value)
+        {
+            if (cache != null && order != null && cache.TryGetValue(key, out var node))
+            {
+                order.Remove(node);
+                order.AddFirst(node);
+                value = node.Value.Value;
+                return true;
+            }
+
+            value = null;
+            return false;
+        }
+
+        private static void SetLru<TKey>(
+            ref Dictionary<TKey, LinkedListNode<(TKey Key, BitmapImage Value)>> cache,
+            ref LinkedList<(TKey Key, BitmapImage Value)> order,
+            TKey key,
+            BitmapImage value,
+            int limit)
+        {
+            if (limit <= 0)
+            {
+                return;
+            }
+
+            if (cache == null)
+            {
+                cache = new Dictionary<TKey, LinkedListNode<(TKey Key, BitmapImage Value)>>();
+                order = new LinkedList<(TKey Key, BitmapImage Value)>();
+            }
+
+            if (cache.TryGetValue(key, out var existing))
+            {
+                order.Remove(existing);
+                existing.Value = (key, value);
+                order.AddFirst(existing);
+                return;
+            }
+
+            while (cache.Count >= limit && order.Last != null)
+            {
+                var oldest = order.Last;
+                order.RemoveLast();
+                cache.Remove(oldest.Value.Key);
+            }
+
+            var node = order.AddFirst((key, value));
+            cache[key] = node;
         }
 
         internal static BitmapImage GetLocalAvatar(string path, int side)
@@ -35,9 +124,11 @@ namespace Khoilegram.Common
                 return null;
             }
 
+            EnsureCacheGeneration();
+
             var key = (path, side);
             var cacheable = side > 0 && side <= 96;
-            if (cacheable && _avatarCache != null && _avatarCache.TryGetValue(key, out var cached))
+            if (cacheable && TryGetLru(_avatarCache, _avatarOrder, key, out var cached))
             {
                 return cached;
             }
@@ -59,17 +150,7 @@ namespace Khoilegram.Common
                 return bitmap;
             }
 
-            if (_avatarCache == null)
-            {
-                _avatarCache = new Dictionary<(string Path, int Side), BitmapImage>();
-                _avatarOrder = new Queue<(string Path, int Side)>();
-            }
-            if (_avatarCache.Count == AvatarCacheLimit)
-            {
-                _avatarCache.Remove(_avatarOrder.Dequeue());
-            }
-            _avatarCache.Add(key, bitmap);
-            _avatarOrder.Enqueue(key);
+            SetLru(ref _avatarCache, ref _avatarOrder, key, bitmap, PerformanceManager.AvatarCacheLimit);
             return bitmap;
         }
 
@@ -124,34 +205,7 @@ namespace Khoilegram.Common
 
         public static ImageSource GetChat(Chat chat, int side)
         {
-            var bitmap = new BitmapImage { DecodePixelWidth = side, DecodePixelHeight = side, DecodePixelType = DecodePixelType.Logical };
-            using (var stream = new InMemoryRandomAccessStream())
-            {
-                try
-                {
-                    if (chat.Type is ChatTypePrivate privata)
-                    {
-                        PlaceholderImageHelper.Current.DrawProfilePlaceholder(_colors[Math.Abs(privata.UserId % _colors.Length)], InitialNameStringConverter.Convert(chat), stream);
-                    }
-                    else if (chat.Type is ChatTypeSecret secret)
-                    {
-                        PlaceholderImageHelper.Current.DrawProfilePlaceholder(_colors[Math.Abs(secret.UserId % _colors.Length)], InitialNameStringConverter.Convert(chat), stream);
-                    }
-                    else if (chat.Type is ChatTypeBasicGroup basic)
-                    {
-                        PlaceholderImageHelper.Current.DrawProfilePlaceholder(_colors[Math.Abs(basic.BasicGroupId % _colors.Length)], InitialNameStringConverter.Convert(chat), stream);
-                    }
-                    else if (chat.Type is ChatTypeSupergroup super)
-                    {
-                        PlaceholderImageHelper.Current.DrawProfilePlaceholder(_colors[Math.Abs(super.SupergroupId % _colors.Length)], InitialNameStringConverter.Convert(chat), stream);
-                    }
-
-                    bitmap.SetSource(stream);
-                }
-                catch { }
-            }
-
-            return bitmap;
+            return GetInitials(InitialNameStringConverter.Convert(chat), GetColor(chat), side);
         }
 
         public static ImageSource GetChat(ChatInviteLinkInfo chat, int side)
@@ -172,17 +226,67 @@ namespace Khoilegram.Common
 
         public static ImageSource GetUser(User user, int side)
         {
+            if (user.ProfilePhoto == null && !ApiInfo.IsFullExperience)
+                return DrawDefaultAvatar(_colors[Math.Abs(user.Id % _colors.Length)], false);
+            return GetInitials(InitialNameStringConverter.Convert(user), _colors[Math.Abs(user.Id % _colors.Length)], side);
+        }
+
+        [ThreadStatic]
+        private static Dictionary<(Color, bool), WriteableBitmap> _defaultAvatars;
+
+        private static ImageSource DrawDefaultAvatar(Color color, bool bookmark)
+        {
+            if (_defaultAvatars == null) _defaultAvatars = new Dictionary<(Color, bool), WriteableBitmap>();
+            if (_defaultAvatars.TryGetValue((color, bookmark), out var cached)) return cached;
+            const int size = 128;
+            var pixels = new byte[size * size * 4];
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                var dx = Math.Abs(x - 64);
+                var dy = y - 46;
+                var white = bookmark
+                    ? dx <= 26 && y >= 29 && y <= 78 + dx * 3 / 4 &&
+                      (dx >= 21 || y < 34 || y >= 72 + dx * 3 / 4)
+                    : dx * dx + dy * dy <= 18 * 18 ||
+                      (y <= 99 && dx * dx + (y - 108) * (y - 108) <= 38 * 38);
+                int index = (y * size + x) * 4;
+                pixels[index] = white ? (byte)255 : color.B;
+                pixels[index + 1] = white ? (byte)255 : color.G;
+                pixels[index + 2] = white ? (byte)255 : color.R;
+                pixels[index + 3] = 255;
+            }
+            var image = new WriteableBitmap(size, size);
+            using (var stream = image.PixelBuffer.AsStream()) stream.Write(pixels, 0, pixels.Length);
+            image.Invalidate();
+            _defaultAvatars[(color, bookmark)] = image;
+            return image;
+        }
+
+        private static ImageSource GetInitials(string letters, Color color, int side)
+        {
+            if (string.IsNullOrWhiteSpace(letters)) return DrawDefaultAvatar(color, false);
+            EnsureCacheGeneration();
+
+            var key = (letters, color, side);
+            if (TryGetLru(_initials, _initialOrder, key, out var cached)) return cached;
+
             var bitmap = new BitmapImage { DecodePixelWidth = side, DecodePixelHeight = side, DecodePixelType = DecodePixelType.Logical };
             using (var stream = new InMemoryRandomAccessStream())
             {
                 try
                 {
-                    PlaceholderImageHelper.Current.DrawProfilePlaceholder(_colors[Math.Abs(user.Id % _colors.Length)], InitialNameStringConverter.Convert(user), stream);
+                    PlaceholderImageHelper.Current.DrawProfilePlaceholder(color, letters, stream);
+                    stream.Seek(0);
                     bitmap.SetSource(stream);
                 }
-                catch { }
+                catch { return DrawDefaultAvatar(color, false); }
             }
 
+            if (side > 0 && side <= 96)
+            {
+                SetLru(ref _initials, ref _initialOrder, key, bitmap, PerformanceManager.InitialsCacheLimit);
+            }
             return bitmap;
         }
 
@@ -236,18 +340,7 @@ namespace Khoilegram.Common
 
         public static ImageSource GetSavedMessages(long id, int side)
         {
-            var bitmap = new BitmapImage { DecodePixelWidth = side, DecodePixelHeight = side, DecodePixelType = DecodePixelType.Logical };
-            using (var stream = new InMemoryRandomAccessStream())
-            {
-                try
-                {
-                    PlaceholderImageHelper.Current.DrawSavedMessages(_colors[Math.Abs(id % _colors.Length)], stream);
-                    bitmap.SetSource(stream);
-                }
-                catch { }
-            }
-
-            return bitmap;
+            return DrawDefaultAvatar(Color.FromArgb(255, 51, 156, 224), true);
         }
 
         public static ImageSource GetDeletedUser(User user, int side)
@@ -298,6 +391,11 @@ namespace Khoilegram.Common
 
         public static ImageSource GetChat(IProtoService protoService, Chat chat, int side)
         {
+            return GetChatAvatar(protoService, chat, side, true);
+        }
+
+        internal static ImageSource GetChatAvatar(IProtoService protoService, Chat chat, int side, bool drawInitials)
+        {
             if (protoService != null)
             {
                 if (chat.Type is ChatTypePrivate privata && protoService.IsSavedMessages(chat))
@@ -322,17 +420,11 @@ namespace Khoilegram.Common
                     protoService?.DownloadFile(file.Id, 1);
                 }
             }
-            else if (protoService.TryGetUser(chat, out User user) && user.Type is UserTypeDeleted)
+            else if (protoService != null && protoService.TryGetUser(chat, out User user) && user.Type is UserTypeDeleted)
             {
                 return GetDeletedUser(user, side);
             }
-            else
-            {
-
-                return GetChat(chat, side);
-            }
-
-            return null;
+            return drawInitials ? GetChat(chat, side) : null;
         }
 
         public static ImageSource GetChat(IProtoService protoService, ChatInviteLinkInfo chat, int side)
@@ -380,7 +472,7 @@ namespace Khoilegram.Common
                 return GetUser(user, side);
             }
 
-            return null;
+            return GetUser(user, side);
         }
 
         public static ImageSource GetBitmap(IProtoService protoService, PhotoSize photoSize)
@@ -392,7 +484,13 @@ namespace Khoilegram.Common
         {
             if (file.Local.IsDownloadingCompleted)
             {
-                return new BitmapImage(new Uri("file:///" + file.Local.Path)) { DecodePixelWidth = width, DecodePixelHeight = height, DecodePixelType = DecodePixelType.Logical };
+                return new BitmapImage
+                {
+                    DecodePixelType = DecodePixelType.Logical,
+                    DecodePixelWidth = Math.Max(0, width),
+                    DecodePixelHeight = Math.Max(0, height),
+                    UriSource = new Uri("file:///" + file.Local.Path)
+                };
             }
             else if (file.Local.CanBeDownloaded && !file.Local.IsDownloadingActive)
             {
@@ -527,15 +625,58 @@ namespace Khoilegram.Common
             return text;
         }
 
+        internal static BitmapImage GetMiniPreview(Minithumbnail thumbnail)
+        {
+            if (thumbnail?.Data == null) return null;
+            var bitmap = new BitmapImage { DecodePixelWidth = 64 };
+            LoadMiniPreview(bitmap, thumbnail);
+            return bitmap;
+        }
+
+        private static async void LoadMiniPreview(BitmapImage bitmap, Minithumbnail thumbnail)
+        {
+            try
+            {
+                using (var bytes = new System.IO.MemoryStream(System.Linq.Enumerable.ToArray(thumbnail.Data)))
+                using (var stream = System.IO.WindowsRuntimeStreamExtensions.AsRandomAccessStream(bytes))
+                    await bitmap.SetSourceAsync(stream);
+            }
+            catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex.HResult); }
+        }
+
+        internal static ImageSource GetChatPreview(string path)
+        {
+            if (ApiInfo.IsFullExperience) return GetBlurred(path);
+            EnsureCacheGeneration();
+            // Decode small JPEG previews off the UI thread. Never use this for secret media.
+            var key = (path, 0f);
+            if (TryGetLru(_previews, _previewOrder, key, out var cached)) return cached;
+            if (!Uri.TryCreate("file:///" + path, UriKind.Absolute, out var uri)) return null;
+            var image = new BitmapImage { DecodePixelWidth = 48, DecodePixelType = DecodePixelType.Physical, UriSource = uri };
+            SetLru(ref _previews, ref _previewOrder, key, image, PerformanceManager.PreviewCacheLimit);
+            return image;
+        }
+
         public static ImageSource GetBlurred(string path, float amount = 3)
         {
+            EnsureCacheGeneration();
+            // Keep only small, ordinary previews. Exclude stronger privacy blurs.
+            var key = (path, amount);
+            if (amount == 3 && TryGetLru(_previews, _previewOrder, key, out var preview))
+                return preview;
             var bitmap = new BitmapImage();
             using (var stream = new InMemoryRandomAccessStream())
             {
                 try
                 {
                     PlaceholderImageHelper.Current.DrawThumbnailPlaceholder(path, amount, stream);
+                    stream.Seek(0);
                     bitmap.SetSource(stream);
+                    if (amount == 3 && bitmap.PixelWidth > 0 && bitmap.PixelHeight > 0 &&
+                        bitmap.PixelWidth <= 320 && bitmap.PixelHeight <= 320)
+                    {
+                        SetLru(ref _previews, ref _previewOrder, key, bitmap, PerformanceManager.PreviewCacheLimit);
+                    }
                 }
                 catch { }
             }

@@ -36,6 +36,7 @@ public:
 
     static std::shared_ptr<CompositionVideoOutput> Create(
         Windows::UI::Composition::SpriteVisual^ visual,
+        bool local,
         bool mirrored,
         FailureCallback failure);
 
@@ -43,10 +44,12 @@ public:
 
     void OnFrame(const webrtc::VideoFrame& frame) override;
     void Close();
+    std::string Describe() const;
 
 private:
     CompositionVideoOutput(
         Windows::UI::Composition::SpriteVisual^ visual,
+        bool local,
         bool mirrored,
         FailureCallback failure);
 
@@ -57,6 +60,10 @@ private:
 
     std::atomic<bool> _closed{false};
     std::atomic<bool> _failureReported{false};
+    std::atomic<unsigned int> _received{0};
+    std::atomic<unsigned int> _presented{0};
+    std::atomic<unsigned int> _frameSize{0};
+    const bool _local;
     const bool _mirrored;
     FailureCallback _failure;
 
@@ -70,6 +77,7 @@ private:
     D2D1_SIZE_U _bitmapSize{0, 0};
     SIZE _surfaceSize{0, 0};
     std::vector<uint8_t> _pixels;
+    std::vector<uint8_t> _previewPlanes;
 
     std::mutex _frameMutex;
     std::condition_variable _frameReady;

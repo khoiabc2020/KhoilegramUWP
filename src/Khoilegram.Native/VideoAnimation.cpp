@@ -407,7 +407,7 @@ int VideoAnimation::RenderSync(CanvasBitmap^ bitmap, bool preview)
 
             auto format = static_cast<AVPixelFormat>(info->frame->format);
             info->sws_ctx = sws_getCachedContext(info->sws_ctx, pixelWidth, pixelHeight, format,
-                pixelWidth, pixelHeight, AV_PIX_FMT_RGBA, SWS_BILINEAR, nullptr, nullptr, nullptr);
+                pixelWidth, pixelHeight, AV_PIX_FMT_BGRA, SWS_BILINEAR, nullptr, nullptr, nullptr);
             const int stride = pixelWidth * 4;
             const int byteCount = stride * pixelHeight;
 

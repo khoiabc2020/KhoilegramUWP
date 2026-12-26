@@ -69,13 +69,13 @@
 
                 <controls:HeaderedControl
                     Header="Push Notification Diagnostics"
-                    Footer="Contains timestamps, status, hashed identifiers, and error codes only. Channel URIs and notification payloads are never recorded.&#x0a;&#x0a;Copy WNS channel URI is for a direct delivery test with your own Partner Center credentials. Anyone with this URI and those credentials can push to this device; do not post it publicly.">
+                    Footer="The push log contains timestamps, status, hashed identifiers, and error codes only. Save WNS channel URI writes the temporary channel URI to Diagnostics\\wns-channel.txt and copies it to the clipboard. Anyone with this URI and your Partner Center credentials can push to this device; retrieve it privately and remove the file after testing.">
                     <controls:BadgeButton
                         Content="push-diagnostics.txt"
                         Click="PushLog_Click"
                         Badge="{x:Bind ConvertSize(ViewModel.PushLogSize), Mode=OneWay}"/>
                     <controls:BadgeButton
-                        Content="Copy WNS channel URI"
+                        Content="Save WNS channel URI"
                         Click="CopyChannel_Click"/>
                 </controls:HeaderedControl>
 

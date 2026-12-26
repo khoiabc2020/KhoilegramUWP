@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -568,7 +568,7 @@
     <value>Refresh storage usage</value>
   </data>
   <data name="StorageByChat" xml:space="preserve">
-    <value>Show storage by chat</value>
+    <value>Storage by chat</value>
   </data>
   <data name="SettingsNavigationBar" xml:space="preserve">
     <value>Hide Windows navigation bar</value>
@@ -818,7 +818,12 @@
   <data name="TranslateChatEmpty" xml:space="preserve"><value>No loaded text messages to translate.</value></data>
   <data name="MuteUntilTurnedOn" xml:space="preserve"><value>Mute until turned on</value></data>
   <data name="ChatAutoDelete" xml:space="preserve"><value>Set auto-delete timer</value></data>
-  <data name="StorageLocalDatabaseInfo" xml:space="preserve"><value>The local database is managed by Telegram. Use Clear Media Cache to free storage used by downloaded files.</value></data>
+  <data name="StorageLocalDatabaseInfo" xml:space="preserve"><value>The local database stores Telegram session and message data. Media cache can be cleared separately.</value></data>
+  <data name="StorageShowMoreChats" xml:space="preserve"><value>Show more chats</value></data>
+  <data name="StorageCacheLimit" xml:space="preserve"><value>Media cache limit</value></data>
+  <data name="StorageCacheLimitDefault" xml:space="preserve"><value>Default</value></data>
+  <data name="LiveTile" xml:space="preserve"><value>Live Tile</value></data>
+  <data name="LiveTileEnabled" xml:space="preserve"><value>Show messages on the Live Tile</value></data>
   <data name="StorageNoRemovableCache" xml:space="preserve"><value>No removable media was found.</value></data>
   <data name="StorageFreed" xml:space="preserve"><value>Media storage freed: {0}</value></data>
   <data name="TranslateDraftWithAi" xml:space="preserve"><value>Translate draft with AI</value></data>
@@ -854,4 +859,59 @@
   <data name="InviteMessage" xml:space="preserve"><value>Find me on Telegram: {0}</value></data>
   <data name="InviteProfileLinkUnavailable" xml:space="preserve"><value>Your profile link is unavailable.</value></data>
   <data name="CallRemoteMicrophoneMuted" xml:space="preserve"><value>The other person muted their microphone</value></data>
+  <data name="StoryPost" xml:space="preserve"><value>New story</value></data>
+  <data name="StoryCapture" xml:space="preserve"><value>Take a story photo</value></data>
+  <data name="StoryPublish" xml:space="preserve"><value>Post</value></data>
+  <data name="StoryCaption" xml:space="preserve"><value>Caption</value></data>
+  <data name="StoryAudience" xml:space="preserve"><value>Who can see this</value></data>
+  <data name="StoryActivePeriod" xml:space="preserve"><value>Story duration</value></data>
+  <data name="StoryText" xml:space="preserve"><value>Text story</value></data>
+  <data name="StoryAddMusic" xml:space="preserve"><value>Add audio from this device</value></data>
+  <data name="StoryRemoveMusic" xml:space="preserve"><value>Remove audio</value></data>
+  <data name="StoryMusicEncodingFailed" xml:space="preserve"><value>This device could not encode the story video with audio. Remove the audio to post an image story.</value></data>
+  <data name="OpenTelegramMessage" xml:space="preserve"><value>Open in Telegram</value></data>
+  <data name="TranscriptStillPending" xml:space="preserve"><value>Telegram is still transcribing this message. You can reopen it to check again.</value></data>
+  <data name="StoryContacts" xml:space="preserve"><value>My contacts</value></data>
+  <data name="StoryCloseFriends" xml:space="preserve"><value>Close friends</value></data>
+  <data name="StoryEveryone" xml:space="preserve"><value>Everyone</value></data>
+  <data name="StoryKeepOnProfile" xml:space="preserve"><value>Keep on profile</value></data>
+  <data name="StoryVideoFormat" xml:space="preserve"><value>Choose a 720 × 1280 HEVC MP4 video up to 60 seconds and 30 MB.</value></data>
+  <data name="StoryPremiumNeeded" xml:space="preserve"><value>Telegram requires Premium for this story.</value></data>
+  <data name="StoryPostUnavailable" xml:space="preserve"><value>Telegram is not allowing another story on this account right now.</value></data>
+  <data name="StoryPosting" xml:space="preserve"><value>Uploading story…</value></data>
+  <data name="StoryPosted" xml:space="preserve"><value>Story posted.</value></data>
+  <data name="StoryPostFailed" xml:space="preserve"><value>The story could not be uploaded.</value></data>
+  <data name="AiDraftAutoTranslate" xml:space="preserve"><value>Always translate in this chat</value></data>
+  <data name="AiDraftAutoTranslateHint" xml:space="preserve"><value>Press Send to translate and send.</value></data>
+  <data name="AiDraftAutoLanguage" xml:space="preserve"><value>Auto-translate to {0}</value></data>
+  <data name="AiDraftAutoTranslateOff" xml:space="preserve"><value>Turn off auto-translate</value></data>
+  <data name="AiDraftAutoSending" xml:space="preserve"><value>Preparing message…</value></data>
+  <data name="AiDraftAutoRetry" xml:space="preserve"><value>Couldn’t prepare the message. Press Send to retry.</value></data>
+  <data name="StoryExpand" xml:space="preserve"><value>Show stories</value></data>
+  <data name="StoryCollapse" xml:space="preserve"><value>Hide stories</value></data>
+  <data name="StoryMyStory" xml:space="preserve"><value>My story</value></data>
+  <data name="StoryMore" xml:space="preserve"><value>More stories</value></data>
+  <data name="StoryJustNow" xml:space="preserve"><value>Just now</value></data>
+  <data name="StoryTimeAgo" xml:space="preserve"><value>{0} ago</value></data>
+  <data name="StoryMoreViewers" xml:space="preserve"><value>Load more</value></data>
+  <data name="StoryNoViewers" xml:space="preserve"><value>No viewers yet.</value></data>
+  <data name="StorySelectedViewers" xml:space="preserve"><value>Selected people</value></data>
+  <data name="StoryUnknownViewer" xml:space="preserve"><value>Viewer</value></data>
+  <data name="StartupExportLog" xml:space="preserve"><value>Export startup log</value></data>
+  <data name="StartupLogSaved" xml:space="preserve"><value>Startup log saved as a text file.</value></data>
+  <data name="StartupLogCopied" xml:space="preserve"><value>Could not save the file. The startup log was copied to the clipboard.</value></data>
+  <data name="StartupLogExportFailed" xml:space="preserve"><value>Could not export the startup log.</value></data>
+  <data name="ComposerSendAs" xml:space="preserve">
+    <value>Send as</value>
+  </data>
+  <data name="SharedStoryLabel" xml:space="preserve"><value>Story</value></data>
+  <data name="GiveawayLabel" xml:space="preserve"><value>Giveaway</value></data>
+  <data name="WinnersLabel" xml:space="preserve"><value>Winners</value></data>
+  <data name="GiftLabel" xml:space="preserve"><value>Gift</value></data>
+  <data name="VoiceExpiredLabel" xml:space="preserve"><value>Voice message expired</value></data>
+  <data name="NewChecklist" xml:space="preserve"><value>Checklist</value></data>
+  <data name="ChecklistTitleHint" xml:space="preserve"><value>Title</value></data>
+  <data name="ChecklistLines" xml:space="preserve"><value>One task per line</value></data>
+  <data name="ChecklistAllowAdd" xml:space="preserve"><value>Others can add tasks</value></data>
+  <data name="ChecklistAllowDone" xml:space="preserve"><value>Others can complete tasks</value></data>
 </root>

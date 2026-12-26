@@ -3380,7 +3380,8 @@
                             VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                             AutomationProperties.AccessibilityView="Raw"
                             UriSource="ms-appx:///Assets/TelegramIos/Send.png"
-                                Width="21" Height="21" Foreground="{TemplateBinding Foreground}"/>
+                            Width="{TemplateBinding FontSize}" Height="{TemplateBinding FontSize}"
+                            Foreground="{TemplateBinding Foreground}"/>
 
                         <TextBlock
                             x:Name="ExpiresInLabel"
@@ -3526,21 +3527,21 @@
                         </VisualStateManager.VisualStateGroups>
 
                         <Grid x:Name="UnlockedPanel">
-                            <BitmapIcon
+                            <local:ChatIcon
                                 x:Name="CheckedContentPresenter"
                                 Margin="{TemplateBinding Padding}"
                                 HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                 VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                 AutomationProperties.AccessibilityView="Raw"
-                                UriSource="ms-appx:///Assets/TelegramIos/RecordVideo.png"
+                                Asset="RecordVideo"
                                 Width="21" Height="21" Foreground="{TemplateBinding Foreground}"
                                 Visibility="Collapsed"/>
-                            <BitmapIcon
+                            <local:ChatIcon
                                 x:Name="UncheckedContentPresenter"
                                 HorizontalAlignment="Center"
                                 VerticalAlignment="Center"
                                 AutomationProperties.AccessibilityView="Raw"
-                                UriSource="ms-appx:///Assets/TelegramIos/Microphone.png"
+                                Asset="Microphone"
                                 Width="21" Height="21" Foreground="{TemplateBinding Foreground}"/>
                         </Grid>
 

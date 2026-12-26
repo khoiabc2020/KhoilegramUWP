@@ -15,7 +15,6 @@ namespace Khoilegram.Collections
         private readonly long _chatId;
         private readonly string _query;
         private readonly Action<int> _reportInitialCount;
-        private readonly int? _dayStart;
         private readonly int? _dayEnd;
 
         private long _lastMaxId;
@@ -36,7 +35,7 @@ namespace Khoilegram.Collections
             if (day.HasValue)
             {
                 var midnight = DateTime.SpecifyKind(day.Value.Date, DateTimeKind.Local);
-                _dayStart = midnight.ToTimestamp();
+                // Anchor at local end of day and keep paging through older media.
                 _dayEnd = midnight.AddDays(1).ToTimestamp();
             }
         }
@@ -94,7 +93,7 @@ namespace Khoilegram.Collections
                 if (_dayEnd.HasValue && _lastMaxId == 0)
                 {
                     var anchor = await _protoService.SendAsync(new GetChatMessageByDate(_chatId, _dayEnd.Value - 1));
-                    if (anchor is Message message && message.Date >= _dayStart.Value && message.Id != 0)
+                    if (anchor is Message message && message.Date < _dayEnd.Value && message.Id != 0)
                     {
                         _lastMaxId = message.Id;
                     }
@@ -128,15 +127,14 @@ namespace Khoilegram.Collections
                     }
 
                     var result = messages.Where(message => message != null && !_messageIds.Contains(message.Id)
-                            && (!_dayStart.HasValue || (message.Date >= _dayStart.Value && message.Date < _dayEnd.Value)))
+                            && (!_dayEnd.HasValue || message.Date < _dayEnd.Value))
                         .GroupBy(message => message.Id)
                         .Select(group => group.First())
                         .ToArray();
                     ProcessFiles(result);
                     _messageIds.UnionWith(result.Select(message => message.Id));
                     _lastMaxId = nextFromMessageId;
-                    _hasMore = nextFromMessageId != 0 && nextFromMessageId != fromMessageId
-                        && (!_dayStart.HasValue || !messages.Any(message => message != null && message.Date < _dayStart.Value));
+                    _hasMore = nextFromMessageId != 0 && nextFromMessageId != fromMessageId;
                     var firstPage = !_hasLoaded;
                     _hasLoaded = true;
                     if (firstPage)

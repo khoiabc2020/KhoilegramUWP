@@ -644,7 +644,7 @@ namespace Khoilegram.Services.Settings
 
         public bool HidePhoneNavigationBar
         {
-            get => GetValueOrDefault(nameof(HidePhoneNavigationBar), true);
+            get => GetValueOrDefault(nameof(HidePhoneNavigationBar), false);
             set => AddOrUpdateValue(nameof(HidePhoneNavigationBar), value);
         }
 

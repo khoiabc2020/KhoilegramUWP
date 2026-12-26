@@ -65,7 +65,7 @@ namespace Khoilegram.Controls.Messages.Content
         {
             if (file.Local.IsDownloadingCompleted)
             {
-                Texture.Source = new BitmapImage(new Uri("file:///" + file.Local.Path));
+                Texture.Source = PerformanceManager.CreateDownsampledBitmap(file.Local.Path, PerformanceManager.FeedImageMaxEdgePx);
             }
             else if (file.Local.CanBeDownloaded && !file.Local.IsDownloadingActive)
             {

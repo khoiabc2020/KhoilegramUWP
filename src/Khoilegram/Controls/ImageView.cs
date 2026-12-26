@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using Telegram.Td.Api;
 using Khoilegram.Common;
@@ -286,27 +286,15 @@ namespace Khoilegram.Controls
 
 
 
-#pragma warning disable CS0164 // This label has not been referenced
-        Calculate:
-#pragma warning restore CS0164 // This label has not been referenced
+            var size = new Size(width, height);
             if (width > availableWidth || height > availableHeight)
             {
-                var ratioX = availableWidth / width;
-                var ratioY = availableHeight / height;
-                var ratio = Math.Min(ratioX, ratioY);
-
-                //if (Holder != null)
-                //{
-                //    Holder.Width = width * ratio;
-                //    Holder.Height = height * ratio;
-                //}
-
-                return new Size(width * ratio, height * ratio);
+                var ratio = Math.Min(availableWidth / width, availableHeight / height);
+                size = new Size(width * ratio, height * ratio);
             }
-            else
-            {
-                return new Size(width, height);
-            }
+
+            base.MeasureOverride(size);
+            return size;
         }
 
         public event ExceptionRoutedEventHandler ImageFailed;

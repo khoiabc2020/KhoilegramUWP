@@ -17,7 +17,14 @@ namespace Khoilegram.Views.Popups
             InitializeComponent();
 
             Title = Strings.Resources.Emoji1;
-            CloseButtonText = Strings.Resources.Cancel;
+            if (Khoilegram.Common.ApiInfo.IsUniversalApiContract5Present)
+            {
+                CloseButtonText = Strings.Resources.Cancel;
+            }
+            else
+            {
+                SecondaryButtonText = Strings.Resources.Cancel;
+            }
             FocusPrimaryButton = false;
             var items = new ObservableCollection<EmojiPickerItem>(emojis.Select(emoji => new EmojiPickerItem(emoji)));
             ReactionList.ItemsSource = items;

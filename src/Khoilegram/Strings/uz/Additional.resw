@@ -1,0 +1,19 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="LiveTile" xml:space="preserve"><value>Live Tile</value></data>
+  <data name="LiveTileEnabled" xml:space="preserve"><value>Jonli katakda xabarlarni ko‘rsatish</value></data>
+  <data name="StorageShowMoreChats" xml:space="preserve"><value>Ko‘proq chatlarni ko‘rsatish</value></data>
+  <data name="StorageCacheLimit" xml:space="preserve"><value>Media keshi chegarasi</value></data>
+  <data name="StorageCacheLimitDefault" xml:space="preserve"><value>Standart</value></data>
+  <data name="StorageCachedMedia" xml:space="preserve"><value>Keshlangan media</value></data>
+  <data name="StorageByChat" xml:space="preserve"><value>Chatlar bo‘yicha xotira</value></data>
+  <data name="StorageNoRemovableCache" xml:space="preserve"><value>Keshda tozalash mumkin bo‘lgan media yo‘q.</value></data>
+  <data name="StorageFreed" xml:space="preserve"><value>Media xotirasidan {0} bo‘shatildi.</value></data>
+  <data name="ComposerSendAs" xml:space="preserve">
+    <value>Nomidan yuborish</value>
+  </data>
+</root>

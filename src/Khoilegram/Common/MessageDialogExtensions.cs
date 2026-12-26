@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Threading.Tasks;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
@@ -31,11 +31,15 @@ namespace Khoilegram.Common
             }
 
             var request = _currentDialogShowRequest = new TaskCompletionSource<ContentDialog>();
-            var result = await dialog.ShowAsync();
-            _currentDialogShowRequest = null;
-            request.SetResult(dialog);
-
-            return result;
+            try
+            {
+                return await dialog.ShowAsync();
+            }
+            finally
+            {
+                _currentDialogShowRequest = null;
+                request.TrySetResult(dialog);
+            }
         }
 
         /// <summary>
@@ -60,11 +64,15 @@ namespace Khoilegram.Common
             }
 
             var request = _currentDialogShowRequest = new TaskCompletionSource<ContentDialog>();
-            var result = await dialog.ShowAsync();
-            _currentDialogShowRequest = null;
-            request.SetResult(dialog);
-
-            return result;
+            try
+            {
+                return await dialog.ShowAsync();
+            }
+            finally
+            {
+                _currentDialogShowRequest = null;
+                request.TrySetResult(dialog);
+            }
         }
     }
 }

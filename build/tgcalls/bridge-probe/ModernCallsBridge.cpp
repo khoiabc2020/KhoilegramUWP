@@ -6,6 +6,7 @@
 #include <exception>
 #include <cstring>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -27,7 +28,11 @@ struct SessionHolder {
     WeakReference owner;
     std::shared_ptr<CompositionVideoOutput> localVideoOutput;
     std::shared_ptr<CompositionVideoOutput> remoteVideoOutput;
+    std::mutex videoMutex;
+    bool closing = false;
 };
+
+std::mutex sessionHolderMutex;
 
 // Teardown normally drains in well under a second; the bound only exists so a wedged
 // tgcalls stop cannot hang the thread that disposes the call.
@@ -62,11 +67,17 @@ AudioCallSession^ ResolveOwner(const std::shared_ptr<SessionHolder>& holder) {
     return holder->owner.Resolve<AudioCallSession>();
 }
 
-std::shared_ptr<SessionHolder>& GetSessionHolder(void* value) {
-    if (value == nullptr) {
+std::shared_ptr<SessionHolder> TryGetSessionHolder(void* const& value) {
+    std::lock_guard<std::mutex> lock(sessionHolderMutex);
+    return value == nullptr ? nullptr : *static_cast<std::shared_ptr<SessionHolder>*>(value);
+}
+
+std::shared_ptr<SessionHolder> GetSessionHolder(void* const& value) {
+    auto holder = TryGetSessionHolder(value);
+    if (!holder) {
         throw ref new InvalidArgumentException(L"The audio call session has been disposed.");
     }
-    return *static_cast<std::shared_ptr<SessionHolder>*>(value);
+    return holder;
 }
 
 }
@@ -79,6 +90,9 @@ RtcServer::RtcServer() {
 }
 
 AudioCallConfiguration::AudioCallConfiguration() {
+    ProxyHost = ref new Platform::String(L"");
+    ProxyUsername = ref new Platform::String(L"");
+    ProxyPassword = ref new Platform::String(L"");
     EncryptionKey = ref new Vector<unsigned char>();
     ReflectorEndpoints = ref new Vector<ReflectorEndpoint^>();
     RtcServers = ref new Vector<RtcServer^>();
@@ -127,6 +141,10 @@ AudioCallSession::AudioCallSession(AudioCallConfiguration^ configuration) : _hol
         ? L""
         : configuration->CameraDeviceId->Data();
     native.cameraIsFront = configuration->CameraIsFront;
+    native.proxyHost = configuration->ProxyHost == nullptr ? L"" : configuration->ProxyHost->Data();
+    native.proxyPort = configuration->ProxyPort;
+    native.proxyUsername = configuration->ProxyUsername == nullptr ? L"" : configuration->ProxyUsername->Data();
+    native.proxyPassword = configuration->ProxyPassword == nullptr ? L"" : configuration->ProxyPassword->Data();
     native.initialNetworkType = ToNativeNetworkType(configuration->InitialNetworkType);
     native.encryptionKey = ToNativeBytes(configuration->EncryptionKey);
 
@@ -261,37 +279,42 @@ AudioCallSession::AudioCallSession(AudioCallConfiguration^ configuration) : _hol
 /// one caller may tear down and free it.
 /// </summary>
 Platform::String^ AudioCallSession::DrainSession() {
-    auto holder = static_cast<std::shared_ptr<SessionHolder>*>(
-        InterlockedExchangePointer(reinterpret_cast<void* volatile*>(&_holder), nullptr));
-    if (holder == nullptr) {
+    std::unique_ptr<std::shared_ptr<SessionHolder>> stored;
+    {
+        std::lock_guard<std::mutex> lock(sessionHolderMutex);
+        stored.reset(static_cast<std::shared_ptr<SessionHolder>*>(_holder));
+        _holder = nullptr;
+    }
+    if (!stored || !*stored || !(*stored)->session) {
         return L"empty";
     }
 
+    const auto holder = std::move(*stored);
     String^ result = L"empty";
-    if (*holder && (*holder)->session) {
-        try {
-            Unigram::Native::Calls::SetVideoOutput((*holder)->session, true, nullptr);
-            Unigram::Native::Calls::SetVideoOutput((*holder)->session, false, nullptr);
-        } catch (...) {
-            // A stopped session cannot accept a detach, but its subsequent destruction
-            // still releases TgCalls' weak references.
-        }
-        (*holder)->localVideoOutput.reset();
-        (*holder)->remoteVideoOutput.reset();
-        try {
-            // Blocking matters here: tgcalls stops asynchronously and destroys the audio
-            // device on its own threads, so returning early would let the next call
-            // activate a microphone this session still owned.
-            result = ToPlatformString(Unigram::Native::Calls::StopCallSessionAndWait(
-                (*holder)->session,
-                kTeardownTimeoutMilliseconds));
-        }
-        catch (...) {
-            result = L"faulted";
+    {
+        std::lock_guard<std::mutex> lock(holder->videoMutex);
+        holder->closing = true;
+        for (const auto local : {true, false}) {
+            auto& output = local ? holder->localVideoOutput : holder->remoteVideoOutput;
+            if (!output) {
+                continue;
+            }
+            try {
+                Unigram::Native::Calls::SetVideoOutput(holder->session, local, nullptr);
+            } catch (...) {
+                // The sink still has to close even if the transport already stopped.
+            }
+            output->Close();
+            output.reset();
         }
     }
-
-    delete holder;
+    try {
+        result = ToPlatformString(Unigram::Native::Calls::StopCallSessionAndWait(
+            holder->session,
+            kTeardownTimeoutMilliseconds));
+    } catch (...) {
+        result = L"faulted";
+    }
     return result;
 }
 
@@ -395,8 +418,11 @@ void AudioCallSession::SetVideoOutput(
 
     try {
         const auto holder = GetSessionHolder(_holder);
+        std::lock_guard<std::mutex> lock(holder->videoMutex);
+        if (holder->closing) return;
         auto output = CompositionVideoOutput::Create(
             compositionVisual,
+            local,
             mirrored,
             [weakHolder = std::weak_ptr<SessionHolder>(holder)](HRESULT result) {
                 if (const auto callbackHolder = weakHolder.lock()) {
@@ -406,7 +432,12 @@ void AudioCallSession::SetVideoOutput(
                 }
             });
         auto& installed = local ? holder->localVideoOutput : holder->remoteVideoOutput;
-        Unigram::Native::Calls::SetVideoOutput(holder->session, local, output);
+        try {
+            Unigram::Native::Calls::SetVideoOutput(holder->session, local, output);
+        } catch (...) {
+            output->Close();
+            throw;
+        }
         auto previous = std::move(installed);
         installed = std::move(output);
         if (previous) {
@@ -418,18 +449,23 @@ void AudioCallSession::SetVideoOutput(
 }
 
 void AudioCallSession::ClearVideoOutput(bool local) {
-    if (_holder == nullptr) {
+    const auto holder = TryGetSessionHolder(_holder);
+    if (!holder) {
         return;
     }
 
     try {
-        const auto holder = GetSessionHolder(_holder);
-        Unigram::Native::Calls::SetVideoOutput(holder->session, local, nullptr);
+        std::lock_guard<std::mutex> lock(holder->videoMutex);
         auto& installed = local ? holder->localVideoOutput : holder->remoteVideoOutput;
+        if (holder->closing || !installed) return;
         auto previous = std::move(installed);
-        if (previous) {
+        try {
+            Unigram::Native::Calls::SetVideoOutput(holder->session, local, nullptr);
+        } catch (...) {
             previous->Close();
+            throw;
         }
+        previous->Close();
     } catch (const std::exception& error) {
         throw ref new InvalidArgumentException(ToPlatformString(error));
     }
@@ -456,13 +492,19 @@ void AudioCallSession::SetNetworkType(NetworkType value) {
 }
 
 String^ AudioCallSession::GetAudioDeviceStatus() {
-    if (_holder == nullptr) {
+    const auto holder = TryGetSessionHolder(_holder);
+    if (!holder) {
         return ref new String(L"created=0");
     }
 
     try {
-        const auto holder = GetSessionHolder(_holder);
-        return ToPlatformString(Unigram::Native::Calls::GetAudioDeviceStatus(holder->session));
+        auto status = Unigram::Native::Calls::GetAudioDeviceStatus(holder->session);
+        std::unique_lock<std::mutex> lock(holder->videoMutex, std::try_to_lock);
+        if (lock.owns_lock()) {
+            if (holder->localVideoOutput) status += holder->localVideoOutput->Describe();
+            if (holder->remoteVideoOutput) status += holder->remoteVideoOutput->Describe();
+        }
+        return ToPlatformString(status);
     } catch (const std::exception&) {
         return ref new String(L"created=0");
     }

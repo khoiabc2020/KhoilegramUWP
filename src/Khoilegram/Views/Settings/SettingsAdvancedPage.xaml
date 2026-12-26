@@ -59,6 +59,15 @@
                         Header="{CustomResource ShowInChat}"
                         Style="{StaticResource CheckButtonStyle}"/>
                 </controls:HeaderedControl>
+
+                <controls:HeaderedControl Header="Chép lời giọng nói (Groq Whisper)">
+                    <controls:BadgeButton
+                        x:Name="GroqKeyButton"
+                        Content="Groq API key"
+                        Click="GroqKey_Click"/>
+                    <controls:BadgeButton x:Name="MediaLogButton" Click="MediaLog_Click"/>
+                    <TextBlock x:Name="MediaLogStatus" TextWrapping="Wrap" Margin="16,4"/>
+                </controls:HeaderedControl>
             </StackPanel>
         </ScrollViewer>
     </Grid>

@@ -109,19 +109,15 @@
                 </controls:HeaderedControl>
 
                 <controls:HeaderedControl
-                    Header="{CustomResource SecretChat}">
+                    Header="{CustomResource Additional.LiveTile}">
+                    <ToggleSwitch
+                        IsOn="{x:Bind ViewModel.LiveTileEnabled, Mode=TwoWay}"
+                        Header="{CustomResource Additional.LiveTileEnabled}"
+                        Style="{StaticResource CheckButtonStyle}"/>
                     <ToggleSwitch
                         IsOn="{x:Bind ViewModel.ShowSecretChatOnLiveTiles, Mode=TwoWay}"
+                        IsEnabled="{x:Bind ViewModel.LiveTileEnabled, Mode=OneWay}"
                         Header="{CustomResource SecretChatLiveTile}"
-                        Style="{StaticResource CheckButtonStyle}"/>
-                </controls:HeaderedControl>
-
-                <controls:HeaderedControl
-                    Header="{CustomResource BackgroundSync}"
-                    Footer="{CustomResource BackgroundSyncInfo}">
-                    <ToggleSwitch
-                        IsOn="{x:Bind ViewModel.IsBackgroundSyncEnabled, Mode=TwoWay}"
-                        Header="{CustomResource BackgroundSyncEnabled}"
                         Style="{StaticResource CheckButtonStyle}"/>
                 </controls:HeaderedControl>
 

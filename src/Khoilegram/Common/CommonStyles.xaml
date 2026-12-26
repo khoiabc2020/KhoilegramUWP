@@ -835,12 +835,14 @@
                         <Border x:Name="Background"
                                 Grid.Column="1"
                                 Grid.ColumnSpan="2"
+                                CornerRadius="12"
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}" />
                         <Border x:Name="HighlightBackground"
                                 Grid.Column="1"
                                 Grid.ColumnSpan="2"
+                                CornerRadius="12"
                                 Background="{ThemeResource ComboBoxBackgroundUnfocused}"
                                 BorderBrush="{ThemeResource ComboBoxBackgroundBorderBrushUnfocused}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
@@ -868,6 +870,7 @@
                                   AutomationProperties.AccessibilityView="Raw" />
                         <Popup x:Name="Popup">
                             <Border x:Name="PopupBorder"
+                                    CornerRadius="12"
                                     Background="{ThemeResource ComboBoxDropDownBackground}"
                                     BorderBrush="{ThemeResource ComboBoxDropDownBorderBrush}"
                                     BorderThickness="{ThemeResource ComboBoxDropdownBorderThickness}"

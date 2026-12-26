@@ -3,12 +3,12 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using Telegram.Td.Api;
 using Khoilegram.Common;
-using Unigram.Native;
 using Khoilegram.Services;
+using Khoilegram.Logs;
 using Windows.Globalization.DateTimeFormatting;
-using Windows.System.UserProfile;
 
 namespace Khoilegram.Converters
 {
@@ -26,38 +26,113 @@ namespace Khoilegram.Converters
             }
         }
 
-        public DateTimeFormatter ShortDate { get; private set; }
-        public DateTimeFormatter ShortTime { get; private set; }
-        public DateTimeFormatter LongDate { get; private set; }
-        public DateTimeFormatter LongTime { get; private set; }
+        public SafeDateTimeFormatter ShortDate { get; private set; }
+        public SafeDateTimeFormatter ShortTime { get; private set; }
+        public SafeDateTimeFormatter LongDate { get; private set; }
+        public SafeDateTimeFormatter LongTime { get; private set; }
 
-        public DateTimeFormatter MonthFull { get; private set; }
-        public DateTimeFormatter MonthAbbreviatedDay { get; private set; }
-        public DateTimeFormatter MonthFullYear { get; private set; }
-        public DateTimeFormatter DayMonthFull { get; private set; }
-        public DateTimeFormatter DayMonthFullYear { get; private set; }
-        public DateTimeFormatter MonthAbbreviatedYear { get; private set; }
-        public DateTimeFormatter DayMonthAbbreviatedYear { get; private set; }
+        public SafeDateTimeFormatter MonthFull { get; private set; }
+        public SafeDateTimeFormatter MonthAbbreviatedDay { get; private set; }
+        public SafeDateTimeFormatter MonthFullYear { get; private set; }
+        public SafeDateTimeFormatter DayMonthFull { get; private set; }
+        public SafeDateTimeFormatter DayMonthFullYear { get; private set; }
+        public SafeDateTimeFormatter MonthAbbreviatedYear { get; private set; }
+        public SafeDateTimeFormatter DayMonthAbbreviatedYear { get; private set; }
+
+        private static int _formatterFailureLogged;
+        private readonly CultureInfo _culture;
 
         private BindConvert()
         {
-            //var region = new GeographicRegion();
-            //var code = region.CodeTwoLetter;
+            // Avoid a C++/WinRT locale bridge here. On some Windows Mobile devices its
+            // native module cannot be loaded; this constructor is reached while chat rows
+            // are being rendered, so a locale lookup must never take down the whole app.
+            try
+            {
+                _culture = CultureInfo.CurrentCulture ?? CultureInfo.InvariantCulture;
+            }
+            catch
+            {
+                _culture = CultureInfo.InvariantCulture;
+            }
 
-            var culture = NativeUtils.GetCurrentCulture();
-            var languages = new[] { culture }.Union(GlobalizationPreferences.Languages);
+            ShortDate = CreateFormatter("shortdate", _culture.DateTimeFormat.ShortDatePattern);
+            ShortTime = CreateFormatter("shorttime", _culture.DateTimeFormat.ShortTimePattern);
+            LongDate = CreateFormatter("longdate", _culture.DateTimeFormat.LongDatePattern);
+            LongTime = CreateFormatter("longtime", _culture.DateTimeFormat.LongTimePattern);
+            MonthFull = CreateFormatter("month.full", "MMMM");
+            MonthAbbreviatedDay = CreateFormatter("month.abbreviated day", "MMM d");
+            MonthFullYear = CreateFormatter("month.full year", "MMMM yyyy");
+            DayMonthFull = CreateFormatter("day month.full", "d MMMM");
+            DayMonthFullYear = CreateFormatter("day month.full year", "d MMMM yyyy");
+            MonthAbbreviatedYear = CreateFormatter("month.abbreviated year", "MMM yyyy");
+            DayMonthAbbreviatedYear = CreateFormatter("day month.abbreviated year", "d MMM yyyy");
+        }
 
-            ShortDate = new DateTimeFormatter("shortdate", languages, GlobalizationPreferences.HomeGeographicRegion, GlobalizationPreferences.Calendars.FirstOrDefault(), GlobalizationPreferences.Clocks.FirstOrDefault());
-            ShortTime = new DateTimeFormatter("shorttime", languages, GlobalizationPreferences.HomeGeographicRegion, GlobalizationPreferences.Calendars.FirstOrDefault(), GlobalizationPreferences.Clocks.FirstOrDefault());
-            LongDate = new DateTimeFormatter("longdate", languages, GlobalizationPreferences.HomeGeographicRegion, GlobalizationPreferences.Calendars.FirstOrDefault(), GlobalizationPreferences.Clocks.FirstOrDefault());
-            LongTime = new DateTimeFormatter("longtime", languages, GlobalizationPreferences.HomeGeographicRegion, GlobalizationPreferences.Calendars.FirstOrDefault(), GlobalizationPreferences.Clocks.FirstOrDefault());
-            MonthFull = new DateTimeFormatter("month.full", languages, GlobalizationPreferences.HomeGeographicRegion, GlobalizationPreferences.Calendars.FirstOrDefault(), GlobalizationPreferences.Clocks.FirstOrDefault());
-            MonthAbbreviatedDay = new DateTimeFormatter("month.abbreviated day", languages, GlobalizationPreferences.HomeGeographicRegion, GlobalizationPreferences.Calendars.FirstOrDefault(), GlobalizationPreferences.Clocks.FirstOrDefault());
-            MonthFullYear = new DateTimeFormatter("month.full year", languages, GlobalizationPreferences.HomeGeographicRegion, GlobalizationPreferences.Calendars.FirstOrDefault(), GlobalizationPreferences.Clocks.FirstOrDefault());
-            DayMonthFull = new DateTimeFormatter("day month.full", languages, GlobalizationPreferences.HomeGeographicRegion, GlobalizationPreferences.Calendars.FirstOrDefault(), GlobalizationPreferences.Clocks.FirstOrDefault());
-            DayMonthFullYear = new DateTimeFormatter("day month.full year", languages, GlobalizationPreferences.HomeGeographicRegion, GlobalizationPreferences.Calendars.FirstOrDefault(), GlobalizationPreferences.Clocks.FirstOrDefault());
-            MonthAbbreviatedYear = new DateTimeFormatter("month.abbreviated year", languages, GlobalizationPreferences.HomeGeographicRegion, GlobalizationPreferences.Calendars.FirstOrDefault(), GlobalizationPreferences.Clocks.FirstOrDefault());
-            DayMonthAbbreviatedYear = new DateTimeFormatter("day month.abbreviated year", languages, GlobalizationPreferences.HomeGeographicRegion, GlobalizationPreferences.Calendars.FirstOrDefault(), GlobalizationPreferences.Clocks.FirstOrDefault());
+        private SafeDateTimeFormatter CreateFormatter(string template, string fallbackPattern)
+        {
+            return new SafeDateTimeFormatter(template, fallbackPattern, _culture);
+        }
+
+        private static void LogFormatterFailure(string template, Exception exception)
+        {
+            if (Interlocked.Exchange(ref _formatterFailureLogged, 1) == 0)
+            {
+                PushDiagnostics.WriteException("datetime.formatter", exception, "template=" + template);
+            }
+        }
+
+        /// <summary>
+        /// Keeps date labels usable on Windows Mobile builds where a globalization
+        /// formatter API is missing or fails to activate. The managed pattern is always
+        /// available as a fallback, so chat-list rendering remains non-fatal.
+        /// </summary>
+        public sealed class SafeDateTimeFormatter
+        {
+            private readonly DateTimeFormatter _formatter;
+            private readonly string _fallbackPattern;
+            private readonly CultureInfo _culture;
+            private readonly string _template;
+
+            internal SafeDateTimeFormatter(string template, string fallbackPattern, CultureInfo culture)
+            {
+                _template = template;
+                _fallbackPattern = string.IsNullOrEmpty(fallbackPattern) ? "g" : fallbackPattern;
+                _culture = culture ?? CultureInfo.InvariantCulture;
+
+                try
+                {
+                    _formatter = new DateTimeFormatter(template);
+                }
+                catch (Exception exception)
+                {
+                    LogFormatterFailure(template, exception);
+                }
+            }
+
+            public string Format(DateTime value)
+            {
+                if (_formatter != null)
+                {
+                    try
+                    {
+                        return _formatter.Format(value);
+                    }
+                    catch (Exception exception)
+                    {
+                        LogFormatterFailure(_template, exception);
+                    }
+                }
+
+                try
+                {
+                    return value.ToString(_fallbackPattern, _culture);
+                }
+                catch
+                {
+                    return value.ToString("g", CultureInfo.InvariantCulture);
+                }
+            }
         }
 
         public static string MonthGrouping(DateTime date)
@@ -101,8 +176,7 @@ namespace Khoilegram.Converters
 
             if (gem)
             {
-                var culture = NativeUtils.GetCurrentCulture();
-                var info = new CultureInfo(culture);
+                var info = CultureInfo.CurrentCulture ?? CultureInfo.InvariantCulture;
                 if (info.NumberFormat.CurrencyPositivePattern == 0 || info.NumberFormat.CurrencyPositivePattern == 2)
                 {
                     return string.Format("\uD83D\uDC8E {0}", builder);
@@ -121,9 +195,18 @@ namespace Khoilegram.Converters
             switch (SettingsService.Current.DistanceUnits)
             {
                 case DistanceUnits.Automatic:
-                    var culture = NativeUtils.GetCurrentCulture();
-                    var info = new RegionInfo(culture);
-                    useImperialSystemType = !info.IsMetric;
+                    try
+                    {
+                        var cultureName = CultureInfo.CurrentCulture.Name;
+                        if (!string.IsNullOrEmpty(cultureName))
+                        {
+                            useImperialSystemType = !new RegionInfo(cultureName).IsMetric;
+                        }
+                    }
+                    catch
+                    {
+                        // Metric is the safe default when the device has no region data.
+                    }
                     break;
                 case DistanceUnits.Kilometers:
                     useImperialSystemType = false;
@@ -249,7 +332,7 @@ namespace Khoilegram.Converters
         //}
 
 
-        private Dictionary<string, DateTimeFormatter> _formatterCache = new Dictionary<string, DateTimeFormatter>();
+        private Dictionary<string, SafeDateTimeFormatter> _formatterCache = new Dictionary<string, SafeDateTimeFormatter>();
 
         public string FormatAmount(long amount, string currency)
         {
@@ -281,12 +364,9 @@ namespace Khoilegram.Converters
             //Week
             if (dateTime.Date.AddDays(6) >= System.DateTime.Now.Date)
             {
-                if (_formatterCache.TryGetValue("dayofweek.abbreviated", out DateTimeFormatter formatter) == false)
+                if (_formatterCache.TryGetValue("dayofweek.abbreviated", out SafeDateTimeFormatter formatter) == false)
                 {
-                    //var region = new GeographicRegion();
-                    //var code = region.CodeTwoLetter;
-
-                    formatter = new DateTimeFormatter("dayofweek.abbreviated", GlobalizationPreferences.Languages, GlobalizationPreferences.HomeGeographicRegion, GlobalizationPreferences.Calendars.FirstOrDefault(), GlobalizationPreferences.Clocks.FirstOrDefault());
+                    formatter = CreateFormatter("dayofweek.abbreviated", "ddd");
                     _formatterCache["dayofweek.abbreviated"] = formatter;
                 }
 

@@ -1,4 +1,4 @@
-﻿using System.Linq;
+using System.Linq;
 using Telegram.Td.Api;
 using Khoilegram.Common;
 using Khoilegram.Controls;
@@ -54,7 +54,8 @@ namespace Khoilegram.Views
             var flyout = new MenuFlyout();
 
             var element = sender as FrameworkElement;
-            var chat = element.Tag as Chat;
+            var chat = element?.Tag as Chat;
+            if (chat == null) return;
 
             var position = chat.GetPosition(ViewModel.Items.ChatList);
             if (position == null)

@@ -1,0 +1,19 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="LiveTile" xml:space="preserve"><value>Live Tile</value></data>
+  <data name="LiveTileEnabled" xml:space="preserve"><value>Паказваць паведамленні на жывой плітцы</value></data>
+  <data name="StorageShowMoreChats" xml:space="preserve"><value>Паказаць больш чатаў</value></data>
+  <data name="StorageCacheLimit" xml:space="preserve"><value>Ліміт кэша медыя</value></data>
+  <data name="StorageCacheLimitDefault" xml:space="preserve"><value>Прадвызначана</value></data>
+  <data name="StorageCachedMedia" xml:space="preserve"><value>Кэшаваныя медыя</value></data>
+  <data name="StorageByChat" xml:space="preserve"><value>Сховішча па чатах</value></data>
+  <data name="StorageNoRemovableCache" xml:space="preserve"><value>Няма медыя ў кэшы, якія можна выдаліць.</value></data>
+  <data name="StorageFreed" xml:space="preserve"><value>Вызвалена {0} у сховішчы медыя.</value></data>
+  <data name="ComposerSendAs" xml:space="preserve">
+    <value>Адправіць ад імя</value>
+  </data>
+</root>

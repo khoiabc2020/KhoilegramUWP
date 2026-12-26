@@ -1,0 +1,19 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="LiveTile" xml:space="preserve"><value>Live Tile</value></data>
+  <data name="LiveTileEnabled" xml:space="preserve"><value>Mostra els missatges al mosaic dinàmic</value></data>
+  <data name="StorageShowMoreChats" xml:space="preserve"><value>Mostra més xats</value></data>
+  <data name="StorageCacheLimit" xml:space="preserve"><value>Límit de memòria cau multimèdia</value></data>
+  <data name="StorageCacheLimitDefault" xml:space="preserve"><value>Predeterminat</value></data>
+  <data name="StorageCachedMedia" xml:space="preserve"><value>Multimèdia en memòria cau</value></data>
+  <data name="StorageByChat" xml:space="preserve"><value>Emmagatzematge per xat</value></data>
+  <data name="StorageNoRemovableCache" xml:space="preserve"><value>No hi ha fitxers multimèdia en memòria cau per esborrar.</value></data>
+  <data name="StorageFreed" xml:space="preserve"><value>S’han alliberat {0} d’espai multimèdia.</value></data>
+  <data name="ComposerSendAs" xml:space="preserve">
+    <value>Envia en nom de</value>
+  </data>
+</root>

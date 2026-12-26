@@ -978,7 +978,7 @@ namespace Khoilegram.Views
             var chat = ViewModel.Chat;
             if (chat != null)
             {
-                await new ProfileStoriesPopup(ViewModel.ProtoService, chat).ShowQueuedAsync();
+                await ProfileStoriesPopup.OpenAsync(ViewModel.ProtoService, chat);
             }
 #else
             await System.Threading.Tasks.Task.CompletedTask;

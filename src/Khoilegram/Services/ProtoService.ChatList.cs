@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Threading;
 using System.Threading.Tasks;
 using Telegram.Td.Api;
 using Khoilegram.Common;
@@ -11,6 +10,7 @@ namespace Khoilegram.Services
     {
         private readonly NewDictionary<int, SortedSet<OrderedChat>> _chatList = new NewDictionary<int, SortedSet<OrderedChat>>();
         private readonly DefaultDictionary<int, bool> _haveFullChatList = new DefaultDictionary<int, bool>();
+        private readonly NewDictionary<int, DisposableMutex> _chatListLoads = new NewDictionary<int, DisposableMutex>();
 
         private void SetChatPositions(Chat chat, IList<ChatPosition> positions)
         {
@@ -40,72 +40,57 @@ namespace Khoilegram.Services
 
         public async Task<Chats> GetChatListAsync(ChatList chatList, int offset, int limit)
         {
-            var lockTaken = false;
-            try
+            var index = GetIdFromChatList(chatList);
+            var requested = offset + limit;
+            DisposableMutex loadGate;
+            lock (_chatList)
             {
-                Monitor.Enter(_chatList, ref lockTaken);
+                loadGate = _chatListLoads[index];
+            }
 
-                var index = GetIdFromChatList(chatList);
-
-                var count = offset + limit;
-                var sorted = _chatList[index];
-
-                if (!_haveFullChatList[index] && count > sorted.Count)
+            using (await loadGate.WaitAsync().ConfigureAwait(false))
+            {
+                var canRequest = true;
+                while (true)
                 {
-                    // have enough chats in the chat list or chat list is too small
-                    long offsetOrder = long.MaxValue;
-                    long offsetChatId = 0;
-                    if (sorted.Count > 0)
+                    int cachedCount;
+                    lock (_chatList)
                     {
-                        OrderedChat last = sorted.Max;
-                        offsetOrder = last.Position.Order;
-                        offsetChatId = last.ChatId;
+                        var sorted = _chatList[index];
+                        cachedCount = sorted.Count;
+                        if (_haveFullChatList[index] || cachedCount >= requested || !canRequest)
+                        {
+                            if (!_haveFullChatList[index] && cachedCount <= offset && limit > 0)
+                            {
+                                return null;
+                            }
+
+                            var page = new long[Math.Max(0, Math.Min(limit, cachedCount - offset))];
+                            var position = 0;
+                            var copied = 0;
+                            foreach (var chat in sorted)
+                            {
+                                if (copied == page.Length) break;
+                                if (position++ >= offset)
+                                {
+                                    page[copied++] = chat.ChatId;
+                                }
+                            }
+                            return new Chats(0, page);
+                        }
                     }
 
-                    Monitor.Exit(_chatList);
-                    lockTaken = false;
-
-                    var response = await _client.SendAsync(new LoadChats(chatList, count - sorted.Count));
-                    if (response is Ok || response is Error)
+                    var response = await _client.SendAsync(new LoadChats(chatList, requested - cachedCount)).ConfigureAwait(false);
+                    lock (_chatList)
                     {
                         if (response is Error error && error.Code == 404)
                         {
                             _haveFullChatList[index] = true;
                         }
 
-                        // chats had already been received through updates, let's retry request
-                        return await GetChatListAsync(chatList, offset, limit);
+                        // TDLib publishes loaded chats before replying. Retry only when the cache grew.
+                        canRequest = response is Ok && _chatList[index].Count > cachedCount;
                     }
-
-                    return null;
-                }
-
-                // have enough chats in the chat list to answer request
-                var result = new long[Math.Max(0, Math.Min(limit, sorted.Count - offset))];
-                var pos = 0;
-
-                using (var iter = sorted.GetEnumerator())
-                {
-                    int max = Math.Min(count, sorted.Count);
-
-                    for (int i = 0; i < max; i++)
-                    {
-                        iter.MoveNext();
-
-                        if (i >= offset)
-                        {
-                            result[pos++] = iter.Current.ChatId;
-                        }
-                    }
-                }
-
-                return new Chats(0, result);
-            }
-            finally
-            {
-                if (lockTaken)
-                {
-                    Monitor.Exit(_chatList);
                 }
             }
         }

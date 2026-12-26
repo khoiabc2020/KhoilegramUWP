@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Telegram.Td.Api;
@@ -127,15 +127,18 @@ namespace Khoilegram.Common
                     return;
                 }
 
-#if MODERN_TDLIB
-                if (supergroup.IsForum && !message.HasValue && !thread.HasValue && !scheduled && accessToken == null && state == null && !App.DataPackages.ContainsKey(chat.Id))
-                {
-                    Navigate(typeof(ForumTopicsPage), chat.Id);
-                    return;
-                }
-#endif
             }
 
+#if MODERN_TDLIB
+            if (chat.Type is ChatTypeSupergroup forumType &&
+                _protoService.GetSupergroup(forumType.SupergroupId)?.IsForum == true &&
+                !message.HasValue && !thread.HasValue &&
+                !scheduled && accessToken == null && state == null && !App.DataPackages.ContainsKey(chat.Id))
+            {
+                Navigate(typeof(ForumTopicsPage), chat.Id);
+                return;
+            }
+#endif
             if (Frame.Content is ChatPage page && chat.Id.Equals((long)CurrentPageParam) && thread == null && !scheduled)
             {
                 if (message != null)

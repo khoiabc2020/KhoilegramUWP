@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading;
 using System.Threading.Tasks;
@@ -12,132 +12,150 @@ namespace Khoilegram.Common
 {
     public class RemoteFileStream : IRandomAccessStream
     {
-        private readonly ManualResetEvent _event;
-
-        private readonly IProtoService _protoService;
-
-        private File _file;
-        private readonly TimeSpan _duration;
-
-        private IRandomAccessStream _fileStream;
-
-        private int _offset;
-        private int _chunk;
-        private int _next;
-
-        private int _bufferSize = 256 * 1024;
-
-        public RemoteFileStream(IProtoService protoService, File file, TimeSpan duration)
+        private sealed class DownloadState
         {
-            _event = new ManualResetEvent(false);
-
-            _protoService = protoService;
-
-            _file = file;
-            _duration = duration;
-
-            _chunk = (int)(file.Size / _duration.TotalMinutes);
+            internal File File;
+            internal TaskCompletionSource<bool> Changed;
         }
 
-        public int FileId => _file.Id;
+        private readonly DownloadState _state;
+        private readonly IProtoService _protoService;
+        private readonly SemaphoreSlim _reader = new SemaphoreSlim(1, 1);
+        private readonly CancellationTokenSource _closed = new CancellationTokenSource();
+        private IRandomAccessStream _fileStream;
+        private string _path;
+        private long _offset;
 
+        public RemoteFileStream(IProtoService service, File file, TimeSpan duration)
+            : this(service, new DownloadState { File = file }, 0) { }
+
+        private RemoteFileStream(IProtoService service, DownloadState state, ulong position)
+        {
+            _protoService = service;
+            _state = state;
+            Seek(position);
+        }
+
+        public int FileId => _state.File.Id;
         public bool CanRead => true;
-
         public bool CanWrite => false;
-
-        public ulong Position => (ulong)_offset;
-
+        public ulong Position => (ulong)Interlocked.Read(ref _offset);
         public ulong Size
         {
-            get => (ulong)_file.Size;
-            set => throw new NotImplementedException();
+            get => (ulong)(_state.File.Size > 0 ? _state.File.Size : _state.File.ExpectedSize);
+            set => throw new NotSupportedException();
         }
 
-        public void Seek(ulong position)
+        public void Seek(ulong position) => Interlocked.Exchange(ref _offset, checked((long)position));
+
+        private async Task<string> WaitForDataAsync(long offset, uint count, CancellationToken token)
         {
-            _offset = (int)position;
+            bool requested = false;
+            using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(token))
+            {
+                deadline.CancelAfter(TimeSpan.FromSeconds(30));
+                var timeout = Task.Delay(Timeout.Infinite, deadline.Token);
+                try
+                {
+                    while (true)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        Task changed;
+                        int id;
+                        lock (_state)
+                        {
+                            var file = _state.File;
+                            id = file.Id;
+                            var local = file.Local;
+                            var end = local.DownloadOffset + local.DownloadedPrefixSize;
+                            if (!string.IsNullOrEmpty(local.Path) && (local.IsDownloadingCompleted ||
+                                (local.DownloadOffset <= offset && (end >= offset + count ||
+                                 (file.Size > 0 && end >= file.Size)))))
+                                return local.Path;
+
+                            if (_state.Changed == null)
+                                _state.Changed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                            changed = _state.Changed.Task;
+                        }
+                        if (!requested)
+                        {
+                            requested = true;
+                            _protoService.Send(new DownloadFile(id, 32, checked((int)offset), 0, false));
+                        }
+                        if (await Task.WhenAny(changed, timeout).ConfigureAwait(false) == timeout)
+                        {
+                            token.ThrowIfCancellationRequested();
+                            Logs.PushDiagnostics.Write("media.stream", "result=timeout");
+                            throw new TimeoutException();
+                        }
+                    }
+                }
+                finally { deadline.Cancel(); }
+            }
         }
 
         public IAsyncOperationWithProgress<IBuffer, uint> ReadAsync(IBuffer buffer, uint count, InputStreamOptions options)
         {
-            _bufferSize = Math.Max((int)count, _bufferSize);
-
-            return AsyncInfo.Run<IBuffer, uint>((token, progress) =>
-                Task.Run(async () =>
+            return AsyncInfo.Run<IBuffer, uint>(async (token, progress) =>
+            {
+                using (var linked = CancellationTokenSource.CreateLinkedTokenSource(token, _closed.Token))
                 {
-                    var begin = _file.Local.DownloadOffset;
-                    var end = _file.Local.DownloadOffset + _file.Local.DownloadedPrefixSize;
-
-                    var inBegin = _offset >= begin;
-                    var inEnd = end >= _offset + count || end == _file.Size;
-                    var difference = end - _offset;
-
-                    if (_file.Local.Path.Length > 0 && (inBegin && inEnd) || _file.Local.IsDownloadingCompleted)
+                    await _reader.WaitAsync(linked.Token).ConfigureAwait(false);
+                    try
                     {
-                        if (difference < _chunk / 3 * 2 && _offset > _next)
+                        var offset = Interlocked.Read(ref _offset);
+                        if (count == 0 || (_state.File.Size > 0 && offset >= _state.File.Size))
                         {
-                            _protoService.Send(new DownloadFile(_file.Id, 32, _offset, /*_chunk*/ 0, false));
-                            _next = _offset + _chunk / 3;
+                            buffer.Length = 0;
+                            return buffer;
                         }
+                        var path = await WaitForDataAsync(offset, count, linked.Token).ConfigureAwait(false);
+                        if (_fileStream == null || _path != path)
+                        {
+                            var file = await StorageFile.GetFileFromPathAsync(path);
+                            var opened = await file.OpenAsync(FileAccessMode.Read, StorageOpenOptions.AllowReadersAndWriters);
+                            _fileStream?.Dispose();
+                            _fileStream = opened;
+                            _path = path;
+                        }
+                        _fileStream.Seek((ulong)offset);
+                        var result = await _fileStream.ReadAsync(buffer, count, options).AsTask(linked.Token);
+                        Interlocked.CompareExchange(ref _offset, offset + result.Length, offset);
+                        return result;
                     }
-                    else
+                    finally
                     {
-                        _protoService.Send(new DownloadFile(_file.Id, 32, _offset, /*_chunk*/ 0, false));
-                        _next = _offset + _chunk / 3;
-
-                        _event.Reset();
-                        _event.WaitOne();
+                        if (_closed.IsCancellationRequested) _fileStream?.Dispose();
+                        _reader.Release();
                     }
-
-                    if (_fileStream == null)
-                    {
-                        var file = await StorageFile.GetFileFromPathAsync(_file.Local.Path);
-                        _fileStream = await file.OpenAsync(FileAccessMode.Read, StorageOpenOptions.AllowReadersAndWriters);
-                    }
-
-                    _fileStream.Seek((ulong)_offset);
-                    return await _fileStream.ReadAsync(buffer, count, options);
-                }));
+                }
+            });
         }
 
         public void UpdateFile(File file)
         {
-            if (file.Id != _file.Id)
+            lock (_state)
             {
-                return;
-            }
-
-            _file.Update(file);
-
-            var enough = file.Local.DownloadedPrefixSize >= _bufferSize;
-            var end = file.Local.DownloadOffset + file.Local.DownloadedPrefixSize == file.Size;
-
-            if (file.Local.Path.Length > 0 && file.Local.DownloadOffset == _offset && (enough || end || file.Local.IsDownloadingCompleted))
-            {
-                _event.Set();
+                if (file.Id != _state.File.Id) return;
+                _state.File = file;
+                _state.Changed?.TrySetResult(true);
+                _state.Changed = null;
             }
         }
 
         public void Dispose()
         {
-            if (_fileStream != null)
+            _closed.Cancel();
+            if (_reader.Wait(0))
             {
-                _fileStream.Dispose();
-                _fileStream = null;
+                try { _fileStream?.Dispose(); _fileStream = null; }
+                finally { _reader.Release(); }
             }
         }
 
-        #region Not Implemented
+        public IRandomAccessStream CloneStream() => new RemoteFileStream(_protoService, _state, Position);
 
-        public IRandomAccessStream CloneStream()
-        {
-            return this;
-        }
-
-        public IInputStream GetInputStreamAt(ulong position)
-        {
-            throw new NotImplementedException();
-        }
+        public IInputStream GetInputStreamAt(ulong position) => new RemoteFileStream(_protoService, _state, position);
 
         public IOutputStream GetOutputStreamAt(ulong position)
         {
@@ -154,6 +172,6 @@ namespace Khoilegram.Common
             throw new NotImplementedException();
         }
 
-        #endregion
+
     }
 }

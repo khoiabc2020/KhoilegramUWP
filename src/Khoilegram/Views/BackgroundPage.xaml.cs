@@ -387,7 +387,7 @@ namespace Khoilegram.Views
                         }
                         else
                         {
-                            rectangle.Fill = new ImageBrush { ImageSource = new BitmapImage(new Uri("file:///" + big.DocumentValue.Local.Path)), AlignmentX = AlignmentX.Center, AlignmentY = AlignmentY.Center, Stretch = Stretch.UniformToFill };
+                            rectangle.Fill = new ImageBrush { ImageSource = PerformanceManager.CreateDownsampledBitmap(big.DocumentValue.Local.Path, PerformanceManager.WallpaperMaxEdgePx), AlignmentX = AlignmentX.Center, AlignmentY = AlignmentY.Center, Stretch = Stretch.UniformToFill };
                         }
                     }
                 }

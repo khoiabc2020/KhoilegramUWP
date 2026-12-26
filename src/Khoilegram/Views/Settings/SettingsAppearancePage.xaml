@@ -262,16 +262,23 @@
 
                 <controls:HeaderedControl
                     Header="{CustomResource TextSizeHeader}">
-                    <Slider Value="{x:Bind ViewModel.FontSize, Mode=TwoWay}"
-                            AutomationProperties.Name="{CustomResource TextSizeHeader}"
-                            Minimum="0"
-                            Maximum="6"
-                            SmallChange="1"
-                            LargeChange="1"
-                            TickFrequency="1"
-                            TickPlacement="Outside"
-                            IsThumbToolTipEnabled="False"
-                            Margin="12,6,12,6"/>
+                    <Grid Margin="12,6,12,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Slider Value="{x:Bind ViewModel.FontSize, Mode=TwoWay}"
+                                AutomationProperties.Name="{CustomResource TextSizeHeader}"
+                                Minimum="12" Maximum="18" StepFrequency="1"
+                                SmallChange="1" LargeChange="1" TickFrequency="1" TickPlacement="Outside"
+                                IsThumbToolTipEnabled="False"/>
+                        <TextBlock Grid.Column="1" Margin="12,0,4,0" VerticalAlignment="Center"
+                                   Text="{x:Bind FormatChatScale(ViewModel.FontSize), Mode=OneWay}"
+                                   Foreground="{ThemeResource PageHeaderDisabledBrush}"/>
+                        <HyperlinkButton Grid.Column="2" MinHeight="44" Click="ResetChatSize_Click"
+                                         Content="{CustomResource Reset}"/>
+                    </Grid>
 
                     <Grid x:Name="Preview">
                         <chats:ChatBackgroundPresenter x:Name="BackgroundPresenter"/>

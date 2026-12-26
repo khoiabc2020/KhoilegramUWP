@@ -44,6 +44,8 @@ namespace Khoilegram.Controls.Messages
         private string _query;
         private bool _hasSearchHighlight;
         private object _contextMenuHighlight;
+        private Theme _layoutTheme;
+        private double _messageFontSize;
 
         public MessageBubble()
         {
@@ -52,6 +54,44 @@ namespace Khoilegram.Controls.Messages
             {
                 Message.IsTextSelectionEnabled = false;
             }
+
+            _messageFontSize = Theme.Current?.MessageFontSize ?? Theme.DefaultMessageFontSize;
+            Loaded += (sender, args) =>
+            {
+                if (_layoutTheme != null) return;
+                _layoutTheme = Theme.Current;
+                if (_layoutTheme != null)
+                {
+                    _layoutTheme.MessageSizeChanged += OnMessageSizeChanged;
+                }
+                ApplyMessageSize();
+            };
+            Unloaded += (sender, args) =>
+            {
+                if (_layoutTheme == null) return;
+                _layoutTheme.MessageSizeChanged -= OnMessageSizeChanged;
+                _layoutTheme = null;
+            };
+        }
+
+        private void OnMessageSizeChanged(object sender, EventArgs e)
+        {
+            ApplyMessageSize();
+        }
+
+        private void ApplyMessageSize()
+        {
+            var size = Theme.Current?.MessageFontSize ?? Theme.DefaultMessageFontSize;
+            if (size == _messageFontSize) return;
+
+            if (_message == null || Span.FontSize == _messageFontSize)
+            {
+                Span.FontSize = size;
+            }
+
+            _messageFontSize = size;
+            Media.Child?.InvalidateMeasure();
+            InvalidateMeasure();
         }
         public void UpdateQuery(string text)
         {
@@ -110,6 +150,14 @@ namespace Khoilegram.Controls.Messages
             }
 
             _message = message;
+#if MODERN_TDLIB
+            // Mobile uses the long-press selection dialog instead of selection handles on every row.
+            if (ApiInfo.IsFullExperience)
+            {
+                Message.IsTextSelectionEnabled = message != null && message.GetChat()?.HasProtectedContent != true && message.CanBeSaved && !message.IsSecret() &&
+                    (message.Content is MessageText || !string.IsNullOrEmpty(message.Content?.GetCaption()?.Text));
+            }
+#endif
             _query = message == null ? null : query;
             Tag = message;
 
@@ -127,10 +175,14 @@ namespace Khoilegram.Controls.Messages
             else
             {
                 _hasSearchHighlight = false;
+                ClearBands();
                 Span.Inlines.Clear();
                 Media.Child = null;
                 Reactions.Children.Clear();
                 Reactions.Visibility = Visibility.Collapsed;
+                ForwardPanel.Visibility = Visibility.Collapsed;
+                ForwardAvatar.Source = null;
+                ForwardName.Inlines.Clear();
             }
 
             if (_highlight != null)
@@ -375,6 +427,10 @@ namespace Khoilegram.Controls.Messages
             var parent = Header;
 
             paragraph.Inlines.Clear();
+            ForwardPanel.Visibility = Visibility.Collapsed;
+            ForwardAvatar.Source = null;
+            ForwardAvatar.Visibility = Visibility.Collapsed;
+            ForwardName.Inlines.Clear();
 
             if (message == null)
             {
@@ -524,14 +580,14 @@ namespace Khoilegram.Controls.Messages
 
             var forward = false;
 
-            if (message.ForwardInfo != null && !sticker && !message.IsSaved())
+            if (message.ForwardInfo != null && !message.IsSaved())
             {
                 if (paragraph.Inlines.Count > 0)
                 {
                     paragraph.Inlines.Add(new LineBreak());
                 }
 
-                if (message.ForwardInfo.PublicServiceAnnouncementType.Length > 0)
+                if (!string.IsNullOrEmpty(message.ForwardInfo.PublicServiceAnnouncementType))
                 {
                     var type = LocaleService.Current.GetString("PsaMessage_" + message.ForwardInfo.PublicServiceAnnouncementType);
                     if (type.Length > 0)
@@ -556,27 +612,36 @@ namespace Khoilegram.Controls.Messages
                     }
                 }
 
-                paragraph.Inlines.Add(new LineBreak());
-                paragraph.Inlines.Add(new Run { Text = Strings.Resources.From + " ", FontWeight = FontWeights.Normal });
-
                 var title = string.Empty;
                 var bold = true;
+                ImageSource forwardAvatar = null;
 
                 if (message.ForwardInfo?.Origin is MessageForwardOriginUser fromUser)
                 {
-                    title = message.ProtoService.GetUser(fromUser.SenderUserId)?.GetFullName();
+                    var user = message.ProtoService.GetUser(fromUser.SenderUserId);
+                    title = user?.GetFullName();
+                    if (user != null)
+                    {
+                        forwardAvatar = PlaceholderHelper.GetUser(message.ProtoService, user, 18);
+                    }
                 }
                 else if (message.ForwardInfo?.Origin is MessageForwardOriginChat fromChat)
                 {
-                    title = message.ProtoService.GetTitle(message.ProtoService.GetChat(fromChat.SenderChatId));
+                    var forwardChat = message.ProtoService.GetChat(fromChat.SenderChatId);
+                    title = message.ProtoService.GetTitle(forwardChat);
+                    if (forwardChat != null)
+                    {
+                        forwardAvatar = PlaceholderHelper.GetChat(message.ProtoService, forwardChat, 18);
+                    }
                 }
                 else if (message.ForwardInfo?.Origin is MessageForwardOriginChannel fromChannel)
                 {
-                    title = message.ProtoService.GetTitle(message.ProtoService.GetChat(fromChannel.ChatId));
-                }
-                else if (message.ForwardInfo?.Origin is MessageForwardOriginMessageImport fromImport)
-                {
-                    title = fromImport.SenderName;
+                    var forwardChat = message.ProtoService.GetChat(fromChannel.ChatId);
+                    title = message.ProtoService.GetTitle(forwardChat);
+                    if (forwardChat != null)
+                    {
+                        forwardAvatar = PlaceholderHelper.GetChat(message.ProtoService, forwardChat, 18);
+                    }
                 }
                 else if (message.ForwardInfo?.Origin is MessageForwardOriginHiddenUser fromHiddenUser)
                 {
@@ -584,13 +649,25 @@ namespace Khoilegram.Controls.Messages
                     bold = false;
                 }
 
+                var headerBrush = light ? new SolidColorBrush(Colors.White) : GetBrush("MessageHeaderForegroundBrush");
+                ForwardPrefix.Foreground = headerBrush;
+                ForwardPrefix.Text = Strings.Resources.From + " ";
+                ForwardName.Foreground = headerBrush;
+
+                if (forwardAvatar != null)
+                {
+                    ForwardAvatar.Source = forwardAvatar;
+                    ForwardAvatar.Visibility = Visibility.Visible;
+                }
+
                 var hyperlink = new Hyperlink();
-                hyperlink.Inlines.Add(new Run { Text = title, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal });
+                hyperlink.Inlines.Add(new Run { Text = title ?? string.Empty, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal });
                 hyperlink.UnderlineStyle = UnderlineStyle.None;
-                hyperlink.Foreground = light ? new SolidColorBrush(Colors.White) : GetBrush("MessageHeaderForegroundBrush");
+                hyperlink.Foreground = headerBrush;
                 hyperlink.Click += (s, args) => FwdFrom_Click(message);
 
-                paragraph.Inlines.Add(hyperlink);
+                ForwardName.Inlines.Add(hyperlink);
+                ForwardPanel.Visibility = Visibility.Visible;
                 forward = true;
             }
             else if (PsaInfo != null)
@@ -603,13 +680,17 @@ namespace Khoilegram.Controls.Messages
             if (viaBot != null && viaBot.Type is UserTypeBot && !string.IsNullOrEmpty(viaBot.GetUsername()))
             {
                 var hyperlink = new Hyperlink();
-                hyperlink.Inlines.Add(new Run { Text = paragraph.Inlines.Count > 0 ? " via @" : "via @", FontWeight = FontWeights.Normal });
+                hyperlink.Inlines.Add(new Run { Text = (forward || paragraph.Inlines.Count > 0) ? " via @" : "via @", FontWeight = FontWeights.Normal });
                 hyperlink.Inlines.Add(new Run { Text = viaBot.GetUsername() });
                 hyperlink.UnderlineStyle = UnderlineStyle.None;
                 hyperlink.Foreground = light ? new SolidColorBrush(Colors.White) : GetBrush("MessageHeaderForegroundBrush");
                 hyperlink.Click += (s, args) => ViaBot_Click(message);
 
-                if (paragraph.Inlines.Count > 0 && !forward)
+                if (forward)
+                {
+                    ForwardName.Inlines.Add(hyperlink);
+                }
+                else if (paragraph.Inlines.Count > 0)
                 {
                     paragraph.Inlines.Insert(1, hyperlink);
                 }
@@ -619,7 +700,7 @@ namespace Khoilegram.Controls.Messages
                 }
             }
 
-            if (paragraph.Inlines.Count > 0)
+            if (paragraph.Inlines.Count > 0 || forward)
             {
                 var title = message.Delegate.GetAdminTitle(message);
                 if (admin != null && shown && !message.IsOutgoing && message.Delegate != null && !string.IsNullOrEmpty(title))
@@ -637,8 +718,15 @@ namespace Khoilegram.Controls.Messages
                     admin.Visibility = Visibility.Collapsed;
                 }
 
-                paragraph.Inlines.Add(new Run { Text = " " });
-                paragraph.Visibility = Visibility.Visible;
+                if (paragraph.Inlines.Count > 0)
+                {
+                    paragraph.Inlines.Add(new Run { Text = " " });
+                    paragraph.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    paragraph.Visibility = Visibility.Collapsed;
+                }
                 parent.Visibility = Visibility.Visible;
             }
             else
@@ -823,12 +911,15 @@ namespace Khoilegram.Controls.Messages
                 Grid.SetRow(Message, 2);
             }
 #if MODERN_TDLIB
-            else if (content is MessageRichMessage)
+            else if (content is MessageRichMessage richLayout)
             {
                 Media.Margin = new Thickness(0);
                 _placeholder = true;
                 FooterToNormal();
-                Grid.SetRow(Footer, 2);
+                var endsWithDocument = richLayout.Message?.Blocks != null
+                    && richLayout.Message.Blocks.Count > 0
+                    && richLayout.Message.Blocks[richLayout.Message.Blocks.Count - 1] is PageBlockDocument;
+                Grid.SetRow(Footer, endsWithDocument ? 4 : 2);
                 Grid.SetRow(Message, 2);
             }
 #endif
@@ -934,6 +1025,18 @@ namespace Khoilegram.Controls.Messages
                 FooterToNormal();
                 Grid.SetRow(Footer, caption ? 3 : 4);
                 Grid.SetRow(Message, 2);
+            }
+            else if (content is MessageAudio)
+            {
+                // Audio cards are compact (about one toolbar row high). Placing the footer
+                // in the media row overlays its duration/title and reactions on imported
+                // channel audio. Give the footer its own row, as with web previews and games.
+                var caption = content.HasCaption();
+                Media.Margin = new Thickness(0, 4, 0, 4);
+                _placeholder = caption;
+                FooterToNormal();
+                Grid.SetRow(Footer, 4);
+                Grid.SetRow(Message, caption ? 4 : 2);
             }
             else /*if (IsInlineMedia(message.Media))*/
             {
@@ -1106,10 +1209,18 @@ namespace Khoilegram.Controls.Messages
             {
                 Reply.UpdateFile(message, file);
             }
+
+#if MODERN_TDLIB
+            if ((message.GeneratedContent ?? message.Content) is MessageRichMessage)
+            {
+                RichMessageRenderer.UpdateFile(Span, message, file);
+            }
+#endif
         }
 
         private void UpdateMessageText(MessageViewModel message)
         {
+            ClearBands();
             Span.Inlines.Clear();
 
             var result = false;
@@ -1150,7 +1261,42 @@ namespace Khoilegram.Controls.Messages
             }
             else if (content is MessageUnsupported unsupported)
             {
+                if (!message.IsSecret()) PushDiagnostics.Write("message.unsupported", "type=" + content?.GetType().Name);
                 result = GetEntities(message, Span, Strings.Resources.UnsupportedMedia, out adjust);
+#if MODERN_TDLIB
+                if (!message.IsSecret() && message.Id > 0)
+                {
+                    Span.Inlines.Add(new LineBreak());
+                    var retry = new Hyperlink { Foreground = GetBrush("MessageForegroundLinkBrush") };
+                    retry.Inlines.Add(new Run { Text = Strings.Resources.Retry });
+                    retry.Click += async (_, __) =>
+                    {
+                        if (!ReferenceEquals(_message, message)) return;
+                        try
+                        {
+                            var response = await message.ProtoService.SendAsync(new GetMessage(message.ChatId, message.Id));
+                            if (!ReferenceEquals(_message, message) || !(message.Content is MessageUnsupported)) return;
+                            if (response is Telegram.Td.Api.Message fresh && fresh.Id == message.Id &&
+                                fresh.ChatId == message.ChatId && fresh.Content != null && !(fresh.Content is MessageUnsupported))
+                            {
+                                message.Content = fresh.Content;
+                                message.UpdateWith(fresh);
+                                UpdateMessage(message);
+                                return;
+                            }
+                        }
+                        catch (Exception error) { PushDiagnostics.WriteException("message.retry_unsupported", error); }
+                        if (ReferenceEquals(_message, message))
+                            await MessagePopup.ShowAsync(Strings.Resources.UnsupportedMedia, Strings.Resources.AppName, Strings.Resources.OK);
+                    };
+                    Span.Inlines.Add(retry);
+                    Span.Inlines.Add(new Run { Text = "   " });
+                    var link = new Hyperlink { Foreground = GetBrush("MessageForegroundLinkBrush") };
+                    link.Inlines.Add(new Run { Text = LocaleService.Current.GetString("Additional.OpenTelegramMessage") });
+                    link.Click += async (_, __) => await OpenUnsupportedMessageAsync(message);
+                    Span.Inlines.Add(link);
+                }
+#endif
             }
             else if (content is MessageVenue venue)
             {
@@ -1179,6 +1325,68 @@ namespace Khoilegram.Controls.Messages
                 // itself so the bubble is never rendered empty.
                 Span.Inlines.Add(new Run { Text = animatedEmoji.Emoji ?? string.Empty, FontSize = 32 });
                 result = true;
+            }
+            else if (content is MessageLiveLocation)
+            {
+                result = GetEntities(message, Span, Strings.Resources.AttachLiveLocation, out adjust);
+            }
+            else if (content is MessageStory sharedStory)
+            {
+                var storyLink = new Hyperlink { Foreground = GetBrush("MessageForegroundLinkBrush") };
+                storyLink.Inlines.Add(new Run { Text = content.ModernSummary() });
+                storyLink.Click += async (_, __) =>
+                {
+                    if (!ReferenceEquals(_message, message)) return;
+                    var owner = message.ProtoService.GetChat(sharedStory.StoryPosterChatId);
+                    if (owner != null && sharedStory.StoryId > 0)
+                        await Khoilegram.Views.Popups.ProfileStoriesPopup.OpenAsync(message.ProtoService, owner, sharedStoryId: sharedStory.StoryId);
+                    else if (!message.IsSecret())
+                        await OpenUnsupportedMessageAsync(message);
+                };
+                Span.Inlines.Add(storyLink);
+                result = true;
+            }
+            else if (content.ModernSummary() is string summary)
+            {
+                result = GetEntities(message, Span, summary, out adjust);
+                if (!message.IsSecret() && message.Id > 0 && (content is MessagePaidMedia || content is MessageGiveaway || content is MessageGiveawayWinners))
+                {
+                    Span.Inlines.Add(new LineBreak());
+                    var open = new Hyperlink { Foreground = GetBrush("MessageForegroundLinkBrush") };
+                    open.Inlines.Add(new Run { Text = LocaleService.Current.GetString("Additional.OpenTelegramMessage") });
+                    open.Click += async (_, __) => await OpenUnsupportedMessageAsync(message);
+                    Span.Inlines.Add(open);
+                }
+            }
+            else if (!result && Media.Child == null && !message.IsService()
+                && !(content is MessageText)
+                && !(content is MessagePhoto)
+                && !(content is MessageVideo)
+                && !(content is MessageDocument)
+                && !(content is MessageAudio)
+                && !(content is MessageVoiceNote)
+                && !(content is MessageVideoNote)
+                && !(content is MessageSticker)
+                && !(content is MessageAnimation)
+                && !(content is MessageDice)
+                && !(content is MessageCall)
+                && !(content is MessagePoll)
+                && !(content is MessageContact)
+                && !(content is MessageLocation)
+                && !(content is MessageInvoice)
+                && !(content is MessageGame)
+                && !(content is MessageAlbum))
+            {
+                if (!message.IsSecret()) PushDiagnostics.Write("message.unsupported", "type=" + content?.GetType().Name);
+                result = GetEntities(message, Span, Strings.Resources.UnsupportedMedia, out adjust);
+                if (!message.IsSecret() && message.Id > 0)
+                {
+                    Span.Inlines.Add(new LineBreak());
+                    var link = new Hyperlink { Foreground = GetBrush("MessageForegroundLinkBrush") };
+                    link.Inlines.Add(new Run { Text = LocaleService.Current.GetString("Additional.OpenTelegramMessage") });
+                    link.Click += async (_, __) => await OpenUnsupportedMessageAsync(message);
+                    Span.Inlines.Add(link);
+                }
             }
 #endif
 
@@ -1339,6 +1547,78 @@ namespace Khoilegram.Controls.Messages
             }
         }
 
+        private Canvas _bands;
+        private List<TextEntity> _quotes;
+
+        private void ClearBands()
+        {
+            if (_quotes == null) return;
+            Message.LayoutUpdated -= DrawBands;
+            _quotes = null;
+            _bands?.Children.Clear();
+        }
+
+        private void DrawBands(object sender, object args)
+        {
+            Message.LayoutUpdated -= DrawBands;
+            if (_quotes == null || Message.ActualWidth <= 0 || Message.Visibility != Visibility.Visible) return;
+            try
+            {
+                if (_bands == null)
+                {
+                    _bands = new Canvas { IsHitTestVisible = false };
+                    Grid.SetColumn(_bands, 1);
+                    ContentPanel.Children.Insert(0, _bands);
+                }
+                Grid.SetRow(_bands, Grid.GetRow(Message));
+                _bands.Children.Clear();
+                var runs = new List<(InlineCollection Inlines, Run Run, int Offset)>();
+                CollectSearchRuns(Span.Inlines, new StringBuilder(), runs);
+                foreach (var q in _quotes)
+                {
+                    var first = runs.FirstOrDefault(x => x.Offset + x.Run.Text.Length > q.Offset).Run;
+                    var last = runs.LastOrDefault(x => x.Offset < q.Offset + q.Length).Run;
+                    if (first == null || last == null) continue;
+                    var top = first.ContentStart.GetCharacterRect(LogicalDirection.Forward).Top;
+                    var bottom = last.ContentEnd.GetCharacterRect(LogicalDirection.Backward).Bottom;
+                    if (bottom <= top) continue;
+                    var band = new Border
+                    {
+                        Width = Message.ActualWidth + 8, Height = bottom - top + 2,
+                        Background = new SolidColorBrush(Color.FromArgb(32, 72, 180, 144)),
+                        BorderBrush = new SolidColorBrush(Color.FromArgb(255, 69, 187, 152)),
+                        BorderThickness = new Thickness(3, 0, 0, 0), CornerRadius = new CornerRadius(4)
+                    };
+                    Canvas.SetTop(band, top - 1);
+                    Canvas.SetLeft(band, -6);
+                    _bands.Children.Add(band);
+                }
+            }
+            catch (Exception ex) { _bands?.Children.Clear(); System.Diagnostics.Debug.WriteLine(ex); }
+        }
+
+        [ThreadStatic] private static FontFamily _flagFont;
+        private static void AddMessageRun(Span target, Run run)
+        {
+            var text = run.Text;
+            int start = 0;
+            for (var i = text.IndexOf('\uD83C'); i >= 0 && i + 3 < text.Length; i = text.IndexOf('\uD83C', i + 1))
+            {
+                if (text[i + 1] < '\uDDE6' || text[i + 1] > '\uDDFF' || text[i + 2] != '\uD83C'
+                    || text[i + 3] < '\uDDE6' || text[i + 3] > '\uDDFF') continue;
+                if (i > start)
+                    target.Inlines.Add(new Run { Text = text.Substring(start, i - start), FontStyle = run.FontStyle,
+                        FontWeight = run.FontWeight, TextDecorations = run.TextDecorations });
+                if (_flagFont == null) _flagFont = new FontFamily("ms-appx:///Assets/Emoji/apple.ttf#Segoe UI Emoji");
+                target.Inlines.Add(new Run { Text = text.Substring(i, 4), FontFamily = _flagFont });
+                start = i + 4;
+                i += 3;
+            }
+            if (start == text.Length) return;
+            if (start > 0) run.Text = text.Substring(start);
+            target.Inlines.Add(run);
+        }
+
         private bool ReplaceEntities(MessageViewModel message, Span span, FormattedText text, out bool adjust)
         {
             if (text == null)
@@ -1347,7 +1627,20 @@ namespace Khoilegram.Controls.Messages
                 return false;
             }
 
-            return ReplaceEntities(message, span, text.Text, text.Entities, out adjust);
+            var ok = ReplaceEntities(message, span, text.Text, text.Entities, out adjust);
+#if MODERN_TDLIB
+            if (ok && text.Entities != null)
+            {
+                foreach (var e in text.Entities)
+                {
+                    if (!(e.Type is TextEntityTypeBlockQuote || e.Type is TextEntityTypeExpandableBlockQuote)) continue;
+                    if (_quotes == null) _quotes = new List<TextEntity>();
+                    _quotes.Add(e);
+                }
+                if (_quotes != null) Message.LayoutUpdated += DrawBands;
+            }
+#endif
+            return ok;
         }
 
         private bool ReplaceEntities(MessageViewModel message, Span span, string text, IList<TextEntity> entities, out bool adjust)
@@ -1358,14 +1651,17 @@ namespace Khoilegram.Controls.Messages
                 return false;
             }
 
-            var runs = TextStyleRun.GetRuns(text, entities);
+            var runs = entities == null || entities.Count == 0 ? Array.Empty<TextStyleRun>() : TextStyleRun.GetRuns(text, entities);
             var previous = 0;
+#if MODERN_TDLIB
+            List<(long Id, InlineUIContainer Container, TextBlock Fallback, Image Image)> customEmoji = null;
+#endif
 
             foreach (var entity in runs)
             {
                 if (entity.Offset > previous)
                 {
-                    span.Inlines.Add(new Run { Text = text.Substring(previous, entity.Offset - previous) });
+                    AddMessageRun(span, new Run { Text = text.Substring(previous, entity.Offset - previous) });
                 }
 
                 if (entity.Length + entity.Offset > text.Length)
@@ -1374,6 +1670,33 @@ namespace Khoilegram.Controls.Messages
                     continue;
                 }
 
+#if MODERN_TDLIB
+                if (entity.Type is TextEntityTypeCustomEmoji emoji && emoji.CustomEmojiId != 0 &&
+                    (customEmoji?.Count ?? 0) < 32 &&
+                    entities.Any(source => ReferenceEquals(source.Type, emoji) &&
+                        source.Offset == entity.Offset && source.Length == entity.Length) &&
+                    !entities.Any(source => source.Type is TextEntityTypeSpoiler &&
+                        source.Offset < entity.End && source.Offset + source.Length > entity.Offset))
+                {
+                    var fallback = new TextBlock
+                    {
+                        Text = text.Substring(entity.Offset, entity.Length),
+                        FontFamily = Message.FontFamily,
+                        IsHitTestVisible = false
+                    };
+                    var image = new Image { Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+                    var face = new Grid { IsHitTestVisible = false };
+                    face.Children.Add(fallback);
+                    face.Children.Add(image);
+                    Windows.UI.Xaml.Automation.AutomationProperties.SetName(face, fallback.Text);
+                    var container = new InlineUIContainer { Child = face };
+                    span.Inlines.Add(container);
+                    if (customEmoji == null)
+                        customEmoji = new List<(long, InlineUIContainer, TextBlock, Image)>();
+                    customEmoji.Add((emoji.CustomEmojiId, container, fallback, image));
+                }
+                else
+#endif
                 if (entity.HasFlag(TextStyle.Monospace))
                 {
                     var data = text.Substring(entity.Offset, entity.Length);
@@ -1462,7 +1785,7 @@ namespace Khoilegram.Controls.Messages
                         run.TextDecorations |= TextDecorations.Strikethrough;
                     }
 
-                    local.Inlines.Add(run);
+                    AddMessageRun(local, run);
 
                     if (entity.Type is TextEntityTypeHashtag)
                     {
@@ -1506,10 +1829,23 @@ namespace Khoilegram.Controls.Messages
 
             if (text.Length > previous)
             {
-                span.Inlines.Add(new Run { Text = text.Substring(previous) });
+                AddMessageRun(span, new Run { Text = text.Substring(previous) });
             }
 
-            if (AdjustEmojis(span, text))
+            bool largeEmoji = AdjustEmojis(span, text);
+#if MODERN_TDLIB
+            if (customEmoji != null)
+            {
+                foreach (var entry in customEmoji)
+                {
+                    entry.Fallback.FontSize = span.FontSize;
+                    entry.Image.Width = span.FontSize;
+                    entry.Image.Height = span.FontSize;
+                }
+                _ = LoadInlineCustomEmojiAsync(message, span, customEmoji);
+            }
+#endif
+            if (largeEmoji)
             {
                 Message.FlowDirection = FlowDirection.LeftToRight;
                 adjust = (message.ReplyToMessageId == 0 || message.ReplyToMessageState == ReplyToMessageState.Hidden) && message.Content is MessageText;
@@ -1538,6 +1874,44 @@ namespace Khoilegram.Controls.Messages
             return true;
         }
 
+#if MODERN_TDLIB
+        private async System.Threading.Tasks.Task LoadInlineCustomEmojiAsync(MessageViewModel message, Span span,
+            List<(long Id, InlineUIContainer Container, TextBlock Fallback, Image Image)> entries)
+        {
+            bool IsCurrent() => ReferenceEquals(_message, message) && span.Inlines.Contains(entries[0].Container);
+            try
+            {
+                var service = message.ProtoService;
+                var stickers = await service.SendAsync(new GetCustomEmojiStickers
+                {
+                    CustomEmojiIds = entries.Select(entry => entry.Id).Distinct().ToArray()
+                }) as Stickers;
+                if (stickers == null || !IsCurrent()) return;
+
+                foreach (var sticker in stickers.StickersValue)
+                {
+                    if (!(sticker.FullType is StickerFullTypeCustomEmoji custom)) continue;
+                    var item = new EmojiPickerItem(sticker);
+                    await item.LoadThumbnailAsync(service);
+                    if (!IsCurrent()) return;
+                    if (item.Thumbnail == null) continue;
+
+                    foreach (var entry in entries)
+                    {
+                        if (entry.Id != custom.CustomEmojiId || !span.Inlines.Contains(entry.Container)) continue;
+                        entry.Image.Source = item.Thumbnail;
+                        entry.Image.Visibility = Visibility.Visible;
+                        entry.Fallback.Visibility = Visibility.Collapsed;
+                    }
+                }
+            }
+            catch (Exception error)
+            {
+                PushDiagnostics.Write("message.inline_custom_emoji", $"result=failed;hresult=0x{error.HResult:X8}");
+            }
+        }
+#endif
+
         private bool AdjustEmojis(Span span, string text)
         {
             if (SettingsService.Current.IsLargeEmojiEnabled && Emoji.TryCountEmojis(text, out int count, 3))
@@ -1559,7 +1933,8 @@ namespace Khoilegram.Controls.Messages
                 }
             }
 
-            span.FontSize = (double)App.Current.Resources["MessageFontSize"];
+            _messageFontSize = Theme.Current?.MessageFontSize ?? Theme.DefaultMessageFontSize;
+            span.FontSize = _messageFontSize;
             return false;
         }
 
@@ -1708,6 +2083,11 @@ namespace Khoilegram.Controls.Messages
 
         private void OnSizeChanged(object sender, SizeChangedEventArgs e)
         {
+            if (_quotes != null)
+            {
+                Message.LayoutUpdated -= DrawBands;
+                Message.LayoutUpdated += DrawBands;
+            }
             if (!SettingsService.Current.Diagnostics.BubbleMeasureAlpha)
             {
                 return;
@@ -2037,6 +2417,7 @@ namespace Khoilegram.Controls.Messages
 
             if (content is MessagePhoto photo)
             {
+                Tag = content;
                 var presenter = new PhotoContent();
                 presenter.Mockup(photo);
 
@@ -2060,7 +2441,8 @@ namespace Khoilegram.Controls.Messages
 
         public void UpdateMockup()
         {
-            Span.FontSize = (double)App.Current.Resources["MessageFontSize"];
+            _messageFontSize = Theme.Current?.MessageFontSize ?? Theme.DefaultMessageFontSize;
+            Span.FontSize = _messageFontSize;
             ContentPanel.CornerRadius = new CornerRadius(SettingsService.Current.Appearance.BubbleRadius);
         }
 
@@ -2122,8 +2504,10 @@ namespace Khoilegram.Controls.Messages
         {
             var maxWidth = Math.Min(availableSize.Width, Math.Min(double.IsNaN(Width) ? double.PositiveInfinity : Width, MaxWidth));
 
-            var availableWidth = Math.Min(availableSize.Width, Math.Min(double.IsNaN(Width) ? double.PositiveInfinity : Width, 320));
-            var availableHeight = Math.Min(availableSize.Height, Math.Min(double.IsNaN(Height) ? double.PositiveInfinity : Height, 420));
+            var maximum = new Size(maxWidth, Math.Min(availableSize.Height, double.IsNaN(Height) ? double.PositiveInfinity : Height));
+            var scale = Theme.ChatMediaScale;
+            var bounds = ChatMediaLayout.GetBounds(maximum, scale);
+            var dimensionsAlreadyScaled = false;
 
             var ttl = false;
             var width = 0.0;
@@ -2192,9 +2576,11 @@ namespace Khoilegram.Controls.Messages
                 }
                 else if (album.IsMedia)
                 {
-                    var positions = album.GetPositionsForWidth(availableWidth + MessageAlbum.ITEM_MARGIN);
-                    width = positions.Item2.Width - MessageAlbum.ITEM_MARGIN;
-                    height = positions.Item2.Height;
+                    var margin = MessageAlbum.ITEM_MARGIN;
+                    var size = album.GetSize(new Size(bounds.Width + margin, bounds.Height + margin));
+                    width = Math.Max(0, size.Width - margin);
+                    height = Math.Max(0, size.Height - margin);
+                    dimensionsAlreadyScaled = true;
 
                     goto Calculate; //goto...
                 }
@@ -2211,6 +2597,8 @@ namespace Khoilegram.Controls.Messages
             {
                 width = 320;
                 height = 200;
+                scale = 1;
+                bounds = ChatMediaLayout.GetBounds(maximum, scale);
 
                 goto Calculate;
             }
@@ -2221,10 +2609,10 @@ namespace Khoilegram.Controls.Messages
                     width = 240;
                     height = 240;
                 }
-                else if (photo.Sizes.Count > 0)
+                else if (photo.GetBig() is PhotoSize image)
                 {
-                    width = photo.Sizes[photo.Sizes.Count - 1].Width;
-                    height = photo.Sizes[photo.Sizes.Count - 1].Height;
+                    width = image.Width;
+                    height = image.Height;
                 }
 
                 goto Calculate;
@@ -2242,6 +2630,8 @@ namespace Khoilegram.Controls.Messages
             {
                 width = 320;
                 height = 200;
+                scale = 1;
+                bounds = ChatMediaLayout.GetBounds(maximum, scale);
 
                 goto Calculate;
             }
@@ -2284,28 +2674,119 @@ namespace Khoilegram.Controls.Messages
             if (Footer.DesiredSize.IsEmpty)
                 Footer.Measure(availableSize);
 
-            width = Math.Max(Footer.DesiredSize.Width + /*margin left*/ 8 + /*padding right*/ 6 + /*margin right*/ 6, Math.Max(width, 96));
-
-            if (width > availableWidth || height > availableHeight)
-            {
-                var ratioX = availableWidth / width;
-                var ratioY = availableHeight / height;
-                var ratio = Math.Min(ratioX, ratioY);
-
-                _maxWidth = Math.Max(96, width * ratio);
-                return base.MeasureOverride(new Size(Math.Max(96, width * ratio), availableSize.Height));
-            }
-            else
-            {
-                _maxWidth = Math.Max(96, width);
-                return base.MeasureOverride(new Size(Math.Max(96, width), availableSize.Height));
-            }
+            var mediaScale = dimensionsAlreadyScaled ? 1 : scale;
+            var fitted = ChatMediaLayout.Fit(width * mediaScale, height * mediaScale, bounds);
+            var minimum = Math.Max(ChatMediaLayout.MinimumWidth, Footer.DesiredSize.Width + 20);
+            _maxWidth = Math.Min(bounds.Width, Math.Max(minimum, fitted.Width));
+            return base.MeasureOverride(new Size(_maxWidth, availableSize.Height));
         }
 
         private void Message_ContextMenuOpening(object sender, ContextMenuEventArgs e)
         {
             e.Handled = true;
+#if MODERN_TDLIB
+            var message = _message;
+            var selected = Message.SelectedText;
+            if (message == null || !message.CanBeSaved || message.IsSecret() || string.IsNullOrWhiteSpace(selected)) return;
+
+            var menu = new MenuFlyout();
+            var copy = new MenuFlyoutItem { Text = Strings.Resources.Copy };
+            copy.Click += (_, __) =>
+            {
+                if (!ReferenceEquals(_message, message)) return;
+                var data = new Windows.ApplicationModel.DataTransfer.DataPackage();
+                data.SetText(selected);
+                Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
+            };
+            menu.Items.Add(copy);
+
+            var source = message.Content.GetCaption();
+            if (message.Delegate is DialogViewModel dialog && dialog.CanReplyToMessage(message) &&
+                !string.IsNullOrEmpty(source?.Text))
+            {
+                var text = Khoilegram.Views.ChatView.NormalizeQuoteLineBreaks(source.Text);
+                var quote = Khoilegram.Views.ChatView.NormalizeQuoteLineBreaks(selected);
+                var start = text.IndexOf(quote, StringComparison.Ordinal);
+                if (start >= 0)
+                {
+                    var exact = text.IndexOf(quote, start + 1, StringComparison.Ordinal) < 0;
+                    if (!exact && Message.SelectionStart != null)
+                    {
+                        var prefix = new StringBuilder();
+                        if (TryReadQuotePrefix(Span.Inlines, Message.SelectionStart.Offset, prefix))
+                        {
+                            var before = Khoilegram.Views.ChatView.NormalizeQuoteLineBreaks(prefix.ToString());
+                            exact = text.StartsWith(before + quote, StringComparison.Ordinal);
+                            if (exact) start = before.Length;
+                        }
+                    }
+
+                    var offset = Khoilegram.Views.ChatView.GetQuoteSourceOffset(source.Text, start);
+                    var length = Khoilegram.Views.ChatView.GetQuoteSourceOffset(source.Text, start + quote.Length) - offset;
+                    var reply = new MenuFlyoutItem { Text = LocaleService.Current.GetString("Additional.QuoteSelection") };
+                    reply.Click += async (_, __) =>
+                    {
+                        if (!ReferenceEquals(_message, message) || dialog.Chat?.Id != message.ChatId) return;
+                        if (exact && length <= Khoilegram.Views.ChatView.GetQuoteLengthLimit(dialog))
+                            Khoilegram.Views.ChatView.ReplyWithQuote(dialog, message, source, offset, length);
+                        else if (dialog.Delegate is Khoilegram.Views.ChatView view)
+                            await view.SelectQuoteAsync(dialog, message, source);
+                    };
+                    menu.Items.Add(reply);
+                }
+            }
+            menu.ShowAt(Message);
+#endif
         }
+
+#if MODERN_TDLIB
+        private static bool TryReadQuotePrefix(InlineCollection inlines, int selection, StringBuilder prefix)
+        {
+            foreach (var element in inlines)
+            {
+                if (selection <= element.ElementStart.Offset) return true;
+
+                if (element is Run run)
+                {
+                    var length = Math.Max(0, Math.Min(run.Text.Length, selection - run.ContentStart.Offset));
+                    prefix.Append(run.Text, 0, length);
+                    if (selection <= run.ElementEnd.Offset) return true;
+                }
+                else if (element is LineBreak)
+                {
+                    if (selection >= element.ElementEnd.Offset) prefix.Append('\n');
+                    else return true;
+                }
+                else if (element is Span span)
+                {
+                    if (!TryReadQuotePrefix(span.Inlines, selection, prefix)) return false;
+                    if (selection <= span.ElementEnd.Offset) return true;
+                }
+                else
+                {
+                    // An embedded control can stand in for source text, for example a custom emoji.
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static async System.Threading.Tasks.Task OpenUnsupportedMessageAsync(MessageViewModel message)
+        {
+            try
+            {
+                var request = ModernTdlibCompatibility.CreateGetMessageLink(message.ChatId, message.Id, 0, 0, string.Empty, false, false);
+                if (await message.ProtoService.SendAsync(request) is MessageLink link &&
+                    Uri.TryCreate(link.Link, UriKind.Absolute, out var uri) && uri.Scheme == "https" && uri.Host == "t.me" &&
+                    await Windows.System.Launcher.LaunchUriAsync(uri)) return;
+            }
+            catch (Exception error)
+            {
+                PushDiagnostics.WriteException("message.open_unsupported", error);
+            }
+            await MessagePopup.ShowAsync(Strings.Resources.UnsupportedMedia, Strings.Resources.AppName, Strings.Resources.OK);
+        }
+#endif
 
         private static bool IsFullMedia(MessageContent content, bool width = false)
         {

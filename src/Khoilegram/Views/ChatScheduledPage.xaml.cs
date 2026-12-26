@@ -19,7 +19,7 @@ namespace Khoilegram.Views
 
             Content = new ChatView(deleg => (DataContext = TLContainer.Current.Resolve<DialogScheduledViewModel, IDialogDelegate>(deleg)) as DialogScheduledViewModel);
             Header = View.Header;
-            NavigationCacheMode = NavigationCacheMode.Required;
+            NavigationCacheMode = ApiInfo.IsFullExperience ? NavigationCacheMode.Required : NavigationCacheMode.Disabled;
         }
 
 

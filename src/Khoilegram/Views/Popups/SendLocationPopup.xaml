@@ -39,16 +39,15 @@
                     PreventKeyboardDisplayOnProgrammaticFocus="True"
                     Visibility="Collapsed"
                     Delete="Search_LostFocus"
-                    GotFocus="Search_GotFocus"
                     LostFocus="Search_LostFocus"
-                    TextChanged="Search_TextChanged"
                     Canvas.ZIndex="1"/>
             </Grid>
         </controls:ContentPageHeader>
     </ContentDialog.Title>
     
     <Grid Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
-        <ListView ItemsSource="{x:Bind ViewModel.Search, Mode=OneWay}"
+        <ListView x:Name="SearchResults" ItemsSource="{x:Bind ViewModel.Search, Mode=OneWay}"
+                  Visibility="Collapsed"
                   SelectionMode="None"
                   IsItemClickEnabled="True"
                   ItemClick="NearbyList_ItemClick"
@@ -81,6 +80,12 @@
             </ListView.ItemContainerStyle>
         </ListView>
 
+        <StackPanel x:Name="LocationSearchEmpty" Visibility="Collapsed"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+            <TextBlock Text="{CustomResource NoResult}" TextAlignment="Center" />
+            <Button Content="{CustomResource OpenInExternalApp}" Click="OpenLocationSearch_Click" HorizontalAlignment="Center" Margin="0,8,0,0" />
+        </StackPanel>
+
         <ListView x:Name="NearbyList"
                   Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
                   ItemsSource="{Binding Items}"
@@ -91,41 +96,46 @@
                   Grid.Row="1">
             <ListView.Header>
                 <StackPanel>
-                    <Grid x:Name="MapPresenter" Background="Red">
+                    <Grid x:Name="MapPresenter" Background="{ThemeResource ListViewItemPlaceholderBackgroundThemeBrush}">
                         <!-- Map -->
                         <!--<Border x:Name="mMap"/>-->
                         <maps:MapControl x:Name="mMap" MapServiceToken="05wFBCi3igV05Qwo43MP~lcpzO5UGwDSGj0DYrlayPA~Am2tMY6A9-vRSedZPL-yuUfUoVoRd0FcQIoPh0xQErRotbnird_u0IYQOJrODViy"/>
                         <!-- Map controls -->
-                        <StackPanel x:Name="spMapControls"
-                                    HorizontalAlignment="Right"
-                                    VerticalAlignment="Center"
-                                    Orientation="Vertical"
-                                    Width="32"
-                                    Background="#88000000"
-                                    Margin="0,0,12,0">
+                        <Border HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                Width="38"
+                                CornerRadius="10"
+                                Background="#A8000000"
+                                Margin="0,0,12,0">
+                            <StackPanel x:Name="spMapControls" Orientation="Vertical">
 
-                            <!-- Find position -->
-                            <Button x:Name="btnLocate"
-                                    Padding="0,12"
-                                    HorizontalAlignment="Stretch"
-                                    Foreground="White"
-                                    Click="BtnLocate_Click">
-                                <Button.Content>
-                                    <FontIcon FontSize="14" Glyph=""/>
-                                </Button.Content>
-                            </Button>
+                                <!-- Find position -->
+                                <Button x:Name="btnLocate"
+                                        Padding="0,12"
+                                        Background="Transparent"
+                                        BorderThickness="0"
+                                        HorizontalAlignment="Stretch"
+                                        Foreground="White"
+                                        Click="BtnLocate_Click">
+                                    <Button.Content>
+                                        <FontIcon FontSize="15" Glyph="&#xE1D2;"/>
+                                    </Button.Content>
+                                </Button>
 
-                            <!-- Change terrain -->
-                            <Button x:Name="btnLayerChange"
-                                    Padding="0,12"
-                                    HorizontalAlignment="Stretch"
-                                    Foreground="White"
-                                    Click="BtnLayerChange_Click">
-                                <Button.Content>
-                                    <FontIcon FontSize="14" Glyph=""/>
-                                </Button.Content>
-                            </Button>
-                        </StackPanel>
+                                <!-- Change terrain -->
+                                <Button x:Name="btnLayerChange"
+                                        Padding="0,12"
+                                        Background="Transparent"
+                                        BorderThickness="0"
+                                        HorizontalAlignment="Stretch"
+                                        Foreground="White"
+                                        Click="BtnLayerChange_Click">
+                                    <Button.Content>
+                                        <FontIcon FontSize="15" Glyph="&#xE81E;"/>
+                                    </Button.Content>
+                                </Button>
+                            </StackPanel>
+                        </Border>
 
                         <Border Width="20" Height="20" CornerRadius="10" Background="#54000000" IsHitTestVisible="False">
                             <Border CornerRadius="10" Margin="1" Background="White">
@@ -191,7 +201,7 @@
 
                         <!-- Nearby header -->
                         <Border Background="{ThemeResource PageBackgroundDarkBrush}">
-                            <TextBlock Text="{CustomResource NearbyPlaces}" Padding="12,0,0,0" Style="{StaticResource SettingsGroupTextBlockStyle}"/>
+                            <TextBlock Text="{CustomResource NearbyPlaces}" Padding="12,8" Style="{StaticResource SettingsGroupTextBlockStyle}"/>
                         </Border>
                     </StackPanel>
                 </StackPanel>

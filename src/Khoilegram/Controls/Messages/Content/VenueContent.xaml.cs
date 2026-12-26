@@ -14,6 +14,7 @@ namespace Khoilegram.Controls.Messages.Content
     public sealed partial class VenueContent : Grid, IContent
     {
         private MessageViewModel _message;
+        private int _mapRequestId;
         public MessageViewModel Message => _message;
 
         public VenueContent(MessageViewModel message)
@@ -32,11 +33,9 @@ namespace Khoilegram.Controls.Messages.Content
                 return;
             }
 
-            var latitude = venue.Venue.Location.Latitude.ToString(CultureInfo.InvariantCulture);
-            var longitude = venue.Venue.Location.Longitude.ToString(CultureInfo.InvariantCulture);
-
-            Texture.Source = new BitmapImage(new Uri(string.Format("https://dev.virtualearth.net/REST/v1/Imagery/Map/Road/{0},{1}/{2}?mapSize={3}&key=FgqXCsfOQmAn9NRf4YJ2~61a_LaBcS6soQpuLCjgo3g~Ah_T2wZTc8WqNe9a_yzjeoa5X00x4VJeeKH48wAO1zWJMtWg6qN-u4Zn9cmrOPcL", latitude, longitude, 15, "320,200")));
+            Texture.Source = null;
             Texture.Constraint = message;
+            LoadMapThumbnailAsync(message, venue.Venue.Location, ++_mapRequestId);
 
             if (string.IsNullOrEmpty(venue.Venue.Type))
             {
@@ -47,6 +46,37 @@ namespace Khoilegram.Controls.Messages.Content
             {
                 VenueDot.Visibility = Visibility.Collapsed;
                 VenueGlyph.UriSource = new Uri(string.Format("https://ss3.4sqi.net/img/categories_v2/{0}_88.png", venue.Venue.Type));
+            }
+        }
+
+        private async void LoadMapThumbnailAsync(MessageViewModel message, Location location, int requestId)
+        {
+            try
+            {
+                var scale = ApiInfo.LimitedMediaBudget ? 1 : 2;
+                var file = await message.ProtoService.SendAsync(new GetMapThumbnailFile(location, 15, 320, 200, scale, message.ChatId)) as File;
+                if (file == null || requestId != _mapRequestId)
+                {
+                    return;
+                }
+
+                if (!file.Local.IsDownloadingCompleted)
+                {
+                    file = await message.ProtoService.SendAsync(new DownloadFile(file.Id, 1, 0, 0, true)) as File;
+                    if (file == null || requestId != _mapRequestId || !file.Local.IsDownloadingCompleted)
+                    {
+                        return;
+                    }
+                }
+
+                if (!string.IsNullOrEmpty(file.Local.Path))
+                {
+                    Texture.Source = new BitmapImage(new Uri("file:///" + file.Local.Path));
+                }
+            }
+            catch (Exception ex)
+            {
+                Logs.PushDiagnostics.WriteException("venue.map", ex);
             }
         }
 
@@ -63,13 +93,29 @@ namespace Khoilegram.Controls.Messages.Content
                 return;
             }
 
-            if (_message.ProtoService.TryGetUser(_message.SenderId, out User senderUser))
+            User senderUser = null;
+            Chat senderChat = null;
+            _message.ProtoService.TryGetUser(_message.SenderId, out senderUser);
+            if (senderUser == null)
             {
-                _message.Delegate.OpenLocation(venue.Venue.Location, senderUser.GetFullName());
+                _message.ProtoService.TryGetChat(_message.SenderId, out senderChat);
             }
-            else if (_message.ProtoService.TryGetChat(_message.SenderId, out Chat senderChat))
+
+            var title = !string.IsNullOrWhiteSpace(venue.Venue.Title)
+                ? venue.Venue.Title
+                : (senderUser != null ? senderUser.GetFullName() : (senderChat != null ? _message.ProtoService.GetTitle(senderChat) : null));
+
+            if (!Views.LocationViewPage.Show(new Views.LocationViewArgs
             {
-                _message.Delegate.OpenLocation(venue.Venue.Location, _message.ProtoService.GetTitle(senderChat));
+                Location = venue.Venue.Location,
+                Title = title,
+                Subtitle = venue.Venue.Address,
+                SenderUser = senderUser,
+                SenderChat = senderChat,
+                ProtoService = _message.ProtoService
+            }))
+            {
+                _message.Delegate.OpenLocation(venue.Venue.Location, title);
             }
         }
     }

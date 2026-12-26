@@ -164,13 +164,57 @@ namespace Khoilegram.Services
             {
                 return "photo";
             }
-            if (webPage.Type is LinkPreviewTypeEmbeddedVideoPlayer || webPage.Type is LinkPreviewTypeExternalVideo)
+            if (webPage.Type is LinkPreviewTypeEmbeddedVideoPlayer || webPage.Type is LinkPreviewTypeExternalVideo || webPage.Type is LinkPreviewTypeVideo)
             {
                 return "video";
+            }
+            if (webPage.Type is LinkPreviewTypeAnimation || webPage.Type is LinkPreviewTypeEmbeddedAnimationPlayer)
+            {
+                return "gif";
+            }
+            if (webPage.Type is LinkPreviewTypeAudio || webPage.Type is LinkPreviewTypeEmbeddedAudioPlayer || webPage.Type is LinkPreviewTypeExternalAudio)
+            {
+                return "audio";
+            }
+            if (webPage.Type is LinkPreviewTypeDocument)
+            {
+                return "document";
+            }
+            if (webPage.Type is LinkPreviewTypeVoiceNote)
+            {
+                return "voice";
+            }
+            if (webPage.Type is LinkPreviewTypeVideoNote)
+            {
+                return "video_note";
+            }
+            if (webPage.Type is LinkPreviewTypeSticker)
+            {
+                return "sticker";
             }
             if (webPage.Type is LinkPreviewTypeArticle)
             {
                 return "article";
+            }
+            if (webPage.Type is LinkPreviewTypeApp || webPage.Type is LinkPreviewTypeWebApp)
+            {
+                return "telegram_app";
+            }
+            if (webPage.Type is LinkPreviewTypeTheme)
+            {
+                return "telegram_theme";
+            }
+            if (webPage.Type is LinkPreviewTypeUser)
+            {
+                return "telegram_user";
+            }
+            if (webPage.Type is LinkPreviewTypeInvoice)
+            {
+                return "telegram_invoice";
+            }
+            if (webPage.Type is LinkPreviewTypeAlbum)
+            {
+                return "album";
             }
             if (webPage.Type is LinkPreviewTypeBackground)
             {
@@ -1153,6 +1197,7 @@ namespace Khoilegram.Services
                 false,
                 false,
                 false,
+                false,
                 isAnonymous);
             return new ChatMemberStatusAdministrator(canBeEdited, rights);
 #else
@@ -1226,6 +1271,8 @@ namespace Khoilegram.Services
                 string.Empty,
                 content,
                 null,
+                null,
+                0,
                 0);
         }
 
@@ -1338,28 +1385,31 @@ namespace Khoilegram.Services
             // The modern C++/CX projection has already exhibited activation-factory
             // marshalling failures for other multi-argument requests. Set every
             // field separately so the protocol values cross its ABI one at a time.
+#if MODERN_TGCALLS
+            var libraryVersions = new List<string>(ModernTgCallsVersions);
+#else
+            var libraryVersions = new List<string>();
+#endif
             var protocol = new CallProtocol
             {
                 UdpP2p = true,
                 UdpReflector = true,
                 MinLayer = LegacyVoipMinimumLayer,
                 MaxLayer = libtgvoip.VoIPControllerWrapper.GetConnectionMaxLayer(),
-                LibraryVersions = new List<string>()
+                LibraryVersions = libraryVersions
             };
-
-#if MODERN_TGCALLS
-            foreach (var version in ModernTgCallsVersions)
-            {
-                protocol.LibraryVersions.Add(version);
-            }
-
-#endif
 
             if (System.Threading.Interlocked.Decrement(ref _audioCallDiagnosticBudget) >= 0)
             {
+                var projectedVersions = protocol.LibraryVersions;
+#if MODERN_TGCALLS
+                var list = DescribeVersions(projectedVersions);
+#else
+                const string list = "none";
+#endif
                 PushDiagnostics.Write(
                     "voip.protocol",
-                    $"result=created;min_layer={protocol.MinLayer};max_layer={protocol.MaxLayer};library_versions={protocol.LibraryVersions.Count}");
+                    $"result=created;min_layer={protocol.MinLayer};max_layer={protocol.MaxLayer};library_versions={projectedVersions?.Count ?? 0};list={list}");
             }
 
             return protocol;

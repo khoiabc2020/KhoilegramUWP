@@ -11750,4 +11750,5 @@ Eğer şifrenizi unutursanız, Telegram hesabınıza erişimi kaybedersiniz. Ger
     <value>Uzaklaştır</value>
   </data>
   <data name="HideSystemNavigationBar" xml:space="preserve"><value>Sistem gezinti çubuğunu gizle</value></data>
+  <data name="SecretChatLiveTile" xml:space="preserve"><value>Canlı yayında gizli sohbet bildirimini göster</value></data>
 </root>

@@ -64,7 +64,7 @@
             get
             {
                 if (_animateStickersInPanel == null)
-                    _animateStickersInPanel = GetValueOrDefault("AnimateStickersInPanel", false);
+                    _animateStickersInPanel = GetValueOrDefault("AnimateStickersInPanel", true);
 
                 return _animateStickersInPanel ?? false;
             }
@@ -81,7 +81,7 @@
             get
             {
                 if (_playGifPreview == null)
-                    _playGifPreview = GetValueOrDefault("PlayGifPreview", false);
+                    _playGifPreview = GetValueOrDefault("PlayGifPreview", true);
 
                 return _playGifPreview ?? false;
             }

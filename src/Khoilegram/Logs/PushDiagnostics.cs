@@ -1,12 +1,17 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
+using Autofac.Core;
+using Windows.ApplicationModel;
 using Windows.Security.Cryptography;
 using Windows.Security.Cryptography.Core;
 using Windows.Storage;
+using Windows.System.Profile;
 
 namespace Khoilegram.Logs
 {
@@ -14,17 +19,42 @@ namespace Khoilegram.Logs
     {
         private const long MaximumFileSize = 1024 * 1024;
         private static readonly object FileSyncRoot = new object();
+        private static readonly Regex StartupField = new Regex(
+            @"^(?:hresult=0x[0-9A-Fa-f]{8}|(?:code|items|registered)=\-?\d{1,10}|session_index=(?:none|\d{1,10})|missing=(?:none|[A-Za-z0-9_,.-]{1,160})|(?:stage|step|state|result|type|event|page|source|frame|reason|container)=[A-Za-z_][A-Za-z0-9_.-]{0,95}|chain=[A-Za-z_][A-Za-z0-9_]*(?:>[A-Za-z_][A-Za-z0-9_]*){0,11}|(?:package_version|version|value)=\d+(?:\.\d+){1,3}|(?:resource|site)=(?:Arg_[A-Za-z]+|(?:Khoilegram|Windows\.UI\.Xaml)\.[A-Za-z0-9_.+`<>]+))$");
+        private static readonly Regex AppStackFrame = new Regex(@"^\s*at ((?:Khoilegram|Windows\.UI\.Xaml)\.[A-Za-z0-9_.+`<>]+)\(", RegexOptions.Multiline);
+        private static readonly Regex RuntimeResourceKey = new Regex(@"^Arg_[A-Za-z]+$");
 
         public const string DirectoryName = "Diagnostics";
         public const string FileName = "push-diagnostics.txt";
         public const string FaultFileName = "voip-fault.txt";
 
+        private static readonly StringBuilder Pending = new StringBuilder();
+        private static readonly System.Threading.Timer Writer = new System.Threading.Timer(
+            _ => Flush(), null, -1, -1);
+
         public static void Write(string eventName, string details = null)
+        {
+            lock (FileSyncRoot)
+            {
+                if (Pending.Length == 0) Writer.Change(150, -1);
+                Pending.Append(DateTimeOffset.UtcNow.ToString("O")).Append('|').Append(eventName);
+                if (!string.IsNullOrEmpty(details)) Pending.Append('|').Append(details);
+                Pending.AppendLine();
+                if (Pending.Length >= 32768 || eventName?.Contains("unhandled") == true ||
+                    eventName == "startup.failed" || details?.Contains("result=error") == true)
+                    Flush();
+            }
+        }
+
+        internal static void Flush()
         {
             try
             {
                 lock (FileSyncRoot)
                 {
+                    if (Pending.Length == 0) return;
+                    var line = Pending.ToString();
+                    Pending.Clear();
                     var filePath = GetFilePath();
                     if (string.IsNullOrEmpty(filePath))
                     {
@@ -39,13 +69,6 @@ namespace Khoilegram.Logs
                         File.Delete(filePath);
                     }
 
-                    var line = $"{DateTimeOffset.UtcNow:O}|{eventName}";
-                    if (!string.IsNullOrEmpty(details))
-                    {
-                        line += $"|{details}";
-                    }
-
-                    line += Environment.NewLine;
                     var bytes = Encoding.UTF8.GetBytes(line);
                     using (var stream = new FileStream(filePath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete))
                     {
@@ -57,6 +80,63 @@ namespace Khoilegram.Logs
             {
                 Debug.WriteLine($"Unable to write push diagnostics: 0x{ex.HResult:X8}");
             }
+        }
+
+        public static string CreateMediaReport()
+        {
+            Flush();
+            var version = Package.Current.Id.Version;
+            var report = new StringBuilder()
+                .AppendLine("Khoilegram audio and transcription diagnostics")
+                .AppendLine($"Version: {version.Major}.{version.Minor}.{version.Build}.{version.Revision}")
+                .AppendLine($"Architecture: {Package.Current.Id.Architecture}")
+                .AppendLine($"Device family: {AnalyticsInfo.VersionInfo.DeviceFamily}")
+                .AppendLine($"OS build: {AnalyticsInfo.VersionInfo.DeviceFamilyVersion}")
+                .AppendLine($"Exported: {DateTimeOffset.UtcNow:O}");
+            var path = GetFilePath();
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return report.ToString();
+
+            var safeField = new Regex(@"^(?:0x[0-9A-Fa-f]{8}|[A-Za-z0-9_./-]{1,80})$");
+            var allowed = new HashSet<string>(StringComparer.Ordinal)
+            {
+                "stage", "step", "error", "hr", "hresult", "type", "result", "voice", "completed",
+                "ext", "mime", "status", "ms", "proxy", "count", "has_vad", "version",
+                "reused", "load_ms", "infer_ms", "code", "can_recognize"
+            };
+            lock (FileSyncRoot)
+            {
+                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var reader = new StreamReader(stream))
+                {
+                    var recent = new Queue<string>();
+                    string line;
+                    while ((line = reader.ReadLine()) != null)
+                    {
+                        var parts = line.Split(new[] { '|' }, 3);
+                        if (parts.Length < 2 ||
+                            !DateTimeOffset.TryParseExact(parts[0], "O", CultureInfo.InvariantCulture, DateTimeStyles.None, out _) ||
+                            !Regex.IsMatch(parts[1], @"^(?:voice\.|main\.playback\.)[a-z0-9_.]{1,48}$")) continue;
+                        var clean = new StringBuilder(parts[0]).Append('|').Append(parts[1]);
+                        if (parts.Length == 3)
+                        {
+                            foreach (var field in parts[2].Split(';'))
+                            {
+                                int separator = field.IndexOf('=');
+                                if (separator <= 0) continue;
+                                string key = field.Substring(0, separator);
+                                string value = field.Substring(separator + 1);
+                                if (allowed.Contains(key) && safeField.IsMatch(value))
+                                    clean.Append('|').Append(key).Append('=').Append(value);
+                            }
+                        }
+                        if (recent.Count == 200) recent.Dequeue();
+                        recent.Enqueue(clean.ToString());
+                    }
+                    foreach (string entry in recent) report.AppendLine(entry);
+                    if (recent.Count == 0) report.AppendLine("No recent audio or transcription events.");
+                }
+            }
+            return report.ToString();
         }
 
         public static void WriteException(string eventName, Exception exception, string context = null)
@@ -85,12 +165,11 @@ namespace Khoilegram.Logs
             try
             {
 #if MODERN_TDLIB
-                // EventAggregator dispatches updates through MethodInfo.Invoke, so the
-                // failure that matters is wrapped in a TargetInvocationException. Report the
-                // innermost cause and keep the wrapper chain, which is type names only.
+                // Reflection and the dependency container wrap the original error.
                 var root = exception;
                 var chain = root.GetType().Name;
-                while (root is TargetInvocationException && root.InnerException != null)
+                while ((root is TargetInvocationException || root is DependencyResolutionException ||
+                    root is TypeInitializationException) && root.InnerException != null)
                 {
                     root = root.InnerException;
                     chain += ">" + root.GetType().Name;
@@ -130,6 +209,18 @@ namespace Khoilegram.Logs
                 // identifies where the fault happened. Frames are method names from this
                 // app's own surface, and the shared sanitizer still strips any path.
                 var stack = root.StackTrace;
+                if (IsStartupEvent(eventName))
+                {
+                    var site = AppStackFrame.Match(stack ?? string.Empty);
+                    if (site.Success)
+                    {
+                        details = $"site={site.Groups[1].Value};" + details;
+                    }
+                    if (RuntimeResourceKey.IsMatch(root.Message ?? string.Empty))
+                    {
+                        details = $"resource={root.Message};" + details;
+                    }
+                }
                 if (!string.IsNullOrEmpty(stack))
                 {
                     var frames = stack.Replace("\r\n", "\n").Replace('\r', '\n').Replace("\n", " << ");
@@ -160,6 +251,125 @@ namespace Khoilegram.Logs
             }
 
             Write(eventName, prefix + details);
+        }
+
+        public static string CreateStartupReport()
+        {
+            var package = Package.Current.Id;
+            var version = package.Version;
+            var device = AnalyticsInfo.VersionInfo;
+            var report = new StringBuilder();
+            report.AppendLine("Khoilegram startup diagnostics");
+            report.AppendLine($"App: {version.Major}.{version.Minor}.{version.Build}.{version.Revision} ({package.Architecture})");
+            if (ulong.TryParse(device.DeviceFamilyVersion, out var os))
+            {
+                report.AppendLine($"Windows: {device.DeviceFamily} {os >> 48}.{(os >> 32) & 65535}.{(os >> 16) & 65535}.{os & 65535}");
+            }
+            report.AppendLine($"UI language: {CultureInfo.CurrentUICulture.Name}");
+            report.AppendLine($"Exported UTC: {DateTimeOffset.UtcNow:O}");
+            report.AppendLine();
+
+            string[] lines;
+            lock (FileSyncRoot)
+            {
+                var path = GetFilePath();
+                Flush();
+                lines = File.Exists(path) ? File.ReadAllLines(path) : Array.Empty<string>();
+            }
+
+            foreach (var line in SelectStartupEvents(lines))
+            {
+                report.AppendLine(line);
+            }
+            return report.ToString();
+        }
+
+        internal static IEnumerable<string> SelectStartupEvents(IEnumerable<string> lines)
+        {
+            var recent = new Queue<string>();
+            foreach (var line in lines)
+            {
+                var parts = line.Split(new[] { '|' }, 3);
+                if (parts.Length < 2 || !IsStartupEvent(parts[1]) ||
+                    !DateTimeOffset.TryParseExact(parts[0], "O", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
+                {
+                    continue;
+                }
+
+                var entry = new StringBuilder($"{time:O}|{parts[1]}");
+                if (parts.Length == 3)
+                {
+                    // Once a raw exception message or stack starts, its semicolons must never
+                    // be interpreted as additional structured fields.
+                    foreach (var field in parts[2].Split(';'))
+                    {
+                        if (field.StartsWith("message=", StringComparison.Ordinal) || field.StartsWith("stack=", StringComparison.Ordinal) ||
+                            field.StartsWith("detail=", StringComparison.Ordinal))
+                        {
+                            break;
+                        }
+                        if (StartupField.IsMatch(field))
+                        {
+                            entry.Append('|').Append(field);
+                        }
+                    }
+                }
+
+                recent.Enqueue(entry.ToString());
+                if (recent.Count > 240)
+                {
+                    recent.Dequeue();
+                }
+            }
+            return recent;
+        }
+
+        private static bool IsStartupEvent(string eventName)
+        {
+            switch (eventName)
+            {
+                case "startup.app":
+                case "startup.configure":
+                case "startup.start":
+                case "startup.authorization":
+                case "startup.activate":
+                case "startup.navigate":
+                case "startup.navigate.main":
+                case "startup.navigation.failed":
+                case "startup.waiting":
+                case "startup.failed":
+                case "startup.retry":
+                case "startup.chats":
+                case "main.construct":
+                case "main.di.preflight":
+                case "main.construct.page_header_visual":
+                case "main.initialize":
+                case "main.navigated_to":
+                case "main.viewmodel":
+                case "main.playback.media":
+                case "main.playback.transport":
+                case "main.playback.proximity":
+                case "main.shortcuts.file":
+                case "main.voip.proximity":
+                case "tdlib.receive":
+                case "tdlib.probe":
+                case "tdlib.client":
+                case "tdlib.parameters":
+                case "tdlib.initialize":
+                case "tdlib.options":
+                case "tdlib.authorization":
+                case "tdlib.chatlist.preload":
+                case "tdlib.version":
+                case "app.unhandled":
+                case "app.unhandled.handler":
+                case "app.unhandled.core.suppressed":
+                case "app.unhandled.core.fatal":
+                case "app.unobserved":
+                case "app.lifecycle":
+                    return true;
+                default:
+                    return false;
+            }
         }
 
         public static string HashIdentifier(string value)

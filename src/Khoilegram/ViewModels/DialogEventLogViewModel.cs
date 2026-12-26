@@ -800,7 +800,7 @@ namespace Khoilegram.ViewModels
         private static ChatMemberStatusAdministrator CreateEmptyAdministratorStatus()
         {
 #if MODERN_TDLIB
-            return new ChatMemberStatusAdministrator(false, new ChatAdministratorRights(false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false));
+            return new ChatMemberStatusAdministrator(false, new ChatAdministratorRights(false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false));
 #else
             return new ChatMemberStatusAdministrator();
 #endif

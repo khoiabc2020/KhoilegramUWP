@@ -44,24 +44,7 @@ namespace Khoilegram.Common
 #endif
                     break;
                 case AuthorizationStateReady ready:
-#if MODERN_TDLIB
-                    // Navigate builds MainPage synchronously, so a failure in that page would
-                    // otherwise surface far from its cause - either swallowed by
-                    // ProtoService.OnResult or reported as a bare app-level unhandled
-                    // exception with no indication that navigation was the trigger.
-                    try
-                    {
-                        Navigate(typeof(MainPage));
-                        PushDiagnostics.Write("startup.navigation", "target=MainPage;result=ok");
-                    }
-                    catch (Exception ex)
-                    {
-                        PushDiagnostics.WriteException("startup.navigation.MainPage", ex);
-                        throw;
-                    }
-#else
-                    Navigate(typeof(MainPage));
-#endif
+                    this.NavigateToMain(null);
                     break;
                 case AuthorizationStateWaitPhoneNumber waitPhoneNumber:
                 case AuthorizationStateWaitOtherDeviceConfirmation waitOtherDeviceConfirmation:

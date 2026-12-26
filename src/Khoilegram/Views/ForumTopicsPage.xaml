@@ -56,12 +56,12 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition/>
         </Grid.RowDefinitions>
-        <Border x:Name="GroupRail" Grid.RowSpan="2" Visibility="Collapsed" Width="56"
-                BorderThickness="0,0,1,0" BorderBrush="{ThemeResource KhoilegramOutlineBrush}"
-                Background="{ThemeResource KhoilegramControlBrush}">
-            <ListView x:Name="GroupRailList" ItemsSource="{x:Bind ForumGroups}" SelectionMode="None" IsItemClickEnabled="True"
-                      ItemClick="Group_ItemClick" Padding="0,4" ScrollViewer.VerticalScrollBarVisibility="Hidden"
-                      ScrollViewer.HorizontalScrollMode="Disabled">
+        <Border x:Name="GroupRail" Grid.RowSpan="2" Width="56" Visibility="Collapsed"
+                Background="{ThemeResource KhoilegramControlBrush}" BorderThickness="0,0,1,0"
+                BorderBrush="{ThemeResource KhoilegramOutlineBrush}">
+            <ListView ItemsSource="{x:Bind ForumGroups}" ItemClick="Group_ItemClick"
+                      SelectionMode="None" IsItemClickEnabled="True" Padding="0,4"
+                      ScrollViewer.VerticalScrollBarVisibility="Hidden" ScrollViewer.HorizontalScrollMode="Disabled">
                 <ListView.ItemContainerStyle>
                     <Style TargetType="ListViewItem">
                         <Setter Property="MinWidth" Value="0"/>
@@ -71,20 +71,19 @@
                 </ListView.ItemContainerStyle>
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="local:ForumGroupRow">
-                        <Grid Width="53" Height="53" HorizontalAlignment="Center" ToolTipService.ToolTip="{x:Bind Title}" AutomationProperties.Name="{x:Bind Title}">
-                            <Border Width="3" Height="30" Background="{ThemeResource KhoilegramAccentBrush}"
-                                    CornerRadius="0,3,3,0" VerticalAlignment="Center" HorizontalAlignment="Left"
+                        <Grid Width="53" Height="53" AutomationProperties.Name="{x:Bind Title}"
+                              ToolTipService.ToolTip="{x:Bind Title}">
+                            <Border Width="3" Height="30" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                    CornerRadius="0,3,3,0" Background="{ThemeResource KhoilegramAccentBrush}"
                                     Visibility="{x:Bind IsCurrent, Converter={StaticResource BooleanToVisibilityConverter}}"/>
-                            <Border Width="43" Height="43" CornerRadius="22" VerticalAlignment="Center" HorizontalAlignment="Center"
-                                    BorderThickness="1" BorderBrush="{ThemeResource KhoilegramAccentBrush}"
-                                    Visibility="{x:Bind IsCurrent, Converter={StaticResource BooleanToVisibilityConverter}}"/>
-                            <controls:ProfilePicture Width="37" Height="37" VerticalAlignment="Center" HorizontalAlignment="Center"
-                                                     Source="{x:Bind Photo}" IsEnabled="False"/>
-                            <Border CornerRadius="8" MinWidth="16" Height="16" Padding="3,0" Margin="0,0,1,2"
-                                    VerticalAlignment="Bottom" HorizontalAlignment="Right" Background="{ThemeResource ChatUnreadBadgeBrush}"
+                            <controls:ProfilePicture Width="37" Height="37" HorizontalAlignment="Center"
+                                                     VerticalAlignment="Center" Source="{x:Bind Photo}" IsEnabled="False"/>
+                            <Border CornerRadius="8" MinWidth="16" Height="16" Padding="3,0"
+                                    VerticalAlignment="Bottom" HorizontalAlignment="Right"
+                                    Background="{ThemeResource ChatUnreadBadgeBrush}"
                                     Visibility="{x:Bind UnreadCount, Converter={StaticResource BooleanToVisibilityConverter}}">
                                 <TextBlock Text="{x:Bind UnreadLabel}" FontSize="10" VerticalAlignment="Center"
-                                           HorizontalAlignment="Center" Foreground="{ThemeResource ChatUnreadLabelBrush}"/>
+                                           Foreground="{ThemeResource ChatUnreadLabelBrush}"/>
                             </Border>
                         </Grid>
                     </DataTemplate>
@@ -123,10 +122,10 @@
                                    Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Grid>
                         <StackPanel Grid.Column="1" Margin="0,0,5,0" VerticalAlignment="Center">
-                            <TextBlock Text="{x:Bind Title}" FontWeight="SemiBold" FontSize="17" MaxLines="2"
+                            <TextBlock Text="{x:Bind Title}" FontWeight="SemiBold" FontSize="15" MaxLines="2"
                                        TextWrapping="Wrap" FontFamily="{ThemeResource EmojiThemeFontFamily}"
                                        TextTrimming="CharacterEllipsis"/>
-                            <TextBlock FontSize="14" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                            <TextBlock FontSize="13" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
                                        FontFamily="{ThemeResource EmojiThemeFontFamily}" Foreground="{ThemeResource PageHeaderDisabledBrush}">
                                 <Run Text="{x:Bind Sender}" Foreground="{ThemeResource KhoilegramAccentBrush}"/><Run Text="{x:Bind Preview}"/>
                             </TextBlock>

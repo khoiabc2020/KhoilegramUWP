@@ -33,8 +33,10 @@ namespace Khoilegram.Views
 
         internal void ApplyTextScale(double scale)
         {
-            Title.FontSize = 21 * scale;
-            Subtitle.FontSize = 14 * scale;
+            var metrics = new ChatListMetrics(scale);
+            Photo.Width = Photo.Height = metrics.ProfileAvatarSize;
+            Title.FontSize = 18 * scale;
+            Subtitle.FontSize = metrics.PreviewSize;
             foreach (var section in SettingsSections.Children)
             {
                 if (section is StackPanel panel)
@@ -43,12 +45,12 @@ namespace Khoilegram.Views
                     {
                         if (child is BadgeButtonWithImage row)
                         {
-                            row.FontSize = 16 * scale;
+                            row.FontSize = metrics.TitleSize;
                             row.MinHeight = Math.Max(44, Math.Round(50 * scale));
                         }
                         else if (child is TextBlock heading)
                         {
-                            heading.FontSize = 14 * scale;
+                            heading.FontSize = metrics.PreviewSize;
                         }
                     }
                 }
@@ -81,7 +83,7 @@ namespace Khoilegram.Views
         private string GetVersion()
         {
             PackageVersion version = Services.SettingsService.GetAppVersion();
-            return $"{version.Major}.{version.Minor}.{version.Build}";
+            return $"{version.Major}.{version.Minor}.{version.Build}.{version.Revision}";
         }
 
         private MasterDetailView _masterDetail;

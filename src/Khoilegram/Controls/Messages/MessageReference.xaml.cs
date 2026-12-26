@@ -134,7 +134,7 @@ namespace Khoilegram.Controls.Messages
 
         private void SetQuoteWrapping(bool quote)
         {
-            Label.MaxLines = quote ? 5 : 2;
+            Label.MaxLines = quote ? 0 : 2;
             if (quote) Label.TextWrapping = TextWrapping.Wrap;
             else Label.ClearValue(TextBlock.TextWrappingProperty);
         }

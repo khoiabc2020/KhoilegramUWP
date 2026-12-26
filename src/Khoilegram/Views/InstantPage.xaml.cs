@@ -139,7 +139,11 @@ namespace Khoilegram.Views
                     {
                         foreach (var photo in photos)
                         {
-                            photo.Source = new BitmapImage(new Uri("file:///" + update.File.Local.Path));
+                            var width = !double.IsNaN(photo.Width) && photo.Width > 0 ? (int)Math.Ceiling(photo.Width) : 0;
+                            var height = !double.IsNaN(photo.Height) && photo.Height > 0 ? (int)Math.Ceiling(photo.Height) : 0;
+                            photo.Source = width > 0 || height > 0
+                                ? PerformanceManager.CreateDownsampledBitmap(update.File.Local.Path, width, height, DecodePixelType.Logical)
+                                : PerformanceManager.CreateDownsampledBitmap(update.File.Local.Path, PerformanceManager.ThumbnailDecodeWidth);
                         }
 
                         photos.Clear();
@@ -356,12 +360,9 @@ namespace Khoilegram.Views
 
         private FrameworkElement ProcessMap(PageBlockMap map)
         {
-            var latitude = map.Location.Latitude.ToString(CultureInfo.InvariantCulture);
-            var longitude = map.Location.Longitude.ToString(CultureInfo.InvariantCulture);
-
             var image = new ImageView();
-            image.Source = new BitmapImage(new Uri(string.Format("https://dev.virtualearth.net/REST/v1/Imagery/Map/Road/{0},{1}/{2}?mapSize={3},{4}&key=FgqXCsfOQmAn9NRf4YJ2~61a_LaBcS6soQpuLCjgo3g~Ah_T2wZTc8WqNe9a_yzjeoa5X00x4VJeeKH48wAO1zWJMtWg6qN-u4Zn9cmrOPcL", latitude, longitude, map.Zoom, map.Width, map.Height)));
             image.Constraint = map;
+            LoadMapThumbnailAsync(image, map);
 
             var caption = ProcessCaption(map.Caption);
             if (caption != null)
@@ -376,6 +377,40 @@ namespace Khoilegram.Views
             }
 
             return image;
+        }
+
+        private async void LoadMapThumbnailAsync(ImageView image, PageBlockMap map)
+        {
+            try
+            {
+                var zoom = Math.Max(13, Math.Min(20, map.Zoom));
+                var width = Math.Max(16, Math.Min(1024, map.Width));
+                var height = Math.Max(16, Math.Min(1024, map.Height));
+                var scale = ApiInfo.LimitedMediaBudget ? 1 : 2;
+                var file = await ViewModel.ProtoService.SendAsync(new GetMapThumbnailFile(map.Location, zoom, width, height, scale, 0)) as File;
+                if (file == null)
+                {
+                    return;
+                }
+
+                if (!file.Local.IsDownloadingCompleted)
+                {
+                    file = await ViewModel.ProtoService.SendAsync(new DownloadFile(file.Id, 1, 0, 0, true)) as File;
+                    if (file == null || !file.Local.IsDownloadingCompleted)
+                    {
+                        return;
+                    }
+                }
+
+                if (!string.IsNullOrEmpty(file.Local.Path))
+                {
+                    image.Source = new BitmapImage(new Uri("file:///" + file.Local.Path));
+                }
+            }
+            catch (Exception ex)
+            {
+                Logs.PushDiagnostics.WriteException("instant.map", ex);
+            }
         }
 
         private FrameworkElement ProcessRelatedArticles(PageBlockRelatedArticles relatedArticles)
@@ -423,7 +458,7 @@ namespace Khoilegram.Views
                     var file = article.Photo.GetSmall()?.Photo;
                     if (file.Local.IsDownloadingCompleted)
                     {
-                        photo.Source = new BitmapImage(new Uri("file:///" + file.Local.Path));
+                        photo.Source = PerformanceManager.CreateDownsampledBitmap(file.Local.Path, 36, 36, DecodePixelType.Logical);
                     }
                     else if (file.Local.CanBeDownloaded && !file.Local.IsDownloadingActive)
                     {
@@ -1380,7 +1415,7 @@ namespace Khoilegram.Views
                     {
                         var highlight = new TextHighlighter();
                         highlight.Background = new SolidColorBrush(Colors.PaleGoldenrod);
-                        highlight.Ranges.Add(new TextRange { StartIndex = offset, Length = plainText.Text.Length });
+                        highlight.Ranges.Add(new Windows.UI.Xaml.Documents.TextRange { StartIndex = offset, Length = plainText.Text.Length });
 
                         textBlock.TextHighlighters.Add(highlight);
                     }
@@ -1458,7 +1493,7 @@ namespace Khoilegram.Views
                     var file = icon.Document.DocumentValue;
                     if (file.Local.IsDownloadingCompleted)
                     {
-                        photo.Source = new BitmapImage(new Uri("file:///" + file.Local.Path));
+                        photo.Source = PerformanceManager.CreateDownsampledBitmap(file.Local.Path, Math.Max(1, icon.Width), Math.Max(1, icon.Height), DecodePixelType.Logical);
                     }
                     else if (file.Local.CanBeDownloaded && !file.Local.IsDownloadingActive)
                     {

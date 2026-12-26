@@ -60,6 +60,9 @@ namespace Khoilegram.ViewModels
             : base(protoService, cacheService, settingsService, aggregator)
 #endif
         {
+#if MODERN_TDLIB
+            PushDiagnostics.Write("main.viewmodel", "step=constructor");
+#endif
             _pushService = pushService;
             _contactsService = contactsService;
             _vibrationService = vibrationService;
@@ -108,6 +111,9 @@ namespace Khoilegram.ViewModels
             FilterAddCommand = new RelayCommand<ChatFilterViewModel>(FilterAddExecute);
             FilterMarkAsReadCommand = new RelayCommand<ChatFilterViewModel>(FilterMarkAsReadExecute);
             FilterDeleteCommand = new RelayCommand<ChatFilterViewModel>(FilterDeleteExecute);
+#if MODERN_TDLIB
+            PushDiagnostics.Write("main.viewmodel", "result=ok");
+#endif
         }
 
         public void Dispose()

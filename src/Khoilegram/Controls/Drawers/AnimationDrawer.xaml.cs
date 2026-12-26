@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using System.Reactive.Linq;
+using System.Threading;
 using Telegram.Td.Api;
 using Khoilegram.Common;
 using Khoilegram.Services;
@@ -28,6 +29,41 @@ namespace Khoilegram.Controls.Drawers
         private ZoomableRepeaterHandler _zoomer;
 
         private FileContext<Animation> _animations = new FileContext<Animation>();
+        private readonly Dictionary<Image, CancellationTokenSource> _pendingDecodes = new Dictionary<Image, CancellationTokenSource>();
+
+        private void CancelDecode(Image image)
+        {
+            if (image != null && _pendingDecodes.TryGetValue(image, out var cts))
+            {
+                _pendingDecodes.Remove(image);
+                cts.Cancel();
+                cts.Dispose();
+            }
+        }
+
+        private void ScheduleThumbnail(Image image, int fileId, string path)
+        {
+            CancelDecode(image);
+            image.Tag = fileId;
+            var cts = new CancellationTokenSource();
+            _pendingDecodes[image] = cts;
+            var token = cts.Token;
+
+            ImageDecodeQueue.Enqueue(Dispatcher, ImageDecodePriority.Low, token, () =>
+            {
+                if (token.IsCancellationRequested || !(image.Tag is int current) || current != fileId)
+                {
+                    return;
+                }
+
+                image.Source = PerformanceManager.CreateDownsampledBitmap(path, PerformanceManager.ThumbnailDecodeWidth);
+                if (_pendingDecodes.TryGetValue(image, out var active) && ReferenceEquals(active, cts))
+                {
+                    _pendingDecodes.Remove(image);
+                    cts.Dispose();
+                }
+            });
+        }
 
         private bool _isActive;
 
@@ -148,10 +184,12 @@ namespace Khoilegram.Controls.Drawers
 
             if (file.Local.IsDownloadingCompleted)
             {
-                image.Source = new BitmapImage(new Uri("file:///" + file.Local.Path));
+                ScheduleThumbnail(image, file.Id, file.Local.Path);
             }
             else if (file.Local.CanBeDownloaded && !file.Local.IsDownloadingActive)
             {
+                CancelDecode(image);
+                image.Tag = file.Id;
                 image.Source = null;
                 DownloadFile(file.Id, animation);
             }
@@ -169,6 +207,8 @@ namespace Khoilegram.Controls.Drawers
                     content.Children.RemoveAt(1);
                 }
 
+                CancelDecode(image);
+                image.Tag = null;
                 image.Source = null;
             }
         }
@@ -224,7 +264,10 @@ namespace Khoilegram.Controls.Drawers
                         var content = button.Content as Grid;
                         var image = content.Children[0] as Image;
 
-                        image.Source = new BitmapImage(new Uri("file:///" + file.Local.Path));
+                        if (image.Tag is int expected && expected == file.Id)
+                        {
+                            ScheduleThumbnail(image, file.Id, file.Local.Path);
+                        }
                     }
                     else if (item.AnimationValue.Id == file.Id)
                     {

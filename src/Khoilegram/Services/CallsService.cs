@@ -46,7 +46,7 @@ namespace Khoilegram.Services
     {
         private readonly IViewService _viewService;
 
-        private readonly MediaPlayer _mediaPlayer;
+        private MediaPlayer _mediaPlayer;
         private const int AudioCallDiagnosticBudget = 64;
         private static int _audioCallDiagnosticBudget = AudioCallDiagnosticBudget;
 
@@ -125,6 +125,14 @@ namespace Khoilegram.Services
             public string DeviceId { get; set; }
             public bool IsFrontCamera { get; set; }
         }
+
+        private sealed class ModernCallProxyConfiguration
+        {
+            public string Server { get; set; }
+            public int Port { get; set; }
+            public string Username { get; set; }
+            public string Password { get; set; }
+        }
 #endif
 
         private VoIPPage _callPage;
@@ -136,14 +144,6 @@ namespace Khoilegram.Services
             : base(protoService, cacheService, settingsService, aggregator)
         {
             _viewService = viewService;
-
-            if (ApiInfo.IsMediaSupported)
-            {
-                _mediaPlayer = new MediaPlayer();
-                _mediaPlayer.CommandManager.IsEnabled = false;
-                _mediaPlayer.AudioDeviceType = MediaPlayerAudioDeviceType.Communications;
-                _mediaPlayer.AudioCategory = MediaPlayerAudioCategory.Communications;
-            }
 
             aggregator.Subscribe(this);
 
@@ -164,9 +164,17 @@ namespace Khoilegram.Services
                 }
             }
 
-            _watcher = Windows.Devices.Enumeration.DeviceInformation.CreateWatcher(Windows.Devices.Sensors.ProximitySensor.GetDeviceSelector());
-            _watcher.Added += OnProximitySensorAdded;
-            _watcher.Start();
+            try
+            {
+                var watcher = Windows.Devices.Enumeration.DeviceInformation.CreateWatcher(Windows.Devices.Sensors.ProximitySensor.GetDeviceSelector());
+                watcher.Added += OnProximitySensorAdded;
+                watcher.Start();
+                _watcher = watcher;
+            }
+            catch (Exception ex)
+            {
+                Logs.PushDiagnostics.WriteException("main.voip.proximity", ex);
+            }
         }
 
         private void ReplayPendingIncomingCall()
@@ -380,6 +388,13 @@ namespace Khoilegram.Services
                     }
 
                     WriteAudioCallDiagnostic("voip.ready", "result=selected;transport=modern_tgcalls");
+                    var callProxy = await GetModernCallProxyAsync();
+                    if (IsCallDiscarded(update.Call.Id) || _call?.Id != update.Call.Id)
+                    {
+                        WriteAudioCallDiagnostic("voip.ready", "result=skipped;reason=call_ended_while_loading_proxy;transport=modern_tgcalls");
+                        return;
+                    }
+
                     var legacyController = _controller;
                     _controller = null;
                     try
@@ -396,7 +411,7 @@ namespace Khoilegram.Services
                         return;
                     }
 
-                    if (TryStartModernCall(update.Call, ready, modernVersion))
+                    if (TryStartModernCall(update.Call, ready, modernVersion, callProxy))
                     {
                         WriteAudioCallDiagnostic("voip.ready", "result=starting;transport=modern_tgcalls");
                         BeginOnUIThread(() => ShowUnlessDiscarded(update.Call, null));
@@ -934,13 +949,26 @@ namespace Khoilegram.Services
                 task = _videoCaptureTask;
             }
 
-            if (!task.Wait(ModernMicrophoneWaitMs))
+            VideoCapturePreflight result;
+            try
             {
-                WriteModernMediaDiagnostic("result=video_capture;acquired=0;reason=consent_pending");
+                if (!task.Wait(ModernMicrophoneWaitMs))
+                {
+                    WriteModernMediaDiagnostic("result=video_capture;acquired=0;reason=consent_pending");
+                    return null;
+                }
+
+                result = task.Result;
+            }
+            catch (Exception error)
+            {
+                WriteModernMediaDiagnostic($"result=video_capture;acquired=0;reason=exception;hresult=0x{error.HResult:X8}");
+                lock (_videoCaptureLock)
+                {
+                    _videoCaptureTask = null;
+                }
                 return null;
             }
-
-            var result = task.Result;
             // Refresh the device selection and release the permission probe before each call.
             lock (_videoCaptureLock)
             {
@@ -1140,12 +1168,65 @@ namespace Khoilegram.Services
             }
         }
 
-        private bool TryStartModernCall(Call call, CallStateReady ready, string version)
+        private async Task<ModernCallProxyConfiguration> GetModernCallProxyAsync()
+        {
+            if (!Settings.UseProxyForCalls)
+            {
+                return null;
+            }
+
+#if MODERN_TDLIB
+            try
+            {
+                var enabledProxyId = CacheService.Options.EnabledProxyId;
+                if (enabledProxyId <= 0)
+                {
+                    WriteAudioCallDiagnostic("voip.proxy", "enabled=1;selected=0;reason=no_enabled_proxy");
+                    return null;
+                }
+
+                var response = await ProtoService.SendAsync(new GetProxies());
+                if (response is AddedProxies proxies)
+                {
+                    var active = proxies.Proxies?.FirstOrDefault(proxy => proxy != null && proxy.Id == enabledProxyId && proxy.IsEnabled);
+                    if (active?.Proxy?.Type is ProxyTypeSocks5 socks5 &&
+                        !string.IsNullOrWhiteSpace(active.Proxy.Server) &&
+                        active.Proxy.Port > 0 && active.Proxy.Port <= ushort.MaxValue)
+                    {
+                        WriteAudioCallDiagnostic("voip.proxy", "enabled=1;selected=1;type=socks5");
+                        return new ModernCallProxyConfiguration
+                        {
+                            Server = active.Proxy.Server,
+                            Port = active.Proxy.Port,
+                            Username = socks5.Username ?? string.Empty,
+                            Password = socks5.Password ?? string.Empty
+                        };
+                    }
+
+                    WriteAudioCallDiagnostic("voip.proxy", active == null
+                        ? "enabled=1;selected=0;reason=active_proxy_not_found"
+                        : $"enabled=1;selected=1;type={active.Proxy?.Type?.GetType().Name ?? "unknown"};result=unsupported_for_calls");
+                    return null;
+                }
+
+                WriteAudioCallDiagnostic("voip.proxy", $"enabled=1;selected=0;result=proxy_list_unavailable;response={response?.GetType().Name ?? "null"}");
+            }
+            catch (Exception error)
+            {
+                WriteAudioCallDiagnostic("voip.proxy", $"enabled=1;selected=0;result=load_failed;hresult=0x{error.HResult:X8}");
+            }
+#else
+            WriteAudioCallDiagnostic("voip.proxy", "enabled=1;selected=0;result=requires_modern_tdlib");
+#endif
+            return null;
+        }
+
+        private bool TryStartModernCall(Call call, CallStateReady ready, string version, ModernCallProxyConfiguration proxy)
         {
             WriteAudioCallDiagnostic("voip.ready", "result=bridge_dispatch;transport=modern_tgcalls");
             try
             {
-                return TryStartModernCallWithBridgeTypes(call, ready, version);
+                return TryStartModernCallWithBridgeTypes(call, ready, version, proxy);
             }
             catch (Exception error)
             {
@@ -1157,7 +1238,7 @@ namespace Khoilegram.Services
         }
 
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-        private bool TryStartModernCallWithBridgeTypes(Call call, CallStateReady ready, string version)
+        private bool TryStartModernCallWithBridgeTypes(Call call, CallStateReady ready, string version, ModernCallProxyConfiguration proxy)
         {
             if (ready.Protocol == null || ready.EncryptionKey == null)
             {
@@ -1176,13 +1257,21 @@ namespace Khoilegram.Services
                 InitializationTimeout = (connectTimeout > 0 ? connectTimeout : 30000) / 1000.0,
                 ReceiveTimeout = (packetTimeout > 0 ? packetTimeout : 10000) / 1000.0,
                 EnableP2P = ready.Protocol.UdpP2p && ready.AllowP2p,
-                AllowTcp = false,
+                AllowTcp = ready.Servers?.Any(server => server?.Type is CallServerTypeTelegramReflector relay && relay.IsTcp) == true,
                 MaxApiLayer = ready.Protocol.MaxLayer,
                 IsOutgoing = call.IsOutgoing,
                 IsVideo = call.IsVideo,
                 InitialNetworkType = ModernCalls.NetworkType.Unknown,
-                EncryptionKey = ready.EncryptionKey.ToList()
+                EncryptionKey = ready.EncryptionKey.ToList(),
+                ProxyHost = proxy?.Server ?? string.Empty,
+                ProxyPort = proxy == null ? (ushort)0 : (ushort)proxy.Port,
+                ProxyUsername = proxy?.Username ?? string.Empty,
+                ProxyPassword = proxy?.Password ?? string.Empty
             };
+
+            WriteAudioCallDiagnostic("voip.proxy", proxy == null
+                ? $"enabled={Settings.UseProxyForCalls.ToString().ToLowerInvariant()};selected=0;transport=modern_tgcalls"
+                : $"enabled=1;selected=1;type=socks5;transport=modern_tgcalls");
 
             var servers = ready.Servers ?? new CallServer[0];
             var reflectorIds = servers
@@ -1900,7 +1989,7 @@ namespace Khoilegram.Services
 
             page.BeginOnUIThread(() =>
             {
-                if (_modernCallId != callId)
+                if (_modernCallId != callId || !ReferenceEquals(_callPage, page) || !page.IsVideoHostLoaded)
                 {
                     return;
                 }
@@ -1963,6 +2052,7 @@ namespace Khoilegram.Services
                 catch (Exception error)
                 {
                     WriteModernMediaDiagnostic($"result=video_output;state=failed;hresult=0x{error.HResult:X8}");
+                    ClearPageVideoOutputs(session, page);
                 }
             });
         }
@@ -1976,6 +2066,36 @@ namespace Khoilegram.Services
                 && page.CanAutoShowLocalPreview && SetLocalVideoPreview(page, callId, true))
             {
                 page.EnableLocalPreviewButton();
+            }
+        }
+
+        private void PauseCallVideoOutputs(VoIPPage page, int callId)
+        {
+            var session = _modernController;
+            if (session == null || _modernCallId != callId || _callPage != page || !_modernVideoOutputsEnabled)
+            {
+                return;
+            }
+
+            _modernVideoOutputsEnabled = false;
+            ClearPageVideoOutputs(session, page);
+            WriteModernMediaDiagnostic("result=video_output;state=page_hidden");
+        }
+
+        private void ClearPageVideoOutputs(ModernCalls.AudioCallSession session, VoIPPage page)
+        {
+            for (var index = 0; index < 2; index++)
+            {
+                var local = index == 0;
+                try
+                {
+                    session.ClearVideoOutput(local);
+                    page.ClearModernVideoOutputVisual(local);
+                }
+                catch (Exception error)
+                {
+                    WriteModernMediaDiagnostic($"result=video_output;state=detach_failed;local={(local ? 1 : 0)};hresult=0x{error.HResult:X8}");
+                }
             }
         }
 
@@ -2282,15 +2402,40 @@ namespace Khoilegram.Services
 
         private void PlayTone(string fileName, bool isLooping)
         {
-            if (_mediaPlayer == null)
+            if (!ApiInfo.IsMediaSupported)
             {
                 WriteAudioCallDiagnostic("voip.tone", "result=skipped;reason=media_unavailable");
                 return;
             }
 
-            _mediaPlayer.Source = MediaSource.CreateFromUri(new Uri("ms-appx:///Assets/Audio/" + fileName));
-            _mediaPlayer.IsLoopingEnabled = isLooping;
-            _mediaPlayer.Play();
+            try
+            {
+                if (_mediaPlayer == null)
+                {
+                    _mediaPlayer = new MediaPlayer();
+                    _mediaPlayer.CommandManager.IsEnabled = false;
+                    _mediaPlayer.AudioDeviceType = MediaPlayerAudioDeviceType.Communications;
+                    _mediaPlayer.AudioCategory = MediaPlayerAudioCategory.Communications;
+                }
+
+                _mediaPlayer.Source = MediaSource.CreateFromUri(new Uri("ms-appx:///Assets/Audio/" + fileName));
+                _mediaPlayer.IsLoopingEnabled = isLooping;
+                _mediaPlayer.Play();
+            }
+            catch (Exception ex)
+            {
+                Logs.PushDiagnostics.WriteException("voip.tone", ex);
+                var player = _mediaPlayer;
+                _mediaPlayer = null;
+                try
+                {
+                    player?.Dispose();
+                }
+                catch (Exception disposeError)
+                {
+                    Logs.PushDiagnostics.WriteException("voip.tone.dispose", disposeError);
+                }
+            }
         }
 
         private void StopTone()
@@ -2448,6 +2593,14 @@ namespace Khoilegram.Services
                         callPage.ModernAudioOutputEndpointRequested = SetModernAudioOutputEndpoint;
                         callPage.ModernVideoDeviceRequested = SwitchModernVideoCaptureDevice;
                         callPage.ModernVideoStartRequested = () => StartVideoInModernCallAsync(call.Id);
+                        callPage.ModernVideoHostUnloaded = () => PauseCallVideoOutputs(callPage, call.Id);
+                        callPage.ModernVideoHostLoaded = () =>
+                        {
+                            if (_modernTransportState == ModernCalls.CallState.Established)
+                            {
+                                EnableModernVideoOutputs(call.Id, _modernRemoteVideoState == ModernCalls.VideoState.Active);
+                            }
+                        };
                         ConfigureModernVideoControls(callPage, call.Id);
 
                         // The page can be created after the bridge already reported its
@@ -2469,6 +2622,10 @@ namespace Khoilegram.Services
                         {
                             callPage.SetRemoteMicrophoneMuted(_modernRemoteAudioState == ModernCalls.RemoteAudioState.Muted);
                             ApplyRemoteVideoState(callPage, call.Id);
+                            if (_modernTransportState == ModernCalls.CallState.Established)
+                            {
+                                EnableModernVideoOutputs(call.Id, _modernRemoteVideoState == ModernCalls.VideoState.Active);
+                            }
                         }
 
                         if (_modernSignalBars >= 0 && !terminal)

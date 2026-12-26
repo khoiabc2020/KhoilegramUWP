@@ -43,7 +43,7 @@ namespace Khoilegram.Views.SignIn
         private string GetVersion()
         {
             PackageVersion version = Services.SettingsService.GetAppVersion();
-            return $"{version.Major}.{version.Minor}.{version.Build}";
+            return $"{version.Major}.{version.Minor}.{version.Build}.{version.Revision}";
         }
 
         private void OnPropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -61,19 +61,14 @@ namespace Khoilegram.Views.SignIn
             PrimaryInput.Focus(FocusState.Keyboard);
         }
 
-        private void Countries_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (e.AddedItems?.Count > 0)
-            {
-                PrimaryInput.Focus(FocusState.Keyboard);
-            }
-        }
-
         private void PhoneNumber_KeyDown(object sender, KeyRoutedEventArgs e)
         {
             if (e.Key == Windows.System.VirtualKey.Enter)
             {
-                ViewModel.SendCommand.Execute(null);
+                if (ViewModel.SendCommand.CanExecute(null))
+                {
+                    ViewModel.SendCommand.Execute(null);
+                }
                 e.Handled = true;
             }
         }

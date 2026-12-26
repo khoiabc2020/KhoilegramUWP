@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 using Telegram.Td.Api;
 using Khoilegram.Common;
@@ -13,7 +13,7 @@ namespace Khoilegram.Views.Settings
 {
     public sealed partial class SettingsStorageOptimizationPage : ContentPopup
     {
-        public SettingsStorageOptimizationPage(IProtoService protoService, StorageStatisticsByChat statistics)
+        public SettingsStorageOptimizationPage(IProtoService protoService, StorageStatisticsByChat statistics, StorageChartItem category = null, bool allChats = false)
         {
             InitializeComponent();
 
@@ -22,54 +22,20 @@ namespace Khoilegram.Views.Settings
 
             var chat = protoService.GetChat(statistics.ChatId);
 
-            TitleChat.Text = chat == null ? Strings.Additional.SettingsStorageOtherChats : protoService.GetTitle(chat);
+            TitleChat.Text = allChats ? Strings.Resources.ClearMediaCache :
+                chat == null ? Strings.Additional.SettingsStorageOtherChats : protoService.GetTitle(chat);
             Subtitle.Text = FileSizeConverter.Convert(statistics.Size, true);
 
             Photo.Source = chat == null ? null : PlaceholderHelper.GetChat(protoService, chat, (int)Photo.Width);
             Photo.Visibility = chat == null ? Visibility.Collapsed : Visibility.Visible;
 
-            StorageChartItem photo = null;
-            StorageChartItem video = null;
-            StorageChartItem document = null;
-            StorageChartItem audio = null;
-            StorageChartItem voice = null;
-            StorageChartItem stickers = null;
-            StorageChartItem local = null;
-
-            foreach (var fileType in statistics.ByFileType)
+            var items = StorageChartItem.GroupByMedia(statistics.ByFileType);
+            if (category != null)
             {
-                switch (fileType.FileType)
-                {
-                    case FileTypePhoto _:
-                        photo = new StorageChartItem(fileType);
-                        break;
-                    case FileTypeVideo _:
-                    case FileTypeAnimation _:
-                        video = video?.Add(fileType) ?? new StorageChartItem(fileType);
-                        break;
-                    case FileTypeDocument _:
-                        document = new StorageChartItem(fileType);
-                        break;
-                    case FileTypeAudio _:
-                        audio = new StorageChartItem(fileType);
-                        break;
-                    case FileTypeVideoNote _:
-                    case FileTypeVoiceNote _:
-                        voice = voice?.Add(fileType) ?? new StorageChartItem(fileType);
-                        break;
-                    case FileTypeSticker _:
-                        stickers = new StorageChartItem(fileType);
-                        break;
-                    case FileTypeProfilePhoto _:
-                    case FileTypeWallpaper _:
-                        break;
-                    default:
-                        local = local?.Add(fileType) ?? new StorageChartItem(fileType);
-                        break;
-                }
+                var types = new HashSet<System.Type>(category.Types.Select(type => type.GetType()));
+                foreach (var item in items)
+                    item.IsVisible = item.Types.Any(type => types.Contains(type.GetType()));
             }
-
-            var items = new[] { photo, video, document, audio, voice, stickers, local }.Where(x => x != null).ToList();
             List.ItemsSource = items;
             Chart.Items = items;
 
@@ -77,7 +43,7 @@ namespace Khoilegram.Views.Settings
             var readable = FileSizeConverter.Convert(size, true).Split(' ');
 
             SizeLabel.Text = readable[0];
-            UnitLabel.Text = readable[1];
+            UnitLabel.Text = readable.Length > 1 ? readable[1] : string.Empty;
         }
 
         public IList<FileType> SelectedItems { get; private set; }
@@ -159,14 +125,14 @@ namespace Khoilegram.Views.Settings
             }
             else
             {
-                VisualUtilities.ShakeView(check);
+                check.IsChecked = true;
             }
 
             var size = Chart.Items.Where(x => x.IsVisible).Sum(x => x.Size);
             var readable = FileSizeConverter.Convert(size, true).Split(' ');
 
             SizeLabel.Text = readable[0];
-            UnitLabel.Text = readable[1];
+            UnitLabel.Text = readable.Length > 1 ? readable[1] : string.Empty;
         }
     }
 }

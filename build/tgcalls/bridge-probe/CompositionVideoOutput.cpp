@@ -10,6 +10,8 @@
 #include <wrl/client.h>
 
 #include <array>
+#include <chrono>
+#include <new>
 #include <limits>
 #include <stdexcept>
 #include <utility>
@@ -40,6 +42,7 @@ bool IsValidFrameSize(int width, int height) {
 
 std::shared_ptr<CompositionVideoOutput> CompositionVideoOutput::Create(
     SpriteVisual^ visual,
+    bool local,
     bool mirrored,
     FailureCallback failure) {
     if (visual == nullptr) {
@@ -47,7 +50,7 @@ std::shared_ptr<CompositionVideoOutput> CompositionVideoOutput::Create(
     }
 
     auto output = std::shared_ptr<CompositionVideoOutput>(
-        new CompositionVideoOutput(visual, mirrored, std::move(failure)));
+        new CompositionVideoOutput(visual, local, mirrored, std::move(failure)));
     output->InitializeCompositionSurface();
     output->_renderThread = std::thread([weak = std::weak_ptr<CompositionVideoOutput>(output)] {
         if (const auto strong = weak.lock()) {
@@ -59,9 +62,11 @@ std::shared_ptr<CompositionVideoOutput> CompositionVideoOutput::Create(
 
 CompositionVideoOutput::CompositionVideoOutput(
     SpriteVisual^ visual,
+    bool local,
     bool mirrored,
     FailureCallback failure)
-    : _mirrored(mirrored)
+    : _local(local)
+    , _mirrored(mirrored)
     , _failure(std::move(failure))
     , _visual(visual) {
 }
@@ -128,16 +133,17 @@ void CompositionVideoOutput::InitializeCompositionSurface() {
         "The call composition surface does not expose drawing interop.");
 
     auto brush = _visual->Compositor->CreateSurfaceBrush(_surface);
-    brush->Stretch = CompositionStretch::UniformToFill;
+    brush->Stretch = _local ? CompositionStretch::UniformToFill : CompositionStretch::Uniform;
     brush->HorizontalAlignmentRatio = 0.5f;
     brush->VerticalAlignmentRatio = 0.5f;
     _visual->Brush = brush;
 }
 
 void CompositionVideoOutput::OnFrame(const webrtc::VideoFrame& frame) {
-    if (_closed.load(std::memory_order_acquire)) {
+    if (_closed.load(std::memory_order_acquire) || _failureReported.load(std::memory_order_relaxed)) {
         return;
     }
+    _received.fetch_add(1, std::memory_order_relaxed);
 
     {
         std::lock_guard<std::mutex> lock(_frameMutex);
@@ -155,14 +161,19 @@ void CompositionVideoOutput::Close() {
     }
 
     _frameReady.notify_all();
-    if (_renderThread.joinable() && _renderThread.get_id() != std::this_thread::get_id()) {
-        _renderThread.join();
+    if (_renderThread.joinable()) {
+        if (_renderThread.get_id() == std::this_thread::get_id()) {
+            _renderThread.detach();
+        } else {
+            _renderThread.join();
+        }
     }
 
     std::lock_guard<std::mutex> lock(_frameMutex);
     _latestFrame.reset();
     _bitmap.Reset();
     _pixels.clear();
+    _previewPlanes.clear();
     _surfaceInterop.Reset();
     _surface = nullptr;
     _graphicsDevice = nullptr;
@@ -178,6 +189,9 @@ void CompositionVideoOutput::RenderLoop() {
         return;
     }
 
+    using Clock = std::chrono::steady_clock;
+    const auto localFrameInterval = std::chrono::milliseconds(65);
+    auto lastPresented = Clock::time_point{};
     while (!_closed.load(std::memory_order_acquire)) {
         std::optional<webrtc::VideoFrame> frame;
         {
@@ -196,10 +210,32 @@ void CompositionVideoOutput::RenderLoop() {
             continue;
         }
 
-        const auto result = RenderFrame(*frame);
-        if (FAILED(result)) {
-            ReportFailure(result);
+        const auto now = Clock::now();
+        if (_local && lastPresented != Clock::time_point{} && now - lastPresented < localFrameInterval) {
+            continue;
         }
+
+        HRESULT result;
+        try {
+            result = RenderFrame(*frame);
+        } catch (Platform::Exception^ error) {
+            result = error->HResult;
+        } catch (const std::bad_alloc&) {
+            result = E_OUTOFMEMORY;
+        } catch (...) {
+            result = E_FAIL;
+        }
+        if (result == DXGI_ERROR_WAS_STILL_DRAWING || result == E_PENDING) {
+            continue;
+        }
+        if (FAILED(result)) {
+            if (!_closed.load(std::memory_order_acquire)) {
+                ReportFailure(result);
+            }
+            break;
+        }
+        lastPresented = now;
+        _presented.fetch_add(1, std::memory_order_relaxed);
     }
 
     RoUninitialize();
@@ -210,13 +246,49 @@ HRESULT CompositionVideoOutput::RenderFrame(const webrtc::VideoFrame& frame) {
         return RO_E_CLOSED;
     }
 
-    const auto buffer = frame.video_frame_buffer()->ToI420();
+    const auto source = frame.video_frame_buffer();
+    if (!source || !IsValidFrameSize(source->width(), source->height())) {
+        return E_INVALIDARG;
+    }
+    const auto buffer = source->ToI420();
     if (!buffer || !IsValidFrameSize(buffer->width(), buffer->height())) {
         return E_INVALIDARG;
     }
 
-    const auto width = buffer->width();
-    const auto height = buffer->height();
+    auto width = buffer->width();
+    auto height = buffer->height();
+    _frameSize.store((static_cast<unsigned int>(width) << 16) | height, std::memory_order_relaxed);
+    auto y = buffer->DataY();
+    auto u = buffer->DataU();
+    auto v = buffer->DataV();
+    auto strideY = buffer->StrideY();
+    auto strideU = buffer->StrideU();
+    auto strideV = buffer->StrideV();
+    constexpr int previewMaxEdge = 480;
+    const auto largestEdge = width > height ? width : height;
+    if (_local && largestEdge > previewMaxEdge) {
+        width = (width * previewMaxEdge / largestEdge) & ~1;
+        height = (height * previewMaxEdge / largestEdge) & ~1;
+        if (width < 2 || height < 2) {
+            return E_INVALIDARG;
+        }
+        const auto yBytes = static_cast<size_t>(width) * height;
+        const auto uvBytes = yBytes / 4;
+        _previewPlanes.resize(yBytes + 2 * uvBytes);
+        auto previewY = _previewPlanes.data();
+        auto previewU = previewY + yBytes;
+        auto previewV = previewU + uvBytes;
+        if (libyuv::I420Scale(y, strideY, u, strideU, v, strideV, buffer->width(), buffer->height(),
+                             previewY, width, previewU, width / 2, previewV, width / 2,
+                             width, height, libyuv::kFilterBox) != 0) {
+            return E_FAIL;
+        }
+        y = previewY;
+        u = previewU;
+        v = previewV;
+        strideY = width;
+        strideU = strideV = width / 2;
+    }
     const auto bytes = static_cast<size_t>(width) * static_cast<size_t>(height) * 4;
     if (bytes > static_cast<size_t>(std::numeric_limits<UINT>::max())) {
         return E_OUTOFMEMORY;
@@ -227,12 +299,12 @@ HRESULT CompositionVideoOutput::RenderFrame(const webrtc::VideoFrame& frame) {
     }
 
     if (libyuv::I420ToARGB(
-            buffer->DataY(),
-            buffer->StrideY(),
-            buffer->DataU(),
-            buffer->StrideU(),
-            buffer->DataV(),
-            buffer->StrideV(),
+            y,
+            strideY,
+            u,
+            strideU,
+            v,
+            strideV,
             _pixels.data(),
             width * 4,
             width,
@@ -324,6 +396,14 @@ HRESULT CompositionVideoOutput::RenderFrame(const webrtc::VideoFrame& frame) {
 
     const auto endResult = _surfaceInterop->EndDraw();
     return FAILED(drawResult) ? drawResult : endResult;
+}
+
+std::string CompositionVideoOutput::Describe() const {
+    const auto packed = _frameSize.load(std::memory_order_relaxed);
+    const std::string side = _local ? "local" : "remote";
+    return ";" + side + "_input=" + std::to_string(_received.load(std::memory_order_relaxed)) +
+        ";" + side + "_drawn=" + std::to_string(_presented.load(std::memory_order_relaxed)) +
+        ";" + side + "_size=" + std::to_string(packed >> 16) + "x" + std::to_string(packed & 0xffff);
 }
 
 void CompositionVideoOutput::ReportFailure(HRESULT result) {

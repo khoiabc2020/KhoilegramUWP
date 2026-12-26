@@ -47,9 +47,14 @@
         </Style>
     </Grid.Resources>
 
+    <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
     <Grid.ColumnDefinitions>
         <ColumnDefinition Width="Auto"/>
         <ColumnDefinition/>
+        <ColumnDefinition Width="Auto"/>
     </Grid.ColumnDefinitions>
     <Border Width="48" Height="48" CornerRadius="24" Background="{ThemeResource MessageMediaBackgroundBrush}" VerticalAlignment="Top">
         <controls:FileButton x:Name="Button" Click="Button_Click" Style="{StaticResource InlineFileButtonStyle}"/>
@@ -60,4 +65,85 @@
 
         <TextBlock x:Name="Subtitle" Style="{StaticResource DisabledCaptionTextBlockStyle}"/>
     </StackPanel>
+    <Border
+        x:Name="TranscribeContainer"
+        Visibility="Collapsed"
+        CornerRadius="8"
+        Background="{ThemeResource SystemControlBackgroundBaseLowBrush}"
+        Margin="8,2,0,0"
+        VerticalAlignment="Top"
+        HorizontalAlignment="Right"
+        Grid.Column="2">
+        <Button
+            x:Name="TranscribeButton"
+            Click="TranscribeButton_Click"
+            MinWidth="34"
+            MinHeight="26"
+            Height="26"
+            Padding="6,0"
+            Background="Transparent"
+            Foreground="{ThemeResource MessageForegroundBrush}"
+            BorderThickness="0"
+            HorizontalContentAlignment="Center"
+            VerticalContentAlignment="Center"
+            AutomationProperties.Name="Transcribe">
+            <Grid>
+                <StackPanel x:Name="TranscribeIcon" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <Path
+                        Data="M 1,6 L 9,6 M 6,3 L 9,6 L 6,9"
+                        Width="10"
+                        Height="12"
+                        Stroke="{ThemeResource MessageForegroundBrush}"
+                        StrokeThickness="1.6"
+                        StrokeStartLineCap="Round"
+                        StrokeEndLineCap="Round"
+                        StrokeLineJoin="Round"
+                        VerticalAlignment="Center"
+                        Margin="0,0,2,0"/>
+                    <TextBlock
+                        Text="A"
+                        FontSize="13"
+                        FontWeight="Bold"
+                        Foreground="{ThemeResource MessageForegroundBrush}"
+                        VerticalAlignment="Center"/>
+                </StackPanel>
+                <Path
+                    x:Name="ChevronUpIcon"
+                    Visibility="Collapsed"
+                    Data="M 2,8.5 L 7,3.5 L 12,8.5"
+                    Width="14"
+                    Height="12"
+                    Stroke="{ThemeResource MessageForegroundBrush}"
+                    StrokeThickness="1.8"
+                    StrokeStartLineCap="Round"
+                    StrokeEndLineCap="Round"
+                    StrokeLineJoin="Round"
+                    VerticalAlignment="Center"
+                    HorizontalAlignment="Center"/>
+                <Path
+                    x:Name="ChevronDownIcon"
+                    Visibility="Collapsed"
+                    Data="M 2,3.5 L 7,8.5 L 12,3.5"
+                    Width="14"
+                    Height="12"
+                    Stroke="{ThemeResource MessageForegroundBrush}"
+                    StrokeThickness="1.8"
+                    StrokeStartLineCap="Round"
+                    StrokeEndLineCap="Round"
+                    StrokeLineJoin="Round"
+                    VerticalAlignment="Center"
+                    HorizontalAlignment="Center"/>
+            </Grid>
+        </Button>
+    </Border>
+    <TextBlock
+        x:Name="TranscriptText"
+        Visibility="Collapsed"
+        Margin="0,6,0,18"
+        TextWrapping="Wrap"
+        FontSize="14.5"
+        LineHeight="20"
+        Foreground="{ThemeResource MessageForegroundBrush}"
+        Grid.Row="1"
+        Grid.ColumnSpan="3"/>
 </Grid>

@@ -111,15 +111,42 @@
                     <ColumnDefinition/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock x:Name="HeaderLabel"
-                           Margin="0,0,0,2"
-                           Foreground="{ThemeResource MessageHeaderForegroundBrush}"
-                           Style="{StaticResource CaptionTextBlockStyle}"
-                           FontFamily="{ThemeResource EmojiThemeFontFamily}"
-                           TextTrimming="CharacterEllipsis"
-                           TextWrapping="NoWrap"
-                           FontWeight="SemiBold"
-                           Visibility="Collapsed"/>
+                <StackPanel Grid.Column="0">
+                    <TextBlock x:Name="HeaderLabel"
+                               Margin="0,0,0,2"
+                               Foreground="{ThemeResource MessageHeaderForegroundBrush}"
+                               Style="{StaticResource CaptionTextBlockStyle}"
+                               FontFamily="{ThemeResource EmojiThemeFontFamily}"
+                               TextTrimming="CharacterEllipsis"
+                               TextWrapping="NoWrap"
+                               FontWeight="SemiBold"
+                               Visibility="Collapsed"/>
+
+                    <StackPanel x:Name="ForwardPanel"
+                                Orientation="Horizontal"
+                                Margin="0,0,0,2"
+                                Visibility="Collapsed">
+                        <TextBlock x:Name="ForwardPrefix"
+                                   Foreground="{ThemeResource MessageHeaderForegroundBrush}"
+                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                   VerticalAlignment="Center"/>
+                        <controls:ProfilePicture x:Name="ForwardAvatar"
+                                                 Width="16"
+                                                 Height="16"
+                                                 Margin="0,0,4,0"
+                                                 VerticalAlignment="Center"
+                                                 IsHitTestVisible="False"
+                                                 IsTabStop="False"
+                                                 Visibility="Collapsed"/>
+                        <TextBlock x:Name="ForwardName"
+                                   Foreground="{ThemeResource MessageHeaderForegroundBrush}"
+                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                   FontFamily="{ThemeResource EmojiThemeFontFamily}"
+                                   TextTrimming="CharacterEllipsis"
+                                   TextWrapping="NoWrap"
+                                   VerticalAlignment="Center"/>
+                    </StackPanel>
+                </StackPanel>
 
                 <TextBlock x:Name="AdminLabel"
                            Text="{CustomResource ChatAdmin}"

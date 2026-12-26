@@ -380,19 +380,14 @@ namespace Khoilegram.ViewModels
             }
         }
 
-        public async void OpenLocation(Location location, string title)
+        public void OpenLocation(Location location, string title)
         {
-            var options = new Windows.System.LauncherOptions();
-            options.FallbackUri = new Uri(string.Format(CultureInfo.InvariantCulture, "https://www.google.com/maps/search/?api=1&query={0},{1}", location.Latitude, location.Longitude));
-
-            if (title != null)
+            Views.LocationViewPage.Show(new Views.LocationViewArgs
             {
-                await Windows.System.Launcher.LaunchUriAsync(new Uri(string.Format(CultureInfo.InvariantCulture, "bingmaps:?collection=point.{0}_{1}_{2}", location.Latitude, location.Longitude, WebUtility.UrlEncode(title))), options);
-            }
-            else
-            {
-                await Windows.System.Launcher.LaunchUriAsync(new Uri(string.Format(CultureInfo.InvariantCulture, "bingmaps:?collection=point.{0}_{1}", location.Latitude, location.Longitude)), options);
-            }
+                Location = location,
+                Title = title,
+                ProtoService = ProtoService
+            }, NavigationService);
         }
 
         public void OpenLiveLocation(MessageViewModel message)

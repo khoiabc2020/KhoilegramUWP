@@ -2,8 +2,8 @@
 param(
     [Parameter(Mandatory)]
     [string]$OutputRoot,
-    [string]$ExpectedTdlibVersion = "1.8.66",
-    [string]$ExpectedTdlibCommit = "022d60202e446ad1287b9fb68e687c8a0760788b",
+    [string]$ExpectedTdlibVersion = "1.8.72",
+    [string]$ExpectedTdlibCommit = "ba53e6aefe05047ca11c476bfad519c5d580e7d5",
     [ValidateSet("ARM", "x64")]
     [string]$Architecture = "ARM"
 )

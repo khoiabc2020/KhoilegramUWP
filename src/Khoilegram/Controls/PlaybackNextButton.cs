@@ -16,7 +16,7 @@ namespace Khoilegram.Controls
 
         public PlaybackNextButton()
         {
-            if (!Common.ApiInfo.IsFullExperience)
+            if (!Common.ApiInfo.CanUseDirectComposition)
             {
                 DefaultStyleKey = typeof(GlyphButton);
                 return;
@@ -46,7 +46,7 @@ namespace Khoilegram.Controls
 
         protected override void OnApplyTemplate()
         {
-            if (!Common.ApiInfo.IsFullExperience)
+            if (!Common.ApiInfo.CanUseDirectComposition)
             {
                 base.OnApplyTemplate();
                 return;

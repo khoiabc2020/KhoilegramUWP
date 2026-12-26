@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
+using Telegram.Td.Api;
 using Khoilegram.Common;
 using Khoilegram.Converters;
 using Khoilegram.Services;
@@ -37,7 +38,10 @@ namespace Khoilegram.Views.Settings
             preview.Clip = preview.Compositor.CreateInsetClip();
 
             Message1.Mockup(Strings.Resources.FontSizePreviewLine1, Strings.Resources.FontSizePreviewName, Strings.Resources.FontSizePreviewReply, false, DateTime.Now.AddSeconds(-25));
-            Message2.Mockup(Strings.Resources.FontSizePreviewLine2, true, DateTime.Now);
+            var previewFile = new File { Local = new LocalFile { Path = "ms-appx:///Assets/Mockup/theme_preview_image.jpg" } };
+            var previewPhoto = new Photo(false, null, new[] { new PhotoSize("i", previewFile, 500, 302, Array.Empty<int>()) });
+            var media = ModernTdlibCompatibility.CreateMessagePhoto(previewPhoto, new FormattedText());
+            Message2.Mockup(media, Strings.Resources.FontSizePreviewLine2, true, DateTime.Now);
 
             BackgroundPresenter.Update(ViewModel.SessionId, ViewModel.ProtoService, ViewModel.Aggregator);
 
@@ -113,6 +117,16 @@ namespace Khoilegram.Views.Settings
             return (percent / 100).ToString("P0", CultureInfo.CurrentCulture);
         }
 
+        private string FormatChatScale(double fontSize)
+        {
+            return (fontSize / Theme.DefaultMessageFontSize).ToString("P0", CultureInfo.CurrentCulture);
+        }
+
+        private void ResetChatSize_Click(object sender, RoutedEventArgs e)
+        {
+            ViewModel.FontSize = Theme.DefaultMessageFontSize;
+        }
+
         private SolidColorBrush ConvertAccent(IList<ThemeAccentInfo> accents, int index)
         {
             if (accents != null && accents.Count > index)
@@ -169,12 +183,7 @@ namespace Khoilegram.Views.Settings
 
         private void OnPropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
-            if (e.PropertyName.Equals("FontSize"))
-            {
-                Message1.UpdateMockup();
-                Message2.UpdateMockup();
-            }
-            else if (e.PropertyName.Equals("BubbleRadius"))
+            if (e.PropertyName.Equals("BubbleRadius"))
             {
                 Message1.UpdateMockup();
                 Message2.UpdateMockup();

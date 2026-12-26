@@ -89,6 +89,12 @@ namespace Khoilegram.Common
                 case RichTextDiff diff:
                     inner = diff.Text;
                     return true;
+                case RichTextTonAddress tonAddress:
+                    inner = tonAddress.Text;
+                    return true;
+                case RichTextButton button:
+                    inner = button.Button?.Text;
+                    return inner != null;
                 case RichTextCustomEmoji customEmoji:
                     plain = customEmoji.AlternativeText;
                     return true;
@@ -162,6 +168,108 @@ namespace Khoilegram.Common
             public bool NeedsFullView;
         }
 
+        public static bool UpdateFile(MessageRichMessage richMessage, File file)
+        {
+            if (richMessage?.Message?.Blocks == null || file == null)
+            {
+                return false;
+            }
+
+            return UpdateFileInBlocks(richMessage.Message.Blocks, file);
+        }
+
+        private static bool UpdateFileInBlocks(IList<PageBlock> blocks, File file)
+        {
+            var any = false;
+            foreach (var block in blocks)
+            {
+                switch (block)
+                {
+                    case PageBlockDocument document:
+                        if (document.Document != null && document.Document.UpdateFile(file))
+                        {
+                            any = true;
+                        }
+                        break;
+                    case PageBlockBlockQuote blockQuote:
+                        if (blockQuote.Blocks != null && UpdateFileInBlocks(blockQuote.Blocks, file))
+                        {
+                            any = true;
+                        }
+                        break;
+                    case PageBlockExpandableBlockQuote expandableBlockQuote:
+                        if (expandableBlockQuote.Blocks != null && UpdateFileInBlocks(expandableBlockQuote.Blocks, file))
+                        {
+                            any = true;
+                        }
+                        break;
+                    case PageBlockDetails details:
+                        if (details.Blocks != null && UpdateFileInBlocks(details.Blocks, file))
+                        {
+                            any = true;
+                        }
+                        break;
+                    case PageBlockList list:
+                        if (list.Items != null)
+                        {
+                            foreach (var item in list.Items)
+                            {
+                                if (item?.Blocks != null && UpdateFileInBlocks(item.Blocks, file))
+                                {
+                                    any = true;
+                                }
+                            }
+                        }
+                        break;
+                    case PageBlockCollage collage:
+                        if (collage.Blocks != null && UpdateFileInBlocks(collage.Blocks, file))
+                        {
+                            any = true;
+                        }
+                        break;
+                    case PageBlockSlideshow slideshow:
+                        if (slideshow.Blocks != null && UpdateFileInBlocks(slideshow.Blocks, file))
+                        {
+                            any = true;
+                        }
+                        break;
+                    case PageBlockCover cover:
+                        if (cover.Cover != null && UpdateFileInBlocks(new[] { cover.Cover }, file))
+                        {
+                            any = true;
+                        }
+                        break;
+                }
+            }
+
+            return any;
+        }
+
+        public static void UpdateFile(Span span, MessageViewModel message, File file)
+        {
+            if (span?.Inlines == null || message == null || file == null)
+            {
+                return;
+            }
+
+            UpdateFileInInlines(span.Inlines, message, file);
+        }
+
+        private static void UpdateFileInInlines(InlineCollection inlines, MessageViewModel message, File file)
+        {
+            foreach (var inline in inlines)
+            {
+                if (inline is InlineUIContainer container && container.Child is Controls.Messages.Content.DocumentContent doc)
+                {
+                    doc.UpdateFile(message, file);
+                }
+                else if (inline is Span childSpan)
+                {
+                    UpdateFileInInlines(childSpan.Inlines, message, file);
+                }
+            }
+        }
+
         public static bool Render(MessageViewModel message, Span span, RichMessage rich, Brush linkBrush)
         {
             if (rich?.Blocks == null || rich.Blocks.Count == 0)
@@ -221,7 +329,10 @@ namespace Khoilegram.Common
             var inner = new Span();
             style?.Invoke(inner);
             span.Inlines.Add(inner);
+            // Isolate each block so an RTL post does not reorder an adjacent LTR paragraph.
+            inner.Inlines.Add(new Run { Text = "\u2068" });
             RenderText(context, text, inner, false);
+            inner.Inlines.Add(new Run { Text = "\u2069" });
         }
 
         private static void RenderBlock(RenderContext context, Span span, PageBlock block, bool tight = false)
@@ -287,6 +398,17 @@ namespace Khoilegram.Common
                     AddTextBlock(context, span, blockQuote.Credit, x => x.FontWeight = FontWeights.SemiBold, true);
                     context.QuoteDepth--;
                     break;
+                case PageBlockExpandableBlockQuote expandableBlockQuote:
+                    context.QuoteDepth++;
+                    var firstExpandableQuoted = true;
+                    foreach (var inner in expandableBlockQuote.Blocks)
+                    {
+                        RenderBlock(context, span, inner, firstExpandableQuoted ? tight : true);
+                        firstExpandableQuoted = false;
+                    }
+                    AddTextBlock(context, span, expandableBlockQuote.Credit, x => x.FontWeight = FontWeights.SemiBold, true);
+                    context.QuoteDepth--;
+                    break;
                 case PageBlockPullQuote pullQuote:
                     context.QuoteDepth++;
                     AddTextBlock(context, span, pullQuote.Text, x => x.FontStyle = FontStyle.Italic, tight);
@@ -317,6 +439,23 @@ namespace Khoilegram.Common
                 case PageBlockAudio audio:
                     AddMediaBlock(context, span, Strings.Resources.AttachMusic, audio.Caption, tight);
                     break;
+                case PageBlockDocument document:
+                    if (document.Document?.DocumentValue != null)
+                    {
+                        BeginBlock(context, span, tight);
+                        var docControl = new Controls.Messages.Content.DocumentContent(context.Message, document.Document)
+                        {
+                            Margin = new Thickness(0, 2, 0, 2),
+                            HorizontalAlignment = HorizontalAlignment.Left
+                        };
+                        span.Inlines.Add(new InlineUIContainer { Child = docControl });
+                        AddCaption(context, span, document.Caption, true);
+                    }
+                    else
+                    {
+                        AddMediaBlock(context, span, Strings.Resources.AttachDocument, document.Caption, tight);
+                    }
+                    break;
                 case PageBlockVoiceNote voiceNote:
                     AddMediaBlock(context, span, Strings.Resources.AttachAudio, voiceNote.Caption, tight);
                     break;
@@ -336,7 +475,39 @@ namespace Khoilegram.Common
                     AddMediaBlock(context, span, string.IsNullOrEmpty(embeddedPost.Author) ? Strings.Resources.InstantView : embeddedPost.Author, embeddedPost.Caption, tight);
                     break;
                 case PageBlockTable table:
-                    AddMediaBlock(context, span, table.Caption.IsNullOrEmpty() ? Strings.Resources.InstantView : table.Caption.ToPlainText(), null, tight);
+                    if (table.Cells != null && table.Cells.Count > 0)
+                    {
+                        if (!table.Caption.IsNullOrEmpty())
+                        {
+                            AddTextBlock(context, span, table.Caption, x => x.FontWeight = FontWeights.SemiBold, tight);
+                        }
+                        foreach (var row in table.Cells)
+                        {
+                            if (row == null || row.Count == 0)
+                            {
+                                continue;
+                            }
+                            BeginBlock(context, span, true);
+                            var firstCell = true;
+                            foreach (var cell in row)
+                            {
+                                if (!firstCell)
+                                {
+                                    span.Inlines.Add(new Run { Text = " | " });
+                                }
+                                firstCell = false;
+                                if (cell?.Text != null && !cell.Text.IsNullOrEmpty())
+                                {
+                                    var targetSpan = cell.IsHeader ? AddStyled(span, x => x.FontWeight = FontWeights.SemiBold) : span;
+                                    RenderText(context, cell.Text, targetSpan, false);
+                                }
+                            }
+                        }
+                    }
+                    else
+                    {
+                        AddMediaBlock(context, span, table.Caption.IsNullOrEmpty() ? Strings.Resources.InstantView : table.Caption.ToPlainText(), null, tight);
+                    }
                     break;
                 case PageBlockRelatedArticles relatedArticles:
                     AddTextBlock(context, span, relatedArticles.Header, x => x.FontWeight = FontWeights.SemiBold, tight);
@@ -353,6 +524,38 @@ namespace Khoilegram.Common
                         var username = chatLink.Username;
                         AddActionLink(context, span, chatLink.Title ?? "@" + username, () => context.Message.Delegate?.OpenUsername(username));
                     }
+                    break;
+                case PageBlockButtonRow buttonRow:
+                    if (buttonRow.Buttons != null && buttonRow.Buttons.Count > 0)
+                    {
+                        BeginBlock(context, span, tight);
+                        var firstBtn = true;
+                        foreach (var btn in buttonRow.Buttons)
+                        {
+                            var btnLabel = btn?.Text?.ToPlainText();
+                            if (string.IsNullOrWhiteSpace(btnLabel))
+                            {
+                                continue;
+                            }
+                            if (!firstBtn)
+                            {
+                                span.Inlines.Add(new Run { Text = "  " });
+                            }
+                            firstBtn = false;
+                            if (btn.Type is InlineKeyboardButtonTypeUrl urlBtn && !string.IsNullOrEmpty(urlBtn.Url))
+                            {
+                                var targetUrl = urlBtn.Url;
+                                AddActionLink(context, span, "[" + btnLabel + "]", () => context.Message.Delegate?.OpenUrl(targetUrl, true));
+                            }
+                            else
+                            {
+                                AddActionLink(context, span, "[" + btnLabel + "]", () => context.Message.Delegate?.OpenRichMessage(context.Message));
+                            }
+                        }
+                    }
+                    break;
+                case PageBlockUnsupported _:
+                    context.NeedsFullView = true;
                     break;
                 default:
                     context.NeedsFullView = true;
@@ -596,8 +799,8 @@ namespace Khoilegram.Common
         }
 
         private const int PreferredSourceWidth = 800;
-        private const double MaxImageWidth = 260;
-        private const double MaxImageHeight = 360;
+        private const double MaxImageWidth = 312;
+        private const double MaxImageHeight = 420;
 
         private static void AddImage(RenderContext context, Span span, File file, int sourceWidth, int sourceHeight)
         {
@@ -755,7 +958,7 @@ namespace Khoilegram.Common
                     RenderText(context, superscript.Text, AddStyled(span, x => Typography.SetVariants(x, FontVariants.Superscript)), inLink);
                     break;
                 case RichTextMarked marked:
-                    RenderText(context, marked.Text, span, inLink);
+                    RenderText(context, marked.Text, AddStyled(span, x => x.Foreground = context.LinkBrush), inLink);
                     break;
                 case RichTextUrl url:
                     var target = url.Url;
@@ -766,7 +969,15 @@ namespace Khoilegram.Common
                     AddLink(context, span, email.Text, inLink, () => message.Delegate?.OpenUrl("mailto:" + address, false));
                     break;
                 case RichTextPhoneNumber phoneNumber:
-                    RenderText(context, phoneNumber.Text, span, inLink);
+                    var phone = phoneNumber.PhoneNumber;
+                    if (!string.IsNullOrEmpty(phone))
+                    {
+                        AddLink(context, span, phoneNumber.Text, inLink, () => message.Delegate?.OpenUrl("tel:" + phone, false));
+                    }
+                    else
+                    {
+                        RenderText(context, phoneNumber.Text, span, inLink);
+                    }
                     break;
                 case RichTextMention mention:
                     var username = mention.Username;
@@ -796,7 +1007,22 @@ namespace Khoilegram.Common
                     RenderText(context, anchorLink.Text, span, inLink);
                     break;
                 case RichTextAnchor _:
-                case RichTextIcon _:
+                    break;
+                case RichTextIcon icon:
+                    if (!inLink && icon.Document?.DocumentValue != null)
+                    {
+                        var file = icon.Document.MimeType?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) == true
+                            ? icon.Document.DocumentValue : icon.Document.Thumbnail?.File;
+                        var height = Math.Max(12, Math.Min(28, icon.Height));
+                        var width = icon.Width > 0 && icon.Height > 0
+                            ? Math.Max(8, Math.Min(56, (double)icon.Width * height / icon.Height)) : height;
+                        if (file != null)
+                        {
+                            var image = new Image { Width = width, Height = height, Stretch = Stretch.Uniform, IsHitTestVisible = false };
+                            span.Inlines.Add(new InlineUIContainer { Child = image });
+                            LoadImage(message.ProtoService, file, image, (int)Math.Ceiling(width));
+                        }
+                    }
                     break;
                 default:
                     if (TryUnwrap(text, out RichText inner, out string replacement))

@@ -40,7 +40,7 @@ namespace Khoilegram.Views.Settings
             {
                 Logs.PushDiagnostics.Write("device.qr", "stage=open_requested");
                 var code = await new DeviceQrPopup().ScanAsync();
-                Logs.PushDiagnostics.Write("device.qr", code == null ? "stage=scan_complete;result=closed" : "stage=scan_complete;result=decoded");
+                Logs.PushDiagnostics.Write("device.qr", code == null ? $"stage=scan_complete;result=closed;loaded={_isPageLoaded}" : $"stage=scan_complete;result=decoded;loaded={_isPageLoaded}");
                 if (code == null || !_isPageLoaded)
                 {
                     return;
@@ -51,11 +51,15 @@ namespace Khoilegram.Views.Settings
                     Strings.Resources.Devices, locale.GetString("Additional.DeviceQrLink"), Strings.Resources.Cancel);
                 if (result == ContentDialogResult.Primary && _isPageLoaded)
                 {
-                    var success = await ViewModel.LinkDeviceAsync(code);
+                    var linked = await ViewModel.LinkDeviceAsync(code);
                     if (_isPageLoaded)
                     {
-                        await MessagePopup.ShowAsync(locale.GetString(success ? "Additional.DeviceQrLinked" : "Additional.DeviceQrFailed"),
-                            Strings.Resources.Devices, Strings.Resources.OK);
+                        var message = linked.success
+                            ? locale.GetString("Additional.DeviceQrLinked")
+                            : (!string.IsNullOrWhiteSpace(linked.error)
+                                ? locale.GetString("Additional.DeviceQrFailed") + "\n(" + linked.error + ")"
+                                : locale.GetString("Additional.DeviceQrFailed"));
+                        await MessagePopup.ShowAsync(message, Strings.Resources.Devices, Strings.Resources.OK);
                     }
                 }
             }

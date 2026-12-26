@@ -364,6 +364,8 @@ namespace Khoilegram.Controls
 
         #endregion
 
+        private bool _loggedFirstChatRow;
+
         private void OnContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
         {
             if (args.InRecycleQueue)
@@ -390,6 +392,11 @@ namespace Khoilegram.Controls
                 content.UpdateService(ViewModel.ProtoService, ViewModel);
                 content.UpdateViewState(chat, SelectedItem2 == args.Item && SelectionMode2 == ListViewSelectionMode.Single, _viewState == MasterDetailState.Compact, ViewModel.Settings.UseThreeLinesLayout);
                 content.UpdateChat(ViewModel.ProtoService, ViewModel, chat, ViewModel.Items.ChatList, loadPhoto: false);
+                if (!_loggedFirstChatRow && ViewModel.Items.ChatList is ChatListMain)
+                {
+                    _loggedFirstChatRow = true;
+                    Logs.PushDiagnostics.Write("startup.chats", $"stage=first_row_bound;items={Items.Count}");
+                }
                 args.RegisterUpdateCallback(OnContainerContentChanging);
                 content.SetSelectionMode(SelectionMode2, false);
                 ConfigureMobileHitTarget(content);

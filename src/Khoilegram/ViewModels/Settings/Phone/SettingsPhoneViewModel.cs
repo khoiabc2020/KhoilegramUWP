@@ -74,8 +74,7 @@ namespace Khoilegram.ViewModels.Settings
         public RelayCommand SendCommand { get; }
         private async void SendExecute()
         {
-            var phoneNumber = _phoneNumber?.Trim('+').Replace(" ", string.Empty);
-            if (string.IsNullOrEmpty(phoneNumber))
+            if (!Khoilegram.Common.PhoneNumber.TryGetInputDigits(_phoneNumber, out var phoneNumber) || phoneNumber.Length == 0)
             {
                 RaisePropertyChanged("PHONE_NUMBER_INVALID");
                 return;

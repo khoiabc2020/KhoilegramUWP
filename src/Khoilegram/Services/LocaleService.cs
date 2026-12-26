@@ -38,13 +38,15 @@ namespace Khoilegram.Services
         private readonly ResourceLoader _loader;
         private readonly ResourceLoader _loaderAdditional;
 
-        private static readonly Regex ArgumentPattern = new Regex("%([0-9]+)\\$[ds]");
+        private static readonly Regex ArgumentPattern = new Regex("%%|%(?:([1-9][0-9]*)\\$)?[ds]");
+        private static readonly string[] PluralSuffixes = { "Zero", "One", "Two", "Few", "Many", "Other" };
         private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, string>> _languagePack =
             new ConcurrentDictionary<string, ConcurrentDictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
         private readonly SemaphoreSlim _languageChange = new SemaphoreSlim(1, 1);
         private ResourceContext _resourceContext;
         private string _languageCode;
         private string _languagePlural;
+        private string _languageBaseCode;
 
         private string _languagePath;
 
@@ -57,7 +59,8 @@ namespace Khoilegram.Services
 
             _languageCode = SettingsService.Current.LanguagePackId;
             _languagePlural = SettingsService.Current.LanguagePluralId;
-            _resourceContext = CreateResourceContext(_languageCode, _languagePlural);
+            _languageBaseCode = SettingsService.Current.LanguageBasePackId;
+            _resourceContext = CreateResourceContext(_languageCode, _languageBaseCode, _languagePlural);
 
             Locale.SetRules(_languagePlural);
         }
@@ -67,12 +70,13 @@ namespace Khoilegram.Services
 
         public string Language => _languageCode;
 
-        private static ResourceContext CreateResourceContext(string code, string fallbackCode)
+        private static ResourceContext CreateResourceContext(string code, string baseCode, string pluralCode)
         {
             var context = ResourceContext.GetForViewIndependentUse().Clone();
-            context.Languages = new[] { code, fallbackCode, "en" }
+            context.Languages = new[] { code, baseCode, pluralCode, "en" }
                 .Where(value => !string.IsNullOrEmpty(value) && Windows.Globalization.Language.IsWellFormed(value))
-                .Select(value => value == "vi" ? "vi-VN" : value == "zh-hans" ? "zh-CN" : value)
+                .Select(value => string.Equals(value, "vi", StringComparison.OrdinalIgnoreCase) ? "vi-VN" :
+                    string.Equals(value, "zh-hans", StringComparison.OrdinalIgnoreCase) ? "zh-CN" : value)
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             return context;
         }
@@ -117,11 +121,14 @@ namespace Khoilegram.Services
                     changed.Add(client);
                 }
 
-                _resourceContext = CreateResourceContext(info.Id, string.IsNullOrEmpty(info.BaseLanguagePackId) ? info.PluralCode : info.BaseLanguagePackId);
+                _resourceContext = CreateResourceContext(info.Id, info.BaseLanguagePackId, info.PluralCode);
                 _languageCode = info.Id;
                 _languagePlural = info.PluralCode;
+                _languageBaseCode = info.BaseLanguagePackId;
+                _languagePack.TryRemove(info.Id, out _);
                 SettingsService.Current.LanguagePackId = info.Id;
                 SettingsService.Current.LanguagePluralId = info.PluralCode;
+                SettingsService.Current.LanguageBasePackId = info.BaseLanguagePackId ?? string.Empty;
                 Locale.SetRules(info.PluralCode);
                 return new Ok();
             }
@@ -369,7 +376,7 @@ namespace Khoilegram.Services
                 return value;
             }
 
-            var result = Client.Execute(new GetLanguagePackString(_languagePath, "android", code, key));
+            var result = GetRemoteString(code, key);
             if (result is LanguagePackStringValueOrdinary ordinary)
             {
                 return values[key] = GetValue(ordinary.Value);
@@ -390,7 +397,8 @@ namespace Khoilegram.Services
 
         public string GetString(string key, int quantity)
         {
-            var selector = key + StringForQuantity(quantity);
+            var suffix = StringForQuantity(quantity);
+            var selector = PluralCacheKey(key, suffix);
 
             var code = _languageCode;
             var values = GetLanguagePack(code);
@@ -399,64 +407,75 @@ namespace Khoilegram.Services
                 return value;
             }
 
-            var result = Client.Execute(new GetLanguagePackString(_languagePath, "android", code, key));
+            var result = GetRemoteString(code, key);
             if (result is LanguagePackStringValuePluralized pluralized)
             {
-                values[key + "Zero"] = GetValue(pluralized.ZeroValue);
-                values[key + "One"] = GetValue(pluralized.OneValue);
-                values[key + "Two"] = GetValue(pluralized.TwoValue);
-                values[key + "Few"] = GetValue(pluralized.FewValue);
-                values[key + "Many"] = GetValue(pluralized.ManyValue);
-                values[key + "Other"] = GetValue(pluralized.OtherValue);
-
-                switch (quantity)
-                {
-                    case QUANTITY_ZERO:
-                        return GetValue(pluralized.ZeroValue);
-                    case QUANTITY_ONE:
-                        return GetValue(pluralized.OneValue);
-                    case QUANTITY_TWO:
-                        return GetValue(pluralized.TwoValue);
-                    case QUANTITY_FEW:
-                        return GetValue(pluralized.FewValue);
-                    case QUANTITY_MANY:
-                        return GetValue(pluralized.ManyValue);
-                    default:
-                        return GetValue(pluralized.OtherValue);
-                }
+                CachePlural(values, key, pluralized);
+                if (values.TryGetValue(selector, out var translated))
+                    return translated;
             }
 
 #if zDEBUG
-            var text = _loader.GetString(selector);
+            var text = _loader.GetString(key + suffix);
             if (text.Length > 0)
             {
                 return text;
             }
 
-            return selector;
+            return key + suffix;
 #else
-            return values.GetOrAdd(selector, entry => GetBundledString("Resources", entry, _loader));
+            return values.GetOrAdd(selector, _ =>
+            {
+                var text = GetBundledString("Resources", key + suffix, _loader);
+                return string.IsNullOrEmpty(text) ? GetBundledString("Resources", key + "Other", _loader) : text;
+            });
 #endif
+        }
+
+        private BaseObject GetRemoteString(string code, string key)
+        {
+            var value = Client.Execute(new GetLanguagePackString(_languagePath, "android", code, key));
+            if ((value is Error || value is LanguagePackStringValueDeleted) &&
+                !string.IsNullOrEmpty(_languageBaseCode) &&
+                !string.Equals(code, _languageBaseCode, StringComparison.OrdinalIgnoreCase))
+                return Client.Execute(new GetLanguagePackString(_languagePath, "android", _languageBaseCode, key));
+            return value;
+        }
+
+        private static string PluralCacheKey(string key, string suffix) => "plural:" + key + ":" + suffix;
+
+        private void CachePlural(ConcurrentDictionary<string, string> values, string key, LanguagePackStringValuePluralized pluralized)
+        {
+            var forms = new[] { pluralized.ZeroValue, pluralized.OneValue, pluralized.TwoValue,
+                pluralized.FewValue, pluralized.ManyValue, pluralized.OtherValue };
+            for (var index = 0; index < forms.Length; index++)
+            {
+                var form = string.IsNullOrEmpty(forms[index]) ? pluralized.OtherValue : forms[index];
+                var translated = string.IsNullOrEmpty(form)
+                    ? GetBundledString("Resources", key + PluralSuffixes[index], _loader)
+                    : GetValue(form);
+                values[PluralCacheKey(key, PluralSuffixes[index])] = translated;
+            }
         }
 
         private string GetValue(string value)
         {
+            if (string.IsNullOrEmpty(value)) return string.Empty;
             if (value.StartsWith("\"") && value.EndsWith("\""))
             {
                 value = value.Trim('"');
             }
 
-            value = value.Replace("%%", "%");
-            value = value.Replace("%s", "{0}");
-
             if (value.IndexOf('%') < 0)
             {
                 return value;
             }
+            var nextArgument = 0;
             return ArgumentPattern.Replace(value, match =>
             {
-                var index = int.Parse(match.Groups[1].Value);
-                return "{" + (index - 1) + "}";
+                if (match.Value == "%%") return "%";
+                var index = match.Groups[1].Success ? int.Parse(match.Groups[1].Value) - 1 : nextArgument++;
+                return "{" + index + "}";
             });
         }
 
@@ -464,6 +483,10 @@ namespace Khoilegram.Services
 
         public void Handle(UpdateLanguagePackStrings update)
         {
+            if (string.Equals(update.LanguagePackId, _languageBaseCode, StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(update.LanguagePackId, _languageCode, StringComparison.OrdinalIgnoreCase))
+                _languagePack.TryRemove(_languageCode, out _);
+
             var values = GetLanguagePack(update.LanguagePackId);
 
             foreach (var value in update.Strings)
@@ -474,15 +497,12 @@ namespace Khoilegram.Services
                         values[value.Key] = GetValue(ordinary.Value);
                         break;
                     case LanguagePackStringValuePluralized pluralized:
-                        values[value.Key + "Zero"] = GetValue(pluralized.ZeroValue);
-                        values[value.Key + "One"] = GetValue(pluralized.OneValue);
-                        values[value.Key + "Two"] = GetValue(pluralized.TwoValue);
-                        values[value.Key + "Few"] = GetValue(pluralized.FewValue);
-                        values[value.Key + "Many"] = GetValue(pluralized.ManyValue);
-                        values[value.Key + "Other"] = GetValue(pluralized.OtherValue);
+                        CachePlural(values, value.Key, pluralized);
                         break;
                     case LanguagePackStringValueDeleted _:
                         values.TryRemove(value.Key, out _);
+                        foreach (var suffix in PluralSuffixes)
+                            values.TryRemove(PluralCacheKey(value.Key, suffix), out _);
                         break;
                 }
             }

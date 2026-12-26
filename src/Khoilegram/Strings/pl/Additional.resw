@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -303,4 +303,16 @@
   </data>
   <data name="TransparentTabBars" xml:space="preserve"><value>Półprzezroczyste paski kart</value></data>
   <data name="ReduceEffects" xml:space="preserve"><value>Ogranicz efekty</value></data>
+  <data name="LiveTile" xml:space="preserve"><value>Live Tile</value></data>
+  <data name="LiveTileEnabled" xml:space="preserve"><value>Wyświetlaj wiadomości na dynamicznym kafelku</value></data>
+  <data name="StorageShowMoreChats" xml:space="preserve"><value>Pokaż więcej czatów</value></data>
+  <data name="StorageCacheLimit" xml:space="preserve"><value>Limit pamięci podręcznej multimediów</value></data>
+  <data name="StorageCacheLimitDefault" xml:space="preserve"><value>Domyślnie</value></data>
+  <data name="StorageCachedMedia" xml:space="preserve"><value>Multimedia w pamięci podręcznej</value></data>
+  <data name="StorageByChat" xml:space="preserve"><value>Pamięć według czatu</value></data>
+  <data name="StorageNoRemovableCache" xml:space="preserve"><value>Brak multimediów do usunięcia z pamięci podręcznej.</value></data>
+  <data name="StorageFreed" xml:space="preserve"><value>Zwolniono {0} miejsca zajmowanego przez multimedia.</value></data>
+  <data name="ComposerSendAs" xml:space="preserve">
+    <value>Wyślij jako</value>
+  </data>
 </root>

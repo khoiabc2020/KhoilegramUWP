@@ -19,6 +19,23 @@ namespace Khoilegram.Common
 
         private readonly ApplicationDataContainer isolatedStore;
 
+        internal const double MinimumMessageFontSize = 12;
+        internal const double MaximumMessageFontSize = 18;
+        internal static double DefaultMessageFontSize { get; } = ApiInfo.IsUniversalApiContract7Present ? 14d : 15d;
+        internal static double ChatMediaScale => (Current?.MessageFontSize ?? DefaultMessageFontSize) / DefaultMessageFontSize;
+        internal double MessageFontSize { get; private set; } = DefaultMessageFontSize;
+        internal event EventHandler MessageSizeChanged;
+
+        internal void SetMessageFontSize(double value)
+        {
+            var size = Math.Round(Math.Max(MinimumMessageFontSize, Math.Min(MaximumMessageFontSize, value)));
+            if (MessageFontSize == size) return;
+
+            AddOrUpdateValue(nameof(MessageFontSize), size);
+            MessageFontSize = size;
+            MessageSizeChanged?.Invoke(this, EventArgs.Empty);
+        }
+
 #if MODERN_TDLIB
         public const string FluentEmojiSetId = "fluent";
         public const string SystemEmojiSetId = "microsoft";
@@ -91,7 +108,9 @@ namespace Khoilegram.Common
 
                 this.Add("MessageServiceBackgroundColor", GetColorOrDefault("MessageServiceBackgroundBrush", Color.FromArgb(0x66, 0x7A, 0x8A, 0x96)));
 
-                this.Add("MessageFontSize", GetValueOrDefault("MessageFontSize", ApiInfo.IsUniversalApiContract7Present ? 14d : 15d));
+                var messageFontSize = GetValueOrDefault(nameof(MessageFontSize), DefaultMessageFontSize);
+                MessageFontSize = Math.Round(Math.Max(MinimumMessageFontSize, Math.Min(MaximumMessageFontSize, messageFontSize)));
+                this.Add(nameof(MessageFontSize), MessageFontSize);
 
 #if MODERN_TDLIB
                 // Resolved in its own scope so neither an earlier failure in this constructor

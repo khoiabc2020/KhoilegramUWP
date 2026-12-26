@@ -2,9 +2,12 @@
 using System;
 using System.Linq;
 using System.Numerics;
-using System.Reactive.Linq;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Threading;
 using System.Threading.Tasks;
 using Telegram.Td.Api;
+using Khoilegram.Collections;
 using Khoilegram.Common;
 using Khoilegram.Controls;
 using Khoilegram.ViewModels;
@@ -24,9 +27,17 @@ namespace Khoilegram.Views.Popups
     public sealed partial class SendLocationPopup : ContentPopup
     {
         public SendLocationViewModel ViewModel => DataContext as SendLocationViewModel;
+        private ListView SearchResultsList => FindName("SearchResults") as ListView;
 
         private MapIcon userPos;
-        private Geoposition _lastPosition;
+        private readonly DispatcherTimer _centerTimer;
+        private readonly DispatcherTimer _searchTimer;
+        private int _searchGeneration;
+        private int _addressGeneration;
+        private CancellationTokenSource _lifetime;
+        private bool _mapInitialized;
+        private bool _parallaxInitialized;
+        private bool _locating;
 
         public InputMessageContent Media { get; private set; }
 
@@ -57,36 +68,172 @@ namespace Khoilegram.Views.Popups
             //SecondaryButtonText = Strings.Resources.Cancel;
 
             Loaded += OnLoaded;
+            Unloaded += OnUnloaded;
+            Closed += (_, __) => StopLocationWork();
 
-            var observable = Observable.FromEventPattern<object>(mMap, "CenterChanged");
-            var throttled = observable.Throttle(TimeSpan.FromMilliseconds(500)).ObserveOnDispatcher().Subscribe(async x =>
-            {
-                await UpdateLocationAsync(mMap.Center);
-            });
-
-            var observable1 = Observable.FromEventPattern<TextChangedEventArgs>(SearchField, "TextChanged");
-            var throttled1 = observable1.Throttle(TimeSpan.FromMilliseconds(Constants.TypingTimeout)).ObserveOnDispatcher().Subscribe(x =>
-            {
-                if (string.IsNullOrWhiteSpace(SearchField.Text))
-                {
-                    ViewModel.Search = null;
-                }
-                else
-                {
-                    ViewModel.Find(SearchField.Text);
-                }
-            });
+            _centerTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+            _centerTimer.Tick += CenterTimer_Tick;
+            _searchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(Constants.TypingTimeout) };
+            _searchTimer.Tick += SearchTimer_Tick;
         }
 
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
-            InitializeMap();
+            if (_lifetime != null) return;
+            _lifetime = new CancellationTokenSource();
+            mMap.CenterChanged += Map_CenterChanged;
+            SearchField.TextChanged += SearchField_TextChanged;
+            if (!_mapInitialized)
+            {
+                _mapInitialized = true;
+                InitializeMap();
+            }
+            else
+            {
+                LayoutMap();
+            }
+            FindLocation();
             SizeChanged += OnSizeChanged;
+        }
+
+        private void OnUnloaded(object sender, RoutedEventArgs e)
+        {
+            StopLocationWork();
+        }
+
+        private void StopLocationWork()
+        {
+            var lifetime = _lifetime;
+            if (lifetime == null) return;
+            _lifetime = null;
+            lifetime.Cancel();
+            lifetime.Dispose();
+            _centerTimer.Stop();
+            _searchTimer.Stop();
+            ++_searchGeneration;
+            ++_addressGeneration;
+            mMap.CenterChanged -= Map_CenterChanged;
+            SearchField.TextChanged -= SearchField_TextChanged;
+            SizeChanged -= OnSizeChanged;
+            if (_parallaxInitialized)
+            {
+                ElementCompositionPreview.GetElementVisual(MapPresenter).StopAnimation("Offset.Y");
+                _parallaxInitialized = false;
+            }
+        }
+
+        private void Map_CenterChanged(object sender, object e) => _centerTimer?.Start();
+
+        private async void CenterTimer_Tick(object sender, object e)
+        {
+            _centerTimer.Stop();
+            if (mMap.Center != null) await UpdateLocationAsync(mMap.Center);
+        }
+
+        private void SearchField_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            _searchTimer.Stop();
+            ++_searchGeneration;
+            LocationSearchEmpty.Visibility = Visibility.Collapsed;
+            ViewModel.Search = null;
+            var query = SearchField.Text?.Trim();
+            if (string.IsNullOrEmpty(query))
+            {
+                SearchResultsList.Visibility = Visibility.Collapsed;
+                NearbyList.Visibility = Visibility.Visible;
+                return;
+            }
+
+            SearchResultsList.Visibility = Visibility.Visible;
+            NearbyList.Visibility = Visibility.Collapsed;
+            _searchTimer.Start();
+        }
+
+        private async void SearchTimer_Tick(object sender, object e)
+        {
+            _searchTimer.Stop();
+            var query = SearchField.Text?.Trim();
+            var generation = ++_searchGeneration;
+            if (string.IsNullOrWhiteSpace(query) || _lifetime == null) return;
+            var token = _lifetime.Token;
+
+            try
+            {
+                var venues = new MvxObservableCollection<Venue>();
+                var parts = query.Split(',');
+                if (parts.Length == 2 &&
+                    double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var latitude) &&
+                    double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var longitude) &&
+                    latitude >= -90 && latitude <= 90 && longitude >= -180 && longitude <= 180)
+                {
+                    venues.Add(new Venue
+                    {
+                        Id = query,
+                        Title = query,
+                        Provider = "windows.maps",
+                        Location = new Location(latitude, longitude, 0)
+                    });
+                    ViewModel.Search = venues;
+                    return;
+                }
+                using (var request = CancellationTokenSource.CreateLinkedTokenSource(token))
+                {
+                    request.CancelAfter(TimeSpan.FromSeconds(8));
+                    var response = await MapLocationFinder.FindLocationsAsync(query, mMap.Center, 10).AsTask(request.Token);
+                if (token.IsCancellationRequested || generation != _searchGeneration) return;
+
+                if (response.Status == MapLocationFinderStatus.Success)
+                {
+                    foreach (var item in response.Locations)
+                    {
+                        var position = item.Point.Position;
+                        venues.Add(new Venue
+                        {
+                            Id = string.Format(CultureInfo.InvariantCulture, "{0:F6},{1:F6}", position.Latitude, position.Longitude),
+                            Title = item.DisplayName,
+                            Address = item.Address?.FormattedAddress ?? string.Empty,
+                            Provider = "windows.maps",
+                            Location = new Location(position.Latitude, position.Longitude, 0)
+                        });
+                    }
+                }
+
+                    ViewModel.Search = venues;
+                    LocationSearchEmpty.Visibility = venues.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                }
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+            }
+            catch (Exception error)
+            {
+                Logs.PushDiagnostics.Write("location.search", $"result=error;hresult=0x{error.HResult:X8}");
+                if (!token.IsCancellationRequested && generation == _searchGeneration)
+                {
+                    ViewModel.Search = new MvxObservableCollection<Venue>();
+                    LocationSearchEmpty.Visibility = Visibility.Visible;
+                }
+            }
+        }
+
+        private async void OpenLocationSearch_Click(object sender, RoutedEventArgs e)
+        {
+            var query = SearchField.Text?.Trim();
+            if (string.IsNullOrWhiteSpace(query)) return;
+            try
+            {
+                await Windows.System.Launcher.LaunchUriAsync(new Uri(
+                    "https://www.google.com/maps/search/?api=1&query=" + Uri.EscapeDataString(query)));
+            }
+            catch (Exception error)
+            {
+                Logs.PushDiagnostics.WriteException("location.search.external", error);
+            }
         }
 
         private void OnSizeChanged(object sender, SizeChangedEventArgs e)
         {
-            InitializeMap();
+            LayoutMap();
         }
 
         private void BtnLayerChange_Click(object sender, RoutedEventArgs e)
@@ -104,97 +251,88 @@ namespace Khoilegram.Views.Popups
         // Init map
         private void InitializeMap()
         {
-            var space = (ActualHeight * 40) / 100;
-
-            MapPresenter.Height = ActualHeight;
-            MapPresenter.Margin = new Thickness(0, -(space / 2), 0, -(space / 2));
-
-            var scrollingHost = NearbyList.Descendants<ScrollViewer>().FirstOrDefault() as ScrollViewer;
-
-            var scrollerViewerManipulation = ElementCompositionPreview.GetScrollViewerManipulationPropertySet(scrollingHost);
-
-            var compositor = scrollerViewerManipulation.Compositor;
-
-            var expression = compositor.CreateExpressionAnimation("-(ScrollManipulation.Translation.Y / 2)");
-            expression.SetScalarParameter("ParallaxMultiplier", (float)(space / 2));
-            expression.SetReferenceParameter("ScrollManipulation", scrollerViewerManipulation);
-
-            var heroVisual = ElementCompositionPreview.GetElementVisual(MapPresenter);
-            heroVisual.CenterPoint = new Vector3((float)(MapPresenter.ActualWidth / 2), (float)MapPresenter.ActualHeight, 0);
-            heroVisual.StartAnimation("Offset.Y", expression);
-
             mMap.Style = MapStyle.Road;
             mMap.ZoomLevel = 10;
-            userPos = new MapIcon();
-            userPos.ZIndex = 0;
-            userPos.Image = RandomAccessStreamReference.CreateFromUri(new Uri("ms-appx:///Assets/Icons/userPos32.png"));
-            userPos.Visible = false;
+            userPos = new MapIcon
+            {
+                ZIndex = 0,
+                Image = RandomAccessStreamReference.CreateFromUri(new Uri("ms-appx:///Assets/Icons/userPos32.png")),
+                Visible = false
+            };
             mMap.MapElements.Add(userPos);
-            FindLocation();
+            LayoutMap();
+        }
+
+        private void LayoutMap()
+        {
+            if (ActualHeight <= 0)
+            {
+                return;
+            }
+
+            // Keep MapControl strictly within its header slot (negative margins cause its
+            // DirectX swapchain to bleed behind the nearby places header and footer on Mobile).
+            MapPresenter.Height = Math.Max(220, Math.Round(ActualHeight * 0.45));
+            MapPresenter.Margin = new Thickness(0);
         }
 
         private async void FindLocation()
         {
-            var accessStatus = await Geolocator.RequestAccessAsync();
-
-            if (accessStatus == GeolocationAccessStatus.Allowed)
+            if (_locating || _lifetime == null) return;
+            var token = _lifetime.Token;
+            _locating = true;
+            try
             {
-                //case GeolocationAccessStatus.Allowed:
+                var accessStatus = await Geolocator.RequestAccessAsync();
+                if (token.IsCancellationRequested || accessStatus != GeolocationAccessStatus.Allowed) return;
 
-                Geolocator geolocator = new Geolocator { DesiredAccuracy = PositionAccuracy.Default };
+                var geolocator = new Geolocator { DesiredAccuracy = PositionAccuracy.Default };
+                var position = await geolocator.GetGeopositionAsync(TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(10)).AsTask(token);
+                if (token.IsCancellationRequested) return;
 
-                // Subscribe to the StatusChanged event to get updates of location status changes.
-                //_geolocator.StatusChanged += OnStatusChanged;
-
-                // Carry out the operation.
-                Geoposition pos = await geolocator.GetGeopositionAsync();
-
-                mMap.Center = new Geopoint(new BasicGeoposition
-                {
-                    Latitude = pos.Coordinate.Point.Position.Latitude,
-                    Longitude = pos.Coordinate.Point.Position.Longitude
-                });
+                mMap.Center = position.Coordinate.Point;
                 mMap.ZoomLevel = 15;
                 userPos.Location = mMap.Center;
                 userPos.Visible = true;
-                mMap.MapElements.Remove(userPos);
-                mMap.MapElements.Add(userPos);
-                _lastPosition = pos;
-
-                // Get address for current location
-                await UpdateLocationAsync(mMap.Center);
-
-                // Other cases
-                // TODO: When shit gets serious
-                //
-                // case GeolocationAccessStatus.Denied:
-                // case GeolocationAccessStatus.Allowed:
-                // case GeolocationAccessStatus.Unspecified:
             }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+            }
+            catch (Exception error)
+            {
+                Logs.PushDiagnostics.Write("location.current", $"result=error;hresult=0x{error.HResult:X8}");
+                if (!token.IsCancellationRequested && mMap.Center != null)
+                    tblCurrentLocation.Text = FormatCoordinates(mMap.Center);
+            }
+            finally { _locating = false; }
         }
 
         private async Task UpdateLocationAsync(Geopoint point)
         {
-            tblCurrentLocation.Text = "Getting your location...";
+            if (_lifetime == null) return;
+            var token = _lifetime.Token;
+            var generation = ++_addressGeneration;
+            tblCurrentLocation.Text = FormatCoordinates(point);
+            try
+            {
+                var result = await MapLocationFinder.FindLocationsAtAsync(point).AsTask(token);
+                if (token.IsCancellationRequested || generation != _addressGeneration ||
+                    result.Status != MapLocationFinderStatus.Success) return;
 
-            var result = await MapLocationFinder.FindLocationsAtAsync(point);
-            if (result.Status == MapLocationFinderStatus.Success)
-            {
-                var location = result.Locations.FirstOrDefault();
-                if (location != null)
-                {
-                    tblCurrentLocation.Text = location.Address.FormattedAddress;
-                }
-                else
-                {
-                    tblCurrentLocation.Text = "Unknown location";
-                }
+                var address = result.Locations.FirstOrDefault()?.Address?.FormattedAddress;
+                if (!string.IsNullOrWhiteSpace(address)) tblCurrentLocation.Text = address;
             }
-            else
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
-                tblCurrentLocation.Text = "Unknown location";
+            }
+            catch (Exception error)
+            {
+                Logs.PushDiagnostics.Write("location.address", $"result=error;hresult=0x{error.HResult:X8}");
             }
         }
+
+        private static string FormatCoordinates(Geopoint point) =>
+            string.Format(CultureInfo.InvariantCulture, "{0:F6}, {1:F6}", point.Position.Latitude, point.Position.Longitude);
 
         private void BtnLocate_Click(object sender, RoutedEventArgs e)
         {
@@ -203,7 +341,9 @@ namespace Khoilegram.Views.Popups
 
         private void CurrentLocation_Click(object sender, RoutedEventArgs e)
         {
-            Media = ModernTdlibCompatibility.CreateInputMessageLocation(new Location(mMap.Center.Position.Latitude, mMap.Center.Position.Longitude, 0));
+            var center = mMap.Center;
+            if (center == null) return;
+            Media = ModernTdlibCompatibility.CreateInputMessageLocation(new Location(center.Position.Latitude, center.Position.Longitude, 0));
             Hide(ContentDialogResult.Primary);
         }
 
@@ -230,7 +370,9 @@ namespace Khoilegram.Views.Popups
         {
             if (e.ClickedItem is Venue venue)
             {
-                Media = new InputMessageVenue(venue);
+                Media = venue.Provider == "windows.maps"
+                    ? ModernTdlibCompatibility.CreateInputMessageLocation(venue.Location)
+                    : (InputMessageContent)new InputMessageVenue(venue);
                 Hide(ContentDialogResult.Primary);
             }
         }
@@ -245,11 +387,6 @@ namespace Khoilegram.Views.Popups
             SearchField.Focus(FocusState.Keyboard);
         }
 
-        private void Search_GotFocus(object sender, RoutedEventArgs e)
-        {
-            Search_TextChanged(null, null);
-        }
-
         private void Search_LostFocus(object sender, RoutedEventArgs e)
         {
             if (string.IsNullOrEmpty(SearchField.Text))
@@ -260,24 +397,6 @@ namespace Khoilegram.Views.Popups
                 NearbyList.Focus(FocusState.Programmatic);
             }
 
-            Search_TextChanged(null, null);
-        }
-
-        private void Search_TextChanged(object sender, TextChangedEventArgs e)
-        {
-            if (SearchField.FocusState == FocusState.Unfocused && string.IsNullOrEmpty(SearchField.Text))
-            {
-                NearbyList.Visibility = Visibility.Visible;
-
-                ViewModel.Search = null;
-            }
-            else if (SearchField.FocusState != FocusState.Unfocused)
-            {
-                NearbyList.Visibility = Visibility.Collapsed;
-
-                //var items = ViewModel.Contacts.Search = new SearchUsersCollection(ViewModel.ProtoService, SearchField.Text);
-                //await items.LoadMoreItemsAsync(0);
-            }
         }
 
         #endregion
@@ -298,7 +417,9 @@ namespace Khoilegram.Views.Popups
             var bitmap = border.Child as BitmapIcon;
 
             border.Background = PlaceholderHelper.GetBrush(venue.Id.GetHashCode());
-            bitmap.UriSource = new Uri(string.Format("https://ss3.4sqi.net/img/categories_v2/{0}_88.png", venue.Type));
+            bitmap.UriSource = string.IsNullOrEmpty(venue.Type)
+                ? new Uri("ms-appx:///Assets/TelegramIos/AttachLocation.png")
+                : new Uri(string.Format("https://ss3.4sqi.net/img/categories_v2/{0}_88.png", venue.Type));
         }
 
         #endregion

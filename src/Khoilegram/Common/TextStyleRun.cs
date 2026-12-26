@@ -37,8 +37,10 @@ namespace Khoilegram.Common
 
         private void Merge(TextStyleRun run)
         {
+            var preferLink = (run.Flags & (TextStyle.Url | TextStyle.Mention)) != 0 &&
+                (Flags & (TextStyle.Url | TextStyle.Mention)) == 0;
             Flags |= run.Flags;
-            if (Type == null && run.Type != null)
+            if ((Type == null || preferLink) && run.Type != null)
             {
                 Type = run.Type;
             }
@@ -113,9 +115,18 @@ namespace Khoilegram.Common
                     newRun.Flags = TextStyle.Mention;
                     newRun.Type = entity.Type;
                 }
-                else
+                else if (entity.Type is TextEntityTypeTextUrl || entity.Type is TextEntityTypeUrl ||
+                    entity.Type is TextEntityTypeMention || entity.Type is TextEntityTypeEmailAddress ||
+                    entity.Type is TextEntityTypePhoneNumber || entity.Type is TextEntityTypeBotCommand ||
+                    entity.Type is TextEntityTypeHashtag || entity.Type is TextEntityTypeCashtag ||
+                    entity.Type is TextEntityTypeBankCardNumber)
                 {
                     newRun.Flags = TextStyle.Url;
+                    newRun.Type = entity.Type;
+                }
+
+                else
+                {
                     newRun.Type = entity.Type;
                 }
 

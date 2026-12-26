@@ -121,6 +121,7 @@ namespace Khoilegram.Views
                 + $";stateLabel={Null(StateLabel)}");
 
             Logs.PushDiagnostics.Write("main.construct", "step=resolve_viewmodel");
+            Logs.PushDiagnostics.Write("main.di.preflight", TLContainer.Current.DescribeMainViewModelRegistrations());
 #endif
             DataContext = TLContainer.Current.Resolve<MainViewModel>();
 
@@ -139,11 +140,6 @@ namespace Khoilegram.Views
 
             _cacheService = ViewModel.CacheService;
 
-#if MODERN_TDLIB
-            Logs.PushDiagnostics.Write("main.construct", "step=settings_view");
-#endif
-            SettingsView.DataContext = ViewModel.Settings;
-            ViewModel.Settings.Delegate = SettingsView;
 #if MODERN_TDLIB
             Logs.PushDiagnostics.Write("main.construct", "step=chats_delegate");
 #endif
@@ -255,7 +251,7 @@ namespace Khoilegram.Views
                 MasterDetail.NavigationService.FrameFacade.Navigated -= OnNavigated;
 
                 MasterDetail.Dispose();
-                SettingsView.Dispose();
+                SettingsView?.Dispose();
             }
             catch { }
         }
@@ -518,7 +514,7 @@ namespace Khoilegram.Views
                     }
                 }
 
-                SettingsView.UpdateFile(update.File);
+                SettingsView?.UpdateFile(update.File);
             });
         }
 
@@ -845,6 +841,17 @@ namespace Khoilegram.Views
             }
         }
 
+        internal void RouteBack(HandledRoutedEventArgs args)
+        {
+            if (MasterDetail.NavigationService == null)
+            {
+                OnBackRequested(args);
+                return;
+            }
+
+            MasterDetail.RouteBack(args);
+        }
+
         public void OnBackRequesting(HandledRoutedEventArgs args)
         {
             /*if (SearchField.FocusState != FocusState.Unfocused && !string.IsNullOrEmpty(SearchField.Text))
@@ -921,6 +928,7 @@ namespace Khoilegram.Views
             Playback.Update(ViewModel.ProtoService, ViewModel.PlaybackService, ViewModel.NavigationService, ViewModel.Aggregator);
 
             ViewModel.Aggregator.Subscribe(this);
+            InitializeStories();
             Window.Current.CoreWindow.CharacterReceived += OnCharacterReceived;
             WindowContext.GetForCurrentView().AcceleratorKeyActivated += OnAcceleratorKeyActivated;
 
@@ -1016,6 +1024,7 @@ namespace Khoilegram.Views
 
         private void OnUnloaded(object sender, RoutedEventArgs e)
         {
+            StopStoryUpdates();
             SettingsService.Current.Appearance.TabBarTransparencyChanged -= TabBarTransparencyChanged;
             SettingsService.Current.Appearance.TabBarScaleChanged -= TabBarScaleChanged;
             SettingsService.Current.Appearance.ChatListTextScaleChanged -= ChatListTextScaleChanged;
@@ -1611,10 +1620,16 @@ namespace Khoilegram.Views
         {
             var scale = SettingsService.Current.Appearance.ChatListTextScale / 100d;
             var compact = _compactLandscapeChrome;
-            PageHeader.Height = Math.Max(44, Math.Round((compact ? 44 : 54) * scale));
-            PrimaryHeading.FontSize = (compact ? 21 : 26) * scale;
+            PageHeader.Height = Math.Max(44, Math.Round((compact ? 44 : 52) * scale));
+            PrimaryHeading.FontSize = (compact ? 20 : 23) * scale;
             Separator.Margin = new Thickness(0, -PageHeader.Height, 0, 0);
 
+            var metrics = new ChatListMetrics(scale);
+            if (ArchiveCompactIcon != null && ArchiveCompactLabel != null)
+            {
+                ArchiveCompactIcon.Width = ArchiveCompactIcon.Height = Math.Round(metrics.AvatarSize / 2);
+                ArchiveCompactLabel.FontSize = metrics.PreviewSize;
+            }
             ResizeContactRows(UsersListView, scale);
             ResizeContactRows(ContactsSearchListView, scale);
             if (CallsListView?.ItemsPanelRoot is Panel calls)
@@ -1627,6 +1642,15 @@ namespace Khoilegram.Views
                     }
                 }
             }
+#if MODERN_TDLIB
+            if (StoryItems != null)
+            {
+                foreach (var item in StoryItems.Children)
+                {
+                    ScaleStoryButton(item is Grid grid ? grid.Children.FirstOrDefault() as Button : item as Button, scale);
+                }
+            }
+#endif
             SettingsView?.ApplyTextScale(scale);
         }
 
@@ -1646,13 +1670,14 @@ namespace Khoilegram.Views
 
         private static void ResizeContactRow(Grid row, double scale)
         {
-            row.MinHeight = Math.Max(44, Math.Round(66 * scale));
+            var metrics = new ChatListMetrics(scale);
+            row.MinHeight = metrics.RowHeight();
             if (row.Children[0] is ProfilePicture photo)
             {
-                photo.Width = photo.Height = Math.Round(46 * scale);
+                photo.Width = photo.Height = metrics.AvatarSize;
             }
-            ((TextBlock)row.Children[1]).FontSize = 18 * scale;
-            ((TextBlock)row.Children[2]).FontSize = 15 * scale;
+            ((TextBlock)row.Children[1]).FontSize = metrics.TitleSize;
+            ((TextBlock)row.Children[2]).FontSize = metrics.PreviewSize;
         }
 
         private void ApplyTabBarSize()
@@ -1969,7 +1994,7 @@ namespace Khoilegram.Views
             ViewModel.Calls.Activate();
         }
 
-        private void Pivot_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        private async void Pivot_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (rpMasterTitlebar.SelectedIndex > 0 && FolderPanel?.Visibility == Visibility.Visible)
             {
@@ -2025,6 +2050,28 @@ namespace Khoilegram.Views
                     }
                 }
             }
+
+            if (rpMasterTitlebar.SelectedIndex == 3)
+            {
+                await OpenSettingsViewAsync();
+            }
+        }
+
+        private async Task<SettingsPage> OpenSettingsViewAsync()
+        {
+            var view = SettingsView;
+            if (view == null)
+            {
+                view = (SettingsPage)FindName(nameof(SettingsView));
+                view.DataContext = ViewModel.Settings;
+                view.MasterDetail = MasterDetail;
+                ViewModel.Settings.Delegate = view;
+                UpdateNavigationInsets();
+                Logs.PushDiagnostics.Write("settings.view", "stage=first_load");
+            }
+
+            await ViewModel.Settings.EnsureProfileAsync();
+            return view;
         }
 
         private void UpdateHeader()
@@ -2044,7 +2091,7 @@ namespace Khoilegram.Views
             switch (rpMasterTitlebar.SelectedIndex)
             {
                 case 0:
-                    PrimaryHeading.Text = ViewModel.Folder?.Items?.ChatList is ChatListArchive ? Strings.Resources.ArchivedChats : Strings.Additional.Chats;
+                    PrimaryHeading.Text = ViewModel.Folder?.Items?.ChatList is ChatListArchive ? Strings.Resources.ArchivedChats : "Khoilegram";
                     break;
                 case 1:
                     PrimaryHeading.Text = Strings.Resources.Contacts;
@@ -2056,6 +2103,9 @@ namespace Khoilegram.Views
                     PrimaryHeading.Text = Strings.Resources.Settings;
                     break;
             }
+#if MODERN_TDLIB
+            UpdateStoryPresentation();
+#endif
         }
 
         #region Search
@@ -2307,7 +2357,10 @@ namespace Khoilegram.Views
             ContactsSearchEmptyLabel.Visibility = Visibility.Collapsed;
             SettingsSearchEmptyLabel.Visibility = Visibility.Collapsed;
             ContactsPanel.Visibility = Visibility.Visible;
-            SettingsView.Visibility = Visibility.Visible;
+            if (SettingsView != null)
+            {
+                SettingsView.Visibility = Visibility.Visible;
+            }
 
             ViewModel.Chats.SearchFilters.Clear();
             ViewModel.Chats.TopChats = null;
@@ -2414,9 +2467,10 @@ namespace Khoilegram.Views
             }
         }
 
-        private void EditPhoto_Click(object sender, RoutedEventArgs e)
+        private async void EditPhoto_Click(object sender, RoutedEventArgs e)
         {
-            SettingsView.EditPhoto_Click(sender, e);
+            var settings = await OpenSettingsViewAsync();
+            settings.EditPhoto_Click(sender, e);
         }
 
         private void OnUpdate(object sender, EventArgs e)
@@ -2529,7 +2583,7 @@ namespace Khoilegram.Views
                             var highligher = new TextHighlighter();
                             highligher.Foreground = new SolidColorBrush(Colors.Red);
                             highligher.Background = new SolidColorBrush(Colors.Transparent);
-                            highligher.Ranges.Add(new TextRange { StartIndex = 1, Length = result.Query.Length });
+                            highligher.Ranges.Add(new Windows.UI.Xaml.Documents.TextRange { StartIndex = 1, Length = result.Query.Length });
 
                             subtitle.TextHighlighters.Add(highligher);
                         }
@@ -2722,7 +2776,7 @@ namespace Khoilegram.Views
                         var highlighter = new TextHighlighter();
                         highlighter.Foreground = App.Current.Resources["SystemControlForegroundAccentBrush"] as Brush;
                         highlighter.Background = new SolidColorBrush(Colors.Transparent);
-                        highlighter.Ranges.Add(new TextRange { StartIndex = 1, Length = result.Query.Length });
+                        highlighter.Ranges.Add(new Windows.UI.Xaml.Documents.TextRange { StartIndex = 1, Length = result.Query.Length });
 
                         subtitle.TextHighlighters.Add(highlighter);
                     }
@@ -2814,11 +2868,44 @@ namespace Khoilegram.Views
                 MasterDetail.NavigationService.Navigate(typeof(ProfilePage), chat.Id);
         }
 
+        private object _lastPrimaryTab;
+        private long _lastPrimaryTap;
+
         private void PrimaryAction_Click(object sender, RoutedEventArgs e)
         {
             if (sender is FrameworkElement action && action.Tag is string tag &&
                 Enum.TryParse(tag, out RootDestination destination))
             {
+                var now = System.Diagnostics.Stopwatch.GetTimestamp();
+                var twice = ReferenceEquals(sender, _lastPrimaryTab)
+                    && now - _lastPrimaryTap <= System.Diagnostics.Stopwatch.Frequency / 2;
+                _lastPrimaryTab = twice ? null : sender;
+                _lastPrimaryTap = now;
+                var index = sender == ChatsDestination ? 0 : sender == ContactsDestination ? 1
+                    : sender == CallsDestination ? 2 : sender == SettingsDestination ? 3 : -1;
+                if (index >= 0 && index == rpMasterTitlebar.SelectedIndex)
+                {
+                    if (twice)
+                    {
+                        ScrollViewer scroll;
+                        switch (index)
+                        {
+                            case 0:
+                                scroll = DialogsPanel.Visibility == Visibility.Visible
+                                    ? ChatsList.GetScrollViewer() : DialogsSearchListView.GetScrollViewer();
+                                break;
+                            case 1:
+                                scroll = ContactsPanel.Visibility == Visibility.Visible
+                                    ? UsersListView.GetScrollViewer() : ContactsSearchListView.GetScrollViewer();
+                                break;
+                            case 2: scroll = CallsListView.GetScrollViewer(); break;
+                            default: scroll = SettingsView?.FindName("ScrollingHost") as ScrollViewer; break;
+                        }
+                        scroll?.ChangeView(null, 0, null, !ApiInfo.IsFullExperience);
+                    }
+                    // A first tap must preserve the selected chat folder.
+                    return;
+                }
                 NavigationView_ItemClick(destination);
             }
         }
@@ -2912,9 +2999,10 @@ namespace Khoilegram.Views
             MasterDetail.NavigationService.Navigate(typeof(LogOutPage));
         }
 
-        private void EditName_Click(object sender, RoutedEventArgs e)
+        private async void EditName_Click(object sender, RoutedEventArgs e)
         {
-            SettingsView.EditName_Click(sender, e);
+            var settings = await OpenSettingsViewAsync();
+            settings.EditName_Click(sender, e);
         }
 
         private ChatFilterViewModel ConvertFilter(ChatFilterViewModel filter)

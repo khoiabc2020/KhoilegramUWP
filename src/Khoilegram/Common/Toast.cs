@@ -25,6 +25,7 @@ namespace Khoilegram.Common
             "NewNotificationTask",
             "NewNotificationTask2",
             "InProcessNotificationTask",
+            "BackgroundSyncTask",
             InteractiveTaskName
         };
 
@@ -99,9 +100,6 @@ namespace Khoilegram.Common
                 Logs.Logger.Error(Logs.Target.Notifications, $"Unable to register toast action task: {ex.Message}");
                 Logs.PushDiagnostics.WriteException("background.task.toast.failed", ex);
             }
-
-            // Optional periodic sync; failures are logged and don't affect push registration.
-            BackgroundSync.UpdateRegistration();
 
             return registered;
         }

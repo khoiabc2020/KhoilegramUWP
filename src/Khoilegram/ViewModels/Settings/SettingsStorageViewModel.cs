@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Telegram.Td.Api;
 using Khoilegram.Common;
+using Khoilegram.Controls;
 using Khoilegram.Services;
 using Khoilegram.Views.Popups;
 using Khoilegram.Views.Settings;
@@ -14,11 +15,16 @@ namespace Khoilegram.ViewModels.Settings
 {
     public class SettingsStorageViewModel : TLViewModelBase
     {
-        private const int ChatLimit = 25;
+        private const int ChatPageSize = 25;
+        private const int KibibytesPerMegabyte = 1024;
+        private const long NoAgeLimitSeconds = int.MaxValue;
+        private int _chatLimit = ChatPageSize;
         private const int SecondsPerDay = 24 * 60 * 60;
         private int _pageVersion;
         private bool _clearing;
-        private bool _hasFastStatistics;
+        private bool _changingRetention;
+        private long? _cacheLimitKib;
+        private bool _hasMoreChats;
         private string _status;
         private StorageStatisticsFast _statisticsFast;
         private StorageStatistics _statistics;
@@ -28,19 +34,26 @@ namespace Khoilegram.ViewModels.Settings
             : base(protoService, cacheService, settingsService, aggregator)
         {
             ChangeTtlCommand = new RelayCommand(ChangeTtlExecute);
+            ChangeCacheLimitCommand = new RelayCommand(ChangeCacheLimitExecute);
             ClearCacheCommand = new RelayCommand(() => Clear(_totalStatistics));
-            DetailsCommand = new RelayCommand(async () => await LoadAsync(true));
-            RefreshCommand = new RelayCommand(async () => await LoadAsync(Statistics != null));
+            DetailsCommand = new RelayCommand(async () =>
+            {
+                if (IsLoading || _clearing || !HasMoreChats) return;
+                _chatLimit += ChatPageSize;
+                await LoadAsync();
+            });
+            RefreshCommand = new RelayCommand(async () => await LoadAsync());
         }
 
         public RelayCommand ChangeTtlCommand { get; }
+        public RelayCommand ChangeCacheLimitCommand { get; }
         public RelayCommand ClearCacheCommand { get; }
         public RelayCommand DetailsCommand { get; }
         public RelayCommand RefreshCommand { get; }
 
         public override Task OnNavigatedToAsync(object parameter, NavigationMode mode, IDictionary<string, object> state)
         {
-            return LoadAsync(false);
+            return LoadAsync();
         }
 
         public override Task OnNavigatedFromAsync(IDictionary<string, object> pageState, bool suspending)
@@ -53,8 +66,13 @@ namespace Khoilegram.ViewModels.Settings
             return base.OnNavigatedFromAsync(pageState, suspending);
         }
 
-        public int FilesTtl => CacheService.Options.UseStorageOptimizer
+        public int FilesTtl => CacheService.Options.UseStorageOptimizer &&
+            CacheService.Options.StorageMaxTimeFromLastAccess < NoAgeLimitSeconds
             ? (int)(CacheService.Options.StorageMaxTimeFromLastAccess / SecondsPerDay) : 0;
+
+        private long CacheLimitKib => _cacheLimitKib ?? CacheService.Options.StorageMaxFilesSize;
+
+        public string CacheLimitLabel => FormatCacheLimit(CacheLimitKib);
 
         public StorageStatisticsFast StatisticsFast
         {
@@ -68,16 +86,18 @@ namespace Khoilegram.ViewModels.Settings
             private set => Set(ref _statistics, value);
         }
 
+        public bool HasMoreChats
+        {
+            get => _hasMoreChats;
+            private set => Set(ref _hasMoreChats, value);
+        }
+
+        public bool HasRemovableCache => TotalStatistics?.Size > 0;
+
         public StorageStatisticsByChat TotalStatistics
         {
             get => _totalStatistics;
             private set => Set(ref _totalStatistics, value);
-        }
-
-        public bool HasFastStatistics
-        {
-            get => _hasFastStatistics;
-            private set => Set(ref _hasFastStatistics, value);
         }
 
         public string Status
@@ -86,7 +106,7 @@ namespace Khoilegram.ViewModels.Settings
             private set => Set(ref _status, value);
         }
 
-        private async Task LoadAsync(bool includeDetails)
+        private async Task LoadAsync()
         {
             if (IsLoading || _clearing)
             {
@@ -106,31 +126,33 @@ namespace Khoilegram.ViewModels.Settings
                 if (fast != null)
                 {
                     StatisticsFast = fast;
-                    HasFastStatistics = true;
+                }
+
+                var detailed = await ProtoService.SendAsync(new GetStorageStatistics(_chatLimit)) as StorageStatistics;
+                if (version != _pageVersion)
+                {
+                    return;
+                }
+                if (detailed != null)
+                {
+                    ApplyDetails(detailed);
+                    Status = TotalStatistics.Size == 0 ? Strings.Resources.CacheEmpty : string.Empty;
                 }
                 else
                 {
                     Status = Text("StorageUnavailable");
                 }
-
-                if (includeDetails)
+                if (!_cacheLimitKib.HasValue)
                 {
-                    var detailed = await ProtoService.SendAsync(new GetStorageStatistics(ChatLimit)) as StorageStatistics;
-                    if (version != _pageVersion)
-                    {
-                        return;
-                    }
-                    if (detailed != null)
-                    {
-                        ApplyDetails(detailed);
-                        Status = TotalStatistics.Size == 0 ? Strings.Resources.CacheEmpty : string.Empty;
-                    }
-                    else
-                    {
-                        Status = Text("StorageUnavailable");
-                    }
+                    var limit = await ProtoService.SendAsync(new GetOption("storage_max_files_size"));
+                    if (version != _pageVersion) return;
+                    if (limit is OptionValueInteger configured)
+                        _cacheLimitKib = configured.Value;
+                    else if (limit is OptionValueEmpty)
+                        _cacheLimitKib = 0;
+                    RaisePropertyChanged(() => CacheLimitLabel);
                 }
-                Logs.PushDiagnostics.Write("settings.storage", $"fast={fast != null};details={includeDetails};elapsed_ms={watch.ElapsedMilliseconds}");
+                Logs.PushDiagnostics.Write("settings.storage", $"fast={fast != null};details={detailed != null};elapsed_ms={watch.ElapsedMilliseconds}");
             }
             catch (Exception error)
             {
@@ -149,7 +171,7 @@ namespace Khoilegram.ViewModels.Settings
             }
         }
 
-        public async void Clear(StorageStatisticsByChat byChat)
+        public async void Clear(StorageStatisticsByChat byChat, StorageChartItem category = null)
         {
             if (_clearing || IsLoading)
             {
@@ -159,7 +181,7 @@ namespace Khoilegram.ViewModels.Settings
             var version = _pageVersion;
             if (byChat == null)
             {
-                await LoadAsync(true);
+                await LoadAsync();
                 if (IsLoading || _clearing || version != _pageVersion)
                 {
                     return;
@@ -175,7 +197,7 @@ namespace Khoilegram.ViewModels.Settings
             _clearing = true;
             try
             {
-                var dialog = new SettingsStorageOptimizationPage(ProtoService, byChat);
+                var dialog = new SettingsStorageOptimizationPage(ProtoService, byChat, category, byChat == _totalStatistics);
                 if (await dialog.ShowQueuedAsync() != ContentDialogResult.Primary || dialog.SelectedItems.IsEmpty() || version != _pageVersion)
                 {
                     return;
@@ -189,7 +211,18 @@ namespace Khoilegram.ViewModels.Settings
                 IsLoading = true;
                 Status = string.Empty;
                 var originalFilesSize = StatisticsFast?.FilesSize;
-                var response = await ProtoService.SendAsync(new OptimizeStorage(0, 0, 0, 0, dialog.SelectedItems, chats, excluded, false, ChatLimit));
+                var response = await ProtoService.SendAsync(new OptimizeStorage
+                {
+                    Size = 0,
+                    Ttl = 0,
+                    Count = 0,
+                    ImmunityDelay = 0,
+                    FileTypes = dialog.SelectedItems,
+                    ChatIds = chats,
+                    ExcludeChatIds = excluded,
+                    ReturnDeletedFileStatistics = false,
+                    ChatLimit = _chatLimit
+                });
                 if (version != _pageVersion)
                 {
                     return;
@@ -202,7 +235,6 @@ namespace Khoilegram.ViewModels.Settings
                     if (version == _pageVersion)
                     {
                         StatisticsFast = fast;
-                        HasFastStatistics = fast != null;
                         Status = fast == null || !originalFilesSize.HasValue ? Strings.Resources.CacheWasCleared :
                             fast.FilesSize < originalFilesSize.Value
                                 ? string.Format(Text("StorageFreed"), Converters.FileSizeConverter.Convert(originalFilesSize.Value - fast.FilesSize, true))
@@ -244,7 +276,7 @@ namespace Khoilegram.ViewModels.Settings
 
                 foreach (var entry in chat.ByFileType)
                 {
-                    if (entry.FileType == null || entry.FileType is FileTypeProfilePhoto || entry.FileType is FileTypeWallpaper)
+                    if (entry.Size <= 0 || entry.FileType == null || entry.FileType is FileTypeProfilePhoto || entry.FileType is FileTypeWallpaper)
                     {
                         continue;
                     }
@@ -271,33 +303,105 @@ namespace Khoilegram.ViewModels.Settings
             var sizeTotal = total.Values.Sum(entry => entry.Size);
             var countTotal = total.Values.Sum(entry => entry.Count);
             TotalStatistics = new StorageStatisticsByChat { Size = sizeTotal, Count = countTotal, ByFileType = total.Values.ToList() };
-            Statistics = new StorageStatistics { Size = sizeTotal, Count = countTotal, ByChat = rows };
+            Statistics = new StorageStatistics
+            {
+                Size = sizeTotal,
+                Count = countTotal,
+                ByChat = rows.OrderBy(row => row.ChatId == 0).ThenByDescending(row => row.Size).ToList()
+            };
+            HasMoreChats = _chatLimit < 250 && value.ByChat.Count(chat => chat.ChatId != 0) >= _chatLimit
+                && rows.Any(chat => chat.ChatId == 0);
+            RaisePropertyChanged(() => HasRemovableCache);
         }
 
         private async void ChangeTtlExecute()
         {
-            var days = FilesTtl;
-            var options = new[]
+            if (_changingRetention || _clearing || IsLoading) return;
+            _changingRetention = true;
+            try
             {
-                new SelectRadioItem(3, Locale.Declension("Days", 3), days == 3),
-                new SelectRadioItem(7, Locale.Declension("Weeks", 1), days == 7),
-                new SelectRadioItem(30, Locale.Declension("Months", 1), days == 30),
-                new SelectRadioItem(0, Strings.Resources.KeepMediaForever, days == 0)
-            };
+                var days = FilesTtl;
+                var options = new[]
+                {
+                    new SelectRadioItem(3, Locale.Declension("Days", 3), days == 3),
+                    new SelectRadioItem(7, Locale.Declension("Weeks", 1), days == 7),
+                    new SelectRadioItem(30, Locale.Declension("Months", 1), days == 30),
+                    new SelectRadioItem(0, Strings.Resources.KeepMediaForever, days == 0)
+                };
+                var dialog = new SelectRadioPopup(options)
+                {
+                    Title = Strings.Resources.KeepMedia,
+                    PrimaryButtonText = Strings.Resources.OK,
+                    SecondaryButtonText = Strings.Resources.Cancel
+                };
+                if (await dialog.ShowQueuedAsync() != ContentDialogResult.Primary || !(dialog.SelectedIndex is int value))
+                    return;
 
-            var dialog = new SelectRadioPopup(options)
-            {
-                Title = Strings.Resources.KeepMedia,
-                PrimaryButtonText = Strings.Resources.OK,
-                SecondaryButtonText = Strings.Resources.Cancel
-            };
-            if (await dialog.ShowQueuedAsync() == ContentDialogResult.Primary && dialog.SelectedIndex is int value)
-            {
-                CacheService.Options.StorageMaxTimeFromLastAccess = value * SecondsPerDay;
-                CacheService.Options.UseStorageOptimizer = value > 0;
+                CacheService.Options.StorageMaxTimeFromLastAccess = value > 0 ? value * SecondsPerDay : NoAgeLimitSeconds;
+                CacheService.Options.UseStorageOptimizer = value > 0 || CacheLimitKib > 0;
                 RaisePropertyChanged(() => FilesTtl);
             }
+            catch (Exception exception)
+            {
+                Status = Text("StorageUnavailable");
+                Logs.PushDiagnostics.WriteException("settings.storage_retention", exception);
+            }
+            finally
+            {
+                _changingRetention = false;
+            }
         }
+
+        private async void ChangeCacheLimitExecute()
+        {
+            if (_changingRetention || _clearing || IsLoading) return;
+            _changingRetention = true;
+            try
+            {
+                var current = CacheLimitKib;
+                var choices = new[] { 256, 512, 1024, 2048, 5120, 0 };
+                var dialog = new SelectRadioPopup(choices.Select(mb =>
+                {
+                    var kib = mb * KibibytesPerMegabyte;
+                    return new SelectRadioItem(kib, FormatCacheLimit(kib), kib == current);
+                }).ToArray())
+                {
+                    Title = Text("StorageCacheLimit"),
+                    PrimaryButtonText = Strings.Resources.OK,
+                    SecondaryButtonText = Strings.Resources.Cancel
+                };
+                if (await dialog.ShowQueuedAsync() != ContentDialogResult.Primary || !(dialog.SelectedIndex is int limit))
+                    return;
+
+                var days = FilesTtl;
+                OptionValue option = limit > 0 ? (OptionValue)new OptionValueInteger(limit) : new OptionValueEmpty();
+                if (!(await ProtoService.SendAsync(new SetOption("storage_max_files_size", option)) is Ok))
+                {
+                    Status = Text("StorageUnavailable");
+                    return;
+                }
+
+                _cacheLimitKib = limit;
+                if (days == 0)
+                    CacheService.Options.StorageMaxTimeFromLastAccess = NoAgeLimitSeconds;
+                CacheService.Options.UseStorageOptimizer = limit > 0 || days > 0;
+                RaisePropertyChanged(() => CacheLimitLabel);
+                RaisePropertyChanged(() => FilesTtl);
+            }
+            catch (Exception exception)
+            {
+                Status = Text("StorageUnavailable");
+                Logs.PushDiagnostics.WriteException("settings.storage_limit", exception);
+            }
+            finally
+            {
+                _changingRetention = false;
+            }
+        }
+
+        private static string FormatCacheLimit(long kib) => kib > 0
+            ? Converters.FileSizeConverter.Convert(kib * 1024, true)
+            : Text("StorageCacheLimitDefault");
 
         private static string Text(string key) => LocaleService.Current.GetString("Additional." + key);
     }

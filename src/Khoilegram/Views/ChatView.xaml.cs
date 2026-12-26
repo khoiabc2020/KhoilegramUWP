@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Linq;
 using System.Numerics;
 using System.Text;
@@ -84,7 +85,8 @@ namespace Khoilegram.Views
 
         private Pointer _chatTouchPointer;
         private Point _chatTouchOrigin;
-        private bool _suppressTouchAction;
+        private bool _messageListScrolling;
+        private long _lastMessageScrollStop;
         private bool _chatContextFromTouch;
 
         private DispatcherTimer _slowModeTimer;
@@ -121,6 +123,9 @@ namespace Khoilegram.Views
         public ChatView(Func<IDialogDelegate, DialogViewModel> getViewModel)
         {
             InitializeComponent();
+#if MODERN_TDLIB
+            TextField.DraftRewriteStateChanged += (sender, args) => UpdateComposerAutoRewrite();
+#endif
             AddHandler(PointerPressedEvent, new PointerEventHandler(ChatTouch_PointerPressed), true);
             AddHandler(PointerMovedEvent, new PointerEventHandler(ChatTouch_PointerMoved), true);
             AddHandler(PointerReleasedEvent, new PointerEventHandler(ChatTouch_PointerReleased), true);
@@ -149,7 +154,9 @@ namespace Khoilegram.Views
 
             _getViewModel = getViewModel;
 
-            NavigationCacheMode = Windows.UI.Xaml.Navigation.NavigationCacheMode.Required;
+            NavigationCacheMode = PerformanceManager.CacheMainChatPage
+                ? Windows.UI.Xaml.Navigation.NavigationCacheMode.Required
+                : Windows.UI.Xaml.Navigation.NavigationCacheMode.Disabled;
 
             _typeToItemHashSetMapping.Add("UserMessageTemplate", new HashSet<SelectorItem>());
             _typeToItemHashSetMapping.Add("ChatFriendMessageTemplate", new HashSet<SelectorItem>());
@@ -219,7 +226,7 @@ namespace Khoilegram.Views
             if (DateHeaderPanel != null)
             {
                 _dateHeaderTimer = new DispatcherTimer();
-                _dateHeaderTimer.Interval = TimeSpan.FromMilliseconds(2000);
+                _dateHeaderTimer.Interval = TimeSpan.FromMilliseconds(ApiInfo.IsFullExperience ? 2000 : 800);
                 _dateHeaderTimer.Tick += (s, args) =>
                 {
                     _dateHeaderTimer.Stop();
@@ -236,7 +243,9 @@ namespace Khoilegram.Views
             _elapsedTimer.Interval = TimeSpan.FromMilliseconds(100);
             _elapsedTimer.Tick += (s, args) =>
             {
-                ElapsedLabel.Text = btnVoiceMessage.Elapsed.ToString("m\\:ss\\.ff");
+                var elapsed = btnVoiceMessage.Elapsed;
+                UpdateNoteProgress(elapsed);
+                ElapsedLabel.Text = elapsed == TimeSpan.Zero ? "..." : elapsed.ToString("m\\:ss\\.ff");
             };
 
             _slowModeTimer = new DispatcherTimer();
@@ -260,13 +269,19 @@ namespace Khoilegram.Views
                 btnSendMessage.SlowModeDelayExpiresIn = fullInfo.SlowModeDelayExpiresIn;
             };
 
-            var visual = DropShadowEx.Attach(ArrowShadow, 2, 0.25f, null);
-            visual.Size = new Vector2(36, 36);
-            visual.Offset = new Vector3(0, 1, 0);
+            if (ApiInfo.IsFullExperience)
+            {
+                var visual = DropShadowEx.Attach(ArrowShadow, 2, 0.25f, null);
+                visual.Size = new Vector2(36, 36);
+                visual.Offset = new Vector3(0, 1, 0);
 
-            visual = DropShadowEx.Attach(ArrowMentionsShadow, 2, 0.25f, null);
-            visual.Size = new Vector2(36, 36);
-            visual.Offset = new Vector3(0, 1, 0);
+                visual = DropShadowEx.Attach(ArrowMentionsShadow, 2, 0.25f, null);
+                visual.Size = new Vector2(36, 36);
+                visual.Offset = new Vector3(0, 1, 0);
+
+                _textShadowVisual = DropShadowEx.Attach(Separator, 20, 0.25f);
+                _textShadowVisual.IsVisible = false;
+            }
 
             //if (ApiInformation.IsMethodPresent("Windows.UI.Xaml.Hosting.ElementCompositionPreview", "SetImplicitShowAnimation"))
             //{
@@ -283,9 +298,6 @@ namespace Khoilegram.Views
             //    ElementCompositionPreview.SetImplicitShowAnimation(ManagePanel, showShowAnimation);
             //    ElementCompositionPreview.SetImplicitHideAnimation(ManagePanel, hideHideAnimation);
             //}
-
-            _textShadowVisual = DropShadowEx.Attach(Separator, 20, 0.25f);
-            _textShadowVisual.IsVisible = false;
 
         }
 
@@ -425,6 +437,9 @@ namespace Khoilegram.Views
 
         private void RestoreComposerFocus()
         {
+#if MODERN_TDLIB
+            if (_draftAiEditorCompletion != null) return;
+#endif
             if (ViewModel?.Search == null && !(FocusManager.GetFocusedElement() is TextBox))
             {
                 TextField.Focus(FocusState.Programmatic);
@@ -503,11 +518,23 @@ namespace Khoilegram.Views
         }
 
 #pragma warning disable CA1063 // Implement IDisposable Correctly
+        private bool _viewModelDisposed;
+        private bool _hasActivated;
+
         public void Dispose()
 #pragma warning restore CA1063 // Implement IDisposable Correctly
         {
-            if (ViewModel != null)
+            _dateHeaderTimer?.Stop();
+            _elapsedTimer?.Stop();
+            _slowModeTimer?.Stop();
+            _stickersTimer?.Stop();
+            _activeMobileVideoNote?.StopMobilePlayback();
+            _activeMobileVideoNote = null;
+            Controls.Messages.Content.VideoNoteContent.StopActiveMobilePlayback();
+
+            if (ViewModel != null && !_viewModelDisposed)
             {
+                _viewModelDisposed = true;
                 ViewModel.PropertyChanged -= OnPropertyChanged;
                 ViewModel.Items.AttachChanged = null;
                 //ViewModel.Items.CollectionChanged -= OnCollectionChanged;
@@ -525,8 +552,14 @@ namespace Khoilegram.Views
         }
 
         public void Activate()
-        { 
-            DataContext = _getViewModel(this);
+        {
+            if (_hasActivated || _viewModelDisposed || ApiInfo.IsFullExperience)
+            {
+                Dispose();
+                DataContext = _getViewModel(this);
+                _viewModelDisposed = false;
+            }
+            _hasActivated = true;
             Bindings.Update();
 
             ViewModel.TextField = TextField;
@@ -543,6 +576,7 @@ namespace Khoilegram.Views
 
             UpdateSearchLayout();
 
+            ViewModel.PropertyChanged -= OnPropertyChanged;
             ViewModel.PropertyChanged += OnPropertyChanged;
             //ViewModel.Items.CollectionChanged += OnCollectionChanged;
             ViewModel.Items.AttachChanged = OnAttachChanged;
@@ -556,11 +590,7 @@ namespace Khoilegram.Views
             TextField.IsSpellCheckEnabled = SettingsService.Current.HighlightWords;
             RestoreComposerFocus();
 
-            Options.Visibility = ViewModel.Type == DialogType.History
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-
-            ContextMenu.Visibility = UIViewSettings.GetForCurrentView().UserInteractionMode == UserInteractionMode.Touch ? Visibility.Visible : Visibility.Collapsed;
+            UpdateComposerMenuVisibility(ViewModel.Chat);
 
             //Hide Stickers on opening a chat on mobile
             if (!(ApiInfo.IsFullExperience || UIViewSettings.GetForCurrentView().UserInteractionMode == UserInteractionMode.Mouse)) {
@@ -744,7 +774,8 @@ namespace Khoilegram.Views
                     var photo = content.FindName("Photo") as ProfilePicture;
                     if (photo != null)
                     {
-                        photo.Visibility = message.IsLast ? Visibility.Visible : Visibility.Collapsed;
+                        if (message.IsLast && photo.Source == null) UpdateSenderAvatar(photo, message);
+                        else photo.Visibility = message.IsLast ? Visibility.Visible : Visibility.Collapsed;
                     }
 
                     content = content.FindName("Bubble") as FrameworkElement;
@@ -944,13 +975,21 @@ namespace Khoilegram.Views
 
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
+            if (_isChatViewLoaded) return;
+            _isChatViewLoaded = true;
             SettingsService.Current.Appearance.EffectsModeChanged += EffectsModeChanged;
             //Bindings.StopTracking();
             //Bindings.Update();
 
-            InputPane.GetForCurrentView().Showing += InputPane_Showing;
-            InputPane.GetForCurrentView().Hiding += InputPane_Hiding;
-
+            var inputPane = InputPane.GetForCurrentView();
+            inputPane.Showing += InputPane_Showing;
+            inputPane.Hiding += InputPane_Hiding;
+            _keyboardVisible = inputPane.OccludedRect.Height > 0;
+            KeyboardPlaceholder.Height = _keyboardVisible
+                ? new GridLength(inputPane.OccludedRect.Height)
+                : new GridLength(0);
+            TLWindowContext.GetForCurrentView().SetKeyboardNavigationBarVisible(_keyboardVisible);
+            InvalidateMeasure();
             Window.Current.Activated += Window_Activated;
             Window.Current.VisibilityChanged += Window_VisibilityChanged;
 
@@ -980,14 +1019,37 @@ namespace Khoilegram.Views
 
         private void OnUnloaded(object sender, RoutedEventArgs e)
         {
+            if (!_isChatViewLoaded) return;
+            _isChatViewLoaded = false;
+            _activeMobileVideoNote?.StopMobilePlayback();
+            _activeMobileVideoNote = null;
+#if MODERN_TDLIB
+            CloseDraftAiEditor();
+#endif
             SettingsService.Current.Appearance.EffectsModeChanged -= EffectsModeChanged;
+            _dateHeaderTimer?.Stop();
+            _stickersTimer?.Stop();
+            _slowModeTimer.Stop();
             ResetChatTouch();
+            _messageListScrolling = false;
+            _lastMessageScrollStop = 0;
+            _chatContextFromTouch = false;
+            Messages.SuppressTouchActivation = false;
             _messageContextSequence++;
             _messageContextFlyout?.Hide();
             UnloadVisibleMessages();
 
-            InputPane.GetForCurrentView().Showing -= InputPane_Showing;
-            InputPane.GetForCurrentView().Hiding -= InputPane_Hiding;
+            var inputPane = InputPane.GetForCurrentView();
+            inputPane.Showing -= InputPane_Showing;
+            inputPane.Hiding -= InputPane_Hiding;
+            if (_keyboardVisible || inputPane.OccludedRect.Height > 0)
+            {
+                inputPane.TryHide();
+            }
+            _keyboardVisible = false;
+            KeyboardPlaceholder.Height = new GridLength(0);
+            TLWindowContext.GetForCurrentView().SetKeyboardNavigationBarVisible(false);
+            InvalidateMeasure();
 
             Window.Current.Activated -= Window_Activated;
             Window.Current.VisibilityChanged -= Window_VisibilityChanged;
@@ -998,6 +1060,8 @@ namespace Khoilegram.Views
 
         private void InputPane_Showing(InputPane sender, InputPaneVisibilityEventArgs args)
         {
+            _keyboardVisible = true;
+            TLWindowContext.GetForCurrentView().SetKeyboardNavigationBarVisible(true);
             if (AttachmentOverlay.Visibility == Visibility.Visible && AttachmentCaption.FocusState != FocusState.Unfocused)
             {
                 args.EnsuredFocusedElementInView = true;
@@ -1013,22 +1077,32 @@ namespace Khoilegram.Views
 
             args.EnsuredFocusedElementInView = focused is ChatTextBox || focused is ChatSearchTextBox;
             KeyboardPlaceholder.Height = new GridLength(args.OccludedRect.Height);
-            StickersPanel.Height = args.OccludedRect.Height;
             ReplyMarkupPanel.MaxHeight = args.OccludedRect.Height;
             //ReplyMarkupViewer.MaxHeight = args.OccludedRect.Height;
 
             LastKnownKeyboardHeight = Math.Max(262, args.OccludedRect.Height);
 
-            Collapse_Click(null, null);
+            if (_stickersMode == StickersPanelMode.Mobile && focused is ChatTextBox)
+                ResizeMobileStickerPanel(StickersPanel.IsExpanded);
+            else
+                Collapse_Click(null, null);
             CollapseMarkup(false);
         }
 
         private void InputPane_Hiding(InputPane sender, InputPaneVisibilityEventArgs args)
         {
             //args.EnsuredFocusedElementInView = false;
-            KeyboardPlaceholder.Height = new GridLength(1, GridUnitType.Auto);
+            _keyboardVisible = false;
+            KeyboardPlaceholder.Height = new GridLength(0);
+            if (_stickersMode == StickersPanelMode.Mobile)
+                ResizeMobileStickerPanel(StickersPanel.IsExpanded);
+            TLWindowContext.GetForCurrentView().SetKeyboardNavigationBarVisible(false);
             ResizeAttachmentSheet(0);
         }
+
+        private bool _keyboardVisible;
+        // FrameworkElement.IsLoaded is unavailable on Windows 10 Mobile.
+        private bool _isChatViewLoaded;
 
         private void Window_Activated(object sender, WindowActivatedEventArgs e)
         {
@@ -1074,6 +1148,9 @@ namespace Khoilegram.Views
 
         private void OnCharacterReceived(CoreWindow sender, CharacterReceivedEventArgs args)
         {
+#if MODERN_TDLIB
+            if (_draftAiEditorCompletion != null) return;
+#endif
             if (ViewModel?.Search != null)
             {
                 return;
@@ -1250,14 +1327,46 @@ namespace Khoilegram.Views
             if (e.Pointer.PointerDeviceType != PointerDeviceType.Touch || point.Properties.IsPrimary)
             {
                 ResetChatTouch();
-                _suppressTouchAction = false;
+                Messages.SuppressTouchActivation = false;
             }
 
             if (e.Pointer.PointerDeviceType == PointerDeviceType.Touch && point.Properties.IsPrimary &&
-                ViewModel?.Chat != null && AttachmentOverlay.Visibility != Visibility.Visible)
+                ViewModel?.Chat != null && IsWithinMessageList(e.OriginalSource as DependencyObject))
             {
                 _chatTouchPointer = e.Pointer;
                 _chatTouchOrigin = point.Position;
+                // A touch that stops inertia can produce the final ViewChanged before
+                // PointerPressed reaches the chat. Keep that press from activating a row.
+                var recentlyStopped = _lastMessageScrollStop != 0 &&
+                    Stopwatch.GetTimestamp() - _lastMessageScrollStop < Stopwatch.Frequency / 12;
+                if (_messageListScrolling || recentlyStopped)
+                {
+                    SuppressMessageTouch();
+                }
+            }
+        }
+
+        private bool IsWithinMessageList(DependencyObject source)
+        {
+            while (source is UIElement)
+            {
+                if (ReferenceEquals(source, Messages))
+                {
+                    return true;
+                }
+
+                source = VisualTreeHelper.GetParent(source);
+            }
+
+            return false;
+        }
+
+        private void SuppressMessageTouch()
+        {
+            if (!Messages.SuppressTouchActivation)
+            {
+                Messages.SuppressTouchActivation = true;
+                _messageContextSequence++;
             }
         }
 
@@ -1266,7 +1375,10 @@ namespace Khoilegram.Views
             if (_chatTouchPointer?.PointerId == e.Pointer.PointerId)
             {
                 var position = e.GetCurrentPoint(this).Position;
-                _suppressTouchAction |= TouchMotion.OutsideTapRadius(position.X - _chatTouchOrigin.X, position.Y - _chatTouchOrigin.Y);
+                if (TouchMotion.OutsideTapRadius(position.X - _chatTouchOrigin.X, position.Y - _chatTouchOrigin.Y))
+                {
+                    SuppressMessageTouch();
+                }
             }
         }
 
@@ -1283,15 +1395,14 @@ namespace Khoilegram.Views
         {
             if (_chatTouchPointer?.PointerId == e.Pointer.PointerId)
             {
-                _suppressTouchAction = true;
-                _messageContextSequence++;
+                SuppressMessageTouch();
                 ResetChatTouch();
             }
         }
 
         private void ChatTouch_PointerCaptureLost(object sender, PointerRoutedEventArgs e)
         {
-            if (ReferenceEquals(e.OriginalSource, this))
+            if (e.Pointer.IsInContact || ReferenceEquals(e.OriginalSource, this))
             {
                 ChatTouch_PointerCanceled(sender, e);
             }
@@ -1304,6 +1415,22 @@ namespace Khoilegram.Views
 
         public void OnBackRequested(HandledRoutedEventArgs args)
         {
+
+#if MODERN_TDLIB
+            if (CloseDraftAiEditor())
+            {
+                args.Handled = true;
+                return;
+            }
+#endif
+            var inputPane = InputPane.GetForCurrentView();
+            if (_keyboardVisible || inputPane.OccludedRect.Height > 0)
+            {
+                args.Handled = true;
+                PushDiagnostics.Write("chat.back.keyboard", $"handled=true;hide_requested={inputPane.TryHide()}");
+                return;
+            }
+
             if (AttachmentOverlay.Visibility == Visibility.Visible)
             {
                 CloseAttachment();
@@ -1357,6 +1484,18 @@ namespace Khoilegram.Views
         {
             var editing = ViewModel.ComposerHeader?.EditingMessage != null;
             var empty = TextField.IsEmpty;
+
+            if (!ApiInfo.IsFullExperience)
+            {
+                btnEdit.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
+                ButtonRecord.Visibility = !editing && empty ? Visibility.Visible : Visibility.Collapsed;
+                btnSendMessage.Visibility = !editing && !empty ? Visibility.Visible : Visibility.Collapsed;
+                var secondary = empty && !editing ? Visibility.Visible : Visibility.Collapsed;
+                btnScheduled.Visibility = btnCommands.Visibility = btnMarkup.Visibility = secondary;
+                _oldEmpty = empty;
+                _oldEditing = editing;
+                return;
+            }
 
             FrameworkElement elementHide = null;
             FrameworkElement elementShow = null;
@@ -1619,36 +1758,41 @@ namespace Khoilegram.Views
 
             if (chat.Type is ChatTypeSecret)
             {
-                var response = Client.Execute(new GetTextEntities(text));
-                if (response is TextEntities entities)
+                protoService.Send(new GetTextEntities(text), response =>
                 {
-                    var urls = string.Empty;
-
-                    foreach (var entity in entities.Entities)
+                    if (response is TextEntities entities)
                     {
-                        if (entity.Type is TextEntityTypeUrl)
+                        var urls = string.Empty;
+
+                        foreach (var entity in entities.Entities)
                         {
-                            if (urls.Length > 0)
+                            if (entity.Type is TextEntityTypeUrl &&
+                                entity.Offset >= 0 &&
+                                entity.Length > 0 &&
+                                entity.Offset + entity.Length <= text.Length)
                             {
-                                urls += " ";
+                                if (urls.Length > 0)
+                                {
+                                    urls += " ";
+                                }
+
+                                urls += text.Substring(entity.Offset, entity.Length);
                             }
-
-                            urls += text.Substring(entity.Offset, entity.Length);
                         }
-                    }
 
-                    if (string.IsNullOrEmpty(urls))
+                        if (string.IsNullOrEmpty(urls))
+                        {
+                            result(null);
+                            return;
+                        }
+
+                        protoService.Send(ModernTdlibCompatibility.CreateGetWebPagePreview(new FormattedText(urls, new TextEntity[0])), result);
+                    }
+                    else
                     {
                         result(null);
-                        return;
                     }
-
-                    protoService.Send(ModernTdlibCompatibility.CreateGetWebPagePreview(new FormattedText(urls, new TextEntity[0])), result);
-                }
-                else
-                {
-                    result(null);
-                }
+                });
             }
             else
             {
@@ -1658,7 +1802,30 @@ namespace Khoilegram.Views
 
         private void TextField_TextChanged(object sender, RoutedEventArgs e)
         {
+            UpdateComposerLayout();
             CheckMessageBoxEmpty();
+        }
+
+        private void UpdateComposerLayout()
+        {
+            if (TextField == null || TextField.IsFormattingVisible)
+            {
+                return;
+            }
+
+            TextField.Document.GetText(TextGetOptions.NoHidden, out var draft);
+            var multiline = !string.IsNullOrEmpty(draft) && (draft.IndexOf('\n') >= 0 || draft.IndexOf('\r') >= 0);
+            var toolbarRow = multiline ? 4 : 1;
+
+            // On narrow phones the action buttons were reserving most of the
+            // editor row. Give multi-paragraph drafts the full composer width,
+            // and keep the actions together beneath the text.
+            Grid.SetRow(btnAttach, toolbarRow);
+            Grid.SetRow(ButtonsPanel, toolbarRow);
+            Grid.SetColumnSpan(TextFieldPanel, multiline ? 4 : 2);
+            TextField.Padding = multiline
+                ? new Thickness(12, 4, 12, 6)
+                : new Thickness(ButtonBotMenu.Visibility == Visibility.Visible ? 96 : 48, 4, 4, 6);
         }
 
         private async void btnSendMessage_Click(object sender, RoutedEventArgs e)
@@ -1693,26 +1860,19 @@ namespace Khoilegram.Views
         private FormattedText _attachmentSourceDraft;
         private bool _attachmentSending;
         private long _attachmentCaptionLimit;
+        private int _attachmentSheetVersion;
 
         private async void Attach_Click(object sender, RoutedEventArgs e)
         {
             var chat = ViewModel.Chat;
-            if (chat == null || _attachmentSending)
+            if (chat == null || _attachmentSending || AttachmentOverlay.Visibility == Visibility.Visible)
             {
                 return;
             }
 
+            var version = ++_attachmentSheetVersion;
             var pane = InputPane.GetForCurrentView();
-            if (pane.OccludedRect != Rect.Empty)
-            {
-                pane.TryHide();
-                await Task.Delay(200);
-            }
-            if (ViewModel.Chat?.Id != chat.Id)
-            {
-                return;
-            }
-
+            var keyboardHeight = pane.OccludedRect == Rect.Empty ? 0 : pane.OccludedRect.Height;
             AttachPickerFlyout_ItemSelectionChanged(null, new MediaSelectedItemsEventArgs(Array.Empty<Entities.StorageMedia>()));
             _attachmentSourceDraft = ViewModel.GetFormattedText();
             _attachmentCaptionLimit = ViewModel.CacheService.Options.MessageCaptionLengthMax;
@@ -1721,24 +1881,38 @@ namespace Khoilegram.Views
             AttachCamera.Visibility = AttachMedia.Visibility;
             var showGallery = SettingsService.Current.ShowRecentFiles && AttachMedia.Visibility == Visibility.Visible;
             AttachRecent.Visibility = showGallery ? Visibility.Visible : Visibility.Collapsed;
+            ResizeAttachmentSheet(keyboardHeight);
+            AttachmentOverlay.Visibility = Visibility.Visible;
+            if (keyboardHeight > 0)
+            {
+                pane.TryHide();
+            }
+
             if (showGallery)
             {
-                ResizeAttachmentSheet(0);
-                try
+                await Dispatcher.RunAsync(CoreDispatcherPriority.Low, () =>
                 {
-                    if (FindName("AttachPicker") is AttachPickerFlyout picker)
+                    if (!_isChatViewLoaded || !StillValid(chat) || version != _attachmentSheetVersion
+                        || AttachmentOverlay.Visibility != Visibility.Visible)
                     {
-                        picker.InlineSelectionEnabled = ViewModel.ComposerHeader?.EditingMessage == null;
-                        picker.ResetSelection();
+                        return;
                     }
-                }
-                catch (Exception error)
-                {
-                    AttachRecent.Visibility = Visibility.Collapsed;
-                    Logs.PushDiagnostics.Write("media.library", $"result=gallery_ui_error;hresult=0x{error.HResult:X8}");
-                }
+
+                    try
+                    {
+                        if (FindName("AttachPicker") is AttachPickerFlyout picker)
+                        {
+                            picker.InlineSelectionEnabled = ViewModel.ComposerHeader?.EditingMessage == null;
+                            picker.ResetSelection();
+                        }
+                    }
+                    catch (Exception error)
+                    {
+                        AttachRecent.Visibility = Visibility.Collapsed;
+                        Logs.PushDiagnostics.WriteException("media.library", error, "result=gallery_ui_error");
+                    }
+                });
             }
-            AttachmentOverlay.Visibility = Visibility.Visible;
         }
 
         private void CloseAttachment_Click(object sender, RoutedEventArgs e)
@@ -1752,6 +1926,14 @@ namespace Khoilegram.Views
             e.Handled = true;
         }
 
+        private async void AttachChecklist_Click(object sender, RoutedEventArgs e)
+        {
+#if MODERN_TDLIB
+            CloseAttachment();
+            await ViewModel.ComposeChecklistAsync();
+#endif
+        }
+
         private void AttachmentAction_Click(object sender, RoutedEventArgs e)
         {
             CloseAttachment();
@@ -1759,6 +1941,7 @@ namespace Khoilegram.Views
 
         private void CloseAttachment()
         {
+            ++_attachmentSheetVersion;
             var keyboard = InputPane.GetForCurrentView();
             if (AttachmentCaption.FocusState != FocusState.Unfocused || keyboard.OccludedRect.Height > 0)
             {
@@ -1931,6 +2114,10 @@ namespace Khoilegram.Views
         {
             _attachmentSelection = e.SelectedItems.ToArray();
             var count = _attachmentSelection.Count;
+#if MODERN_TDLIB
+            AttachChecklist.Visibility = count == 0 && ViewModel?.CanComposeChecklist() == true
+                ? Visibility.Visible : Visibility.Collapsed;
+#endif
             AttachmentActions.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
             AttachmentCaptionPanel.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
             AttachmentSelectionCount.Text = count > 0 ? Locale.Declension("MediaSelected", count) : string.Empty;
@@ -2035,13 +2222,23 @@ namespace Khoilegram.Views
                 _lastKnownKeyboardHeight = value;
                 if (value > 200 && 
                     Windows.Graphics.Display.DisplayInformation.GetForCurrentView().CurrentOrientation is Windows.Graphics.Display.DisplayOrientations orientation &&
-                    (orientation != Windows.Graphics.Display.DisplayOrientations.Landscape || orientation != Windows.Graphics.Display.DisplayOrientations.LandscapeFlipped))
+                    (orientation != Windows.Graphics.Display.DisplayOrientations.Landscape && orientation != Windows.Graphics.Display.DisplayOrientations.LandscapeFlipped))
                     SettingsService.Current.Appearance.LastKnownHorizontalKeyboardHeight = value;
             }
         }
 
         private void Stickers_Click(object sender, RoutedEventArgs e)
         {
+            if (!ApiInfo.IsFullExperience && ActualWidth < SIDEBAR_MIN_WIDTH
+                && StickersPanel.Visibility == Visibility.Visible && _stickersMode == StickersPanelMode.Mobile)
+            {
+                Collapse_Click(StickersPanel, null);
+                return;
+            }
+
+            if (StickersPanel.Visibility == Visibility.Collapsed)
+                StickersPanel.SelectEmojiTab();
+
             switch (CurrentPanelMode)
             {
                 case StickersPanelMode.Overlay:
@@ -2078,15 +2275,23 @@ namespace Khoilegram.Views
                 ButtonStickers.IsChecked = true;
                 SettingsService.Current.IsSidebarOpen = sidebar;
 
-                Focus(FocusState.Programmatic);
-                TextField.Focus(FocusState.Programmatic);
-
-                InputPane.GetForCurrentView().TryHide();
+                if (ApiInfo.IsFullExperience)
+                {
+                    Focus(FocusState.Programmatic);
+                    TextField.Focus(FocusState.Programmatic);
+                    InputPane.GetForCurrentView().TryHide();
+                }
+                else if (!sidebar)
+                {
+                    // Dismiss the software keyboard so it doesn't cover the emoji/stickers panel on mobile.
+                    Focus(FocusState.Programmatic);
+                    InputPane.GetForCurrentView().TryHide();
+                }
 
                 if (!sidebar)
                 {
-                    StickersPanel.MaxHeight = Math.Max(StickersPanel.MinHeight, LastKnownKeyboardHeight);
-                    StickersPanel.Height = LastKnownKeyboardHeight;
+                    CollapseMarkup(false);
+                    ResizeMobileStickerPanel();
                 }
 
                 StickersPanel.Visibility = Visibility.Visible;
@@ -2117,9 +2322,19 @@ namespace Khoilegram.Views
                 // Do not collapse if keyboard is shown:
                 if (UIViewSettings.GetForCurrentView().UserInteractionMode == UserInteractionMode.Mouse)
                     Collapse_Click(StickersPanel, null);
-                else if (StickersPanel.Height.Equals(double.NaN))
+                else if (StickersPanel.IsExpanded)
                     StickersPanel_ExpandButtonClicked(null, false); // regular size animation
             }
+        }
+
+        private void ResizeMobileStickerPanel(bool expand = false)
+        {
+            var viewport = ActualHeight - Header.ActualHeight - TextArea.ActualHeight
+                - KeyboardPlaceholder.Height.Value - 48;
+            var maximum = Math.Max(96, viewport);
+            var preferred = _keyboardVisible ? 160 : Math.Max(260, LastKnownKeyboardHeight);
+            StickersPanel.MaxHeight = maximum;
+            StickersPanel.Height = expand ? maximum : Math.Min(preferred, maximum);
         }
 
         private void BotMenu_Click(object sender, RoutedEventArgs e)
@@ -2192,14 +2407,24 @@ namespace Khoilegram.Views
             InputPane.GetForCurrentView().TryHide();
         }
 
-        private void TextField_Tapped(object sender, TappedRoutedEventArgs e)
+        private async void TextField_Tapped(object sender, TappedRoutedEventArgs e)
         {
             if (ReplyMarkupPanel.Visibility == Visibility.Visible && ButtonMarkup.Visibility == Visibility.Visible)
             {
                 CollapseMarkup(false);
             }
 
-            InputPane.GetForCurrentView().TryShow();
+            // ChatTextBox raises Capture before RichEditBox's own tap processing. Defer the
+            // keyboard request until that native focus transition has completed, otherwise
+            // the first tap can be consumed without opening the touch keyboard.
+            TextField.Focus(FocusState.Pointer);
+            await Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
+            {
+                if (_isChatViewLoaded && TextField.FocusState != FocusState.Unfocused)
+                {
+                    InputPane.GetForCurrentView().TryShow();
+                }
+            });
         }
 
         private void Participant_Click(object sender, RoutedEventArgs e)
@@ -2262,13 +2487,18 @@ namespace Khoilegram.Views
 
             if (message.IsSaved())
             {
-                if (message.ForwardInfo?.Origin is MessageForwardOriginUser || message.ForwardInfo?.Origin is MessageForwardOriginChat)
+                var sourceChat = message.ForwardInfo.GetForwardFromChatId();
+                if (sourceChat != 0)
                 {
-                    ViewModel.NavigationService.NavigateToChat(message.ForwardInfo.GetForwardFromChatId(), message.ForwardInfo.GetForwardFromMessageId());
+                    ViewModel.NavigationService.NavigateToChat(sourceChat, message.ForwardInfo.GetForwardFromMessageId());
                 }
-                else if (message.ForwardInfo?.Origin is MessageForwardOriginChannel fromChannel)
+                else if (message.ForwardInfo?.Origin is MessageForwardOriginUser user)
                 {
-                    ViewModel.NavigationService.NavigateToChat(fromChannel.ChatId, fromChannel.MessageId);
+                    message.Delegate.OpenUser(user.SenderUserId);
+                }
+                else
+                {
+                    Window.Current.ShowTeachingTip(button, Strings.Resources.HidAccount);
                 }
             }
             else
@@ -2304,11 +2534,6 @@ namespace Khoilegram.Views
 
 #region Context menu
 
-        private void ConversationHeader_SizeChanged(object sender, SizeChangedEventArgs e)
-        {
-            HeaderSearch.Visibility = e.NewSize.Width >= 340 ? Visibility.Visible : Visibility.Collapsed;
-        }
-
         private void Menu_ContextRequested(object sender, RoutedEventArgs e)
         {
             var flyout = new MenuFlyout();
@@ -2319,13 +2544,18 @@ namespace Khoilegram.Views
                 return;
             }
 
+            flyout.CreateFlyoutItem(ViewModel.SearchCommand, Strings.Resources.Search, new FontIcon { Glyph = Icons.Search }, Windows.System.VirtualKey.F);
+            if (ViewModel.Type != DialogType.History)
+            {
+                flyout.ShowAt((Button)sender);
+                return;
+            }
+
             //var user = chat.Type is ChatTypePrivate privata ? ViewModel.ProtoService.GetUser(privata.UserId) : null;
             var user = ViewModel.CacheService.GetUser(chat);
             var secret = chat.Type is ChatTypeSecret;
             var basicGroup = chat.Type is ChatTypeBasicGroup basicGroupType ? ViewModel.ProtoService.GetBasicGroup(basicGroupType.BasicGroupId) : null;
             var supergroup = chat.Type is ChatTypeSupergroup supergroupType ? ViewModel.ProtoService.GetSupergroup(supergroupType.SupergroupId) : null;
-
-            flyout.CreateFlyoutItem(ViewModel.SearchCommand, Strings.Resources.Search, new FontIcon { Glyph = Icons.Search }, Windows.System.VirtualKey.F);
 
 #if MODERN_TDLIB
             if (chat.CanBeReported)
@@ -2480,7 +2710,7 @@ namespace Khoilegram.Views
         {
             // Mouse double-clicks are handled by ChatListView's gesture recognizer.
             if (e.PointerDeviceType == PointerDeviceType.Mouse ||
-                (e.PointerDeviceType == PointerDeviceType.Touch && _suppressTouchAction) ||
+                (e.PointerDeviceType == PointerDeviceType.Touch && (_messageListScrolling || Messages.SuppressTouchActivation)) ||
                 ViewModel.SelectionMode != ListViewSelectionMode.None || ViewModel.Settings.DoubleTapAction == DoubleTapAction.None)
             {
                 return;
@@ -2517,10 +2747,10 @@ namespace Khoilegram.Views
         {
             var viewModel = ViewModel;
             var anchor = sender as FrameworkElement;
-            var fromTouch = _chatContextFromTouch;
-            if (fromTouch && anchor != null && args != null && args.TryGetPosition(anchor, out _))
+            var fromTouch = _chatContextFromTouch && anchor != null && args != null && args.TryGetPosition(anchor, out _);
+            if (fromTouch)
             {
-                if (_suppressTouchAction)
+                if (_messageListScrolling || Messages.SuppressTouchActivation)
                 {
                     args.Handled = true;
                     return;
@@ -2588,6 +2818,7 @@ namespace Khoilegram.Views
             var messageId = message.Id;
             var chatId = message.ChatId;
             bool IsCurrent() => sequence == _messageContextSequence && ViewModel == viewModel &&
+                (!fromTouch || (!_messageListScrolling && !Messages.SuppressTouchActivation)) &&
                 viewModel.Chat?.Id == chatId && viewModel.SelectionMode == ListViewSelectionMode.None &&
                 VisualTreeHelper.GetParent(anchor) != null && ReferenceEquals(GetTappedMessage(anchor), sourceMessage) &&
                 message.Id == messageId && message.ChatId == chatId;
@@ -2655,6 +2886,19 @@ namespace Khoilegram.Views
                 AddAction(MessageCopy_Loaded, ViewModel.MessageCopyCommand, Strings.Resources.Copy, () => MenuFlyoutHelper.CreateIosMenuIcon("ChatCopy"));
                 AddAction(MessageForward_Loaded, ViewModel.MessageForwardCommand, Strings.Resources.Forward, () => MenuFlyoutHelper.CreateIosMenuIcon("ChatForward"));
 #if MODERN_TDLIB
+                var sourceChat = message.ForwardInfo.GetForwardFromChatId();
+                var sourceId = message.ForwardInfo.GetForwardFromMessageId();
+                if (sourceChat != 0 && sourceId != 0 && (sourceChat != chatId || sourceId != messageId))
+                {
+                    var original = new MenuFlyoutItem
+                    {
+                        Text = Strings.Additional.OriginalMessage,
+                        Icon = new FontIcon { Glyph = Icons.Message }
+                    };
+                    original.Click += (s, e) => viewModel.NavigationService.NavigateToChat(sourceChat, sourceId);
+                    flyout.Items.Add(original);
+                }
+
                 var quoteSource = message.Content.GetCaption();
                 if (MessageReply_Loaded(message) && message.CanBeSaved && !message.IsSecret()
                     && !string.IsNullOrWhiteSpace(quoteSource?.Text))
@@ -2782,7 +3026,8 @@ namespace Khoilegram.Views
                 return;
             }
 
-            var contextBubble = fromTouch && position.HasValue ? element as MessageBubble : null;
+            var touchMenu = fromTouch && position.HasValue;
+            var contextBubble = touchMenu ? element as MessageBubble : null;
             _messageContextFlyout = flyout;
             flyout.Closed += (closedSender, closedArgs) =>
             {
@@ -2791,10 +3036,10 @@ namespace Khoilegram.Views
             };
             try
             {
-                if (contextBubble != null)
+                if (touchMenu && ActualHeight > 0 && ActualWidth > 0)
                 {
-                    contextBubble.ShowContextHighlight(flyout);
-                    flyout.ShowAt(contextBubble);
+                    contextBubble?.ShowContextHighlight(flyout);
+                    ShowTouchMessageMenu(flyout);
                 }
                 else if (position.HasValue) flyout.ShowAt(anchor, position.Value);
                 else flyout.ShowAt(element);
@@ -2815,6 +3060,39 @@ namespace Khoilegram.Views
                         CreateReactionStatus(Strings.Resources.NoResult);
                 }
             }
+        }
+
+        private void ShowTouchMessageMenu(MenuFlyout flyout)
+        {
+            // Anchor to the visible chat so a long bubble or the last row cannot
+            // constrain the presenter to a narrow strip below the message.
+            var origin = TransformToVisual(null).TransformPoint(new Point());
+            var bounds = ApplicationView.GetForCurrentView().VisibleBounds;
+            var keyboard = InputPane.GetForCurrentView().OccludedRect;
+            var top = Math.Max(0, bounds.Top - origin.Y);
+            var bottom = Math.Min(ActualHeight, bounds.Bottom - origin.Y);
+            if (keyboard.Height > 0 && keyboard.Top > origin.Y + top)
+            {
+                bottom = Math.Min(bottom, keyboard.Top - origin.Y);
+            }
+
+            const double inset = 12;
+            var availableHeight = Math.Max(44, bottom - top - 2 * inset);
+            var width = Math.Min(300, Math.Max(1, ActualWidth - 2 * inset));
+            var style = new Style(typeof(MenuFlyoutPresenter));
+            style.Setters.Add(new Setter(FrameworkElement.MaxHeightProperty, availableHeight));
+            style.Setters.Add(new Setter(FrameworkElement.WidthProperty, width));
+            flyout.MenuFlyoutPresenterStyle = style;
+
+            double height = 16;
+            foreach (var item in flyout.Items)
+            {
+                height += item is MenuFlyoutSeparator ? 12 : item.Tag is ContentControl ? 52 : 44;
+            }
+
+            var x = (ActualWidth - width) / 2;
+            var y = top + inset + Math.Max(0, (availableHeight - height) / 2);
+            flyout.ShowAt(this, new Point(x, y));
         }
 
         private const int MenuReactionCount = 5;
@@ -3042,11 +3320,12 @@ namespace Khoilegram.Views
                         content.Children.Add(new TextBlock { Text = viewCount.ToString("N0"), FontSize = 26 });
                         content.Children.Add(new TextBlock { Text = locale.GetString("Additional.ChannelViewCountInfo"), TextWrapping = TextWrapping.Wrap });
                     }
-                    await new ContentPopup
+                    var popup = CreateChatReadingPopup(action.Text, new ScrollViewer
                     {
-                        Title = action.Text, PrimaryButtonText = Strings.Resources.Close,
-                        Content = new ScrollViewer { MaxHeight = 380, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = content }
-                    }.ShowQueuedAsync();
+                        VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = content
+                    }, 380);
+                    popup.PrimaryButtonText = Strings.Resources.Close;
+                    await popup.ShowQueuedAsync();
                 }
                 catch (Exception error)
                 {
@@ -3056,30 +3335,64 @@ namespace Khoilegram.Views
             flyout.Items.Add(action);
         }
 
-        private async Task SelectQuoteAsync(DialogViewModel viewModel, MessageViewModel message, FormattedText source)
+        internal static int GetQuoteLengthLimit(DialogViewModel viewModel)
         {
+            var option = viewModel.ProtoService.Execute(new GetOption("message_reply_quote_length_max"));
+            return option is OptionValueInteger value && value.Value > 0
+                ? (int)Math.Min(value.Value, int.MaxValue) : 1024;
+        }
+
+        private static ContentPopup CreateChatReadingPopup(string title, FrameworkElement content, double maxContentHeight)
+        {
+            var popup = new ContentPopup
+            {
+                Title = title,
+                Content = content,
+                MinHeight = 0,
+                IsFullWindow = true,
+                FocusPrimaryButton = false
+            };
+            var appView = ApplicationView.GetForCurrentView();
+            void Resize(ApplicationView sender, object args)
+            {
+                var bounds = sender.VisibleBounds;
+                var width = Math.Max(1, Math.Min(480, bounds.Width - 16));
+                popup.MinWidth = popup.Width = popup.MaxWidth = width;
+                popup.MaxHeight = Math.Max(1, bounds.Height - 16);
+                content.MaxHeight = Math.Max(1, Math.Min(maxContentHeight, bounds.Height - 144));
+            }
+            popup.Opened += (sender, args) =>
+            {
+                Resize(appView, null);
+                appView.VisibleBoundsChanged += Resize;
+            };
+            popup.Closed += (sender, args) => appView.VisibleBoundsChanged -= Resize;
+            Resize(appView, null);
+            return popup;
+        }
+
+        internal async Task SelectQuoteAsync(DialogViewModel viewModel, MessageViewModel message, FormattedText source)
+        {
+            var quoteLimit = GetQuoteLengthLimit(viewModel);
             var locale = LocaleService.Current;
             var field = new TextBox
             {
-                Text = NormalizeQuoteLineBreaks(source.Text),
-                IsReadOnly = true,
                 AcceptsReturn = true,
-                TextWrapping = TextWrapping.Wrap,
-                MinHeight = 84,
-                MaxHeight = 300
+                IsReadOnly = true,
+                TextWrapping = TextWrapping.Wrap
             };
+            // Load the full message after enabling multiline input. The quote still uses
+            // the original text and offsets, even if the input control normalizes newlines.
+            field.Text = NormalizeQuoteLineBreaks(source.Text).Replace("\n", "\r\n");
             ScrollViewer.SetVerticalScrollBarVisibility(field, ScrollBarVisibility.Auto);
-            var popup = new ContentPopup
-            {
-                Title = locale.GetString("Additional.SelectTextToQuote"),
-                Content = field,
-                PrimaryButtonText = locale.GetString("Additional.QuoteSelection"),
-                SecondaryButtonText = Strings.Resources.Cancel,
-                FocusPrimaryButton = false,
-                IsPrimaryButtonEnabled = false
-            };
+            var popup = CreateChatReadingPopup(locale.GetString("Additional.SelectTextToQuote"), field, 420);
+            popup.PrimaryButtonText = locale.GetString("Additional.QuoteSelection");
+            popup.SecondaryButtonText = Strings.Resources.Cancel;
+            popup.IsPrimaryButtonEnabled = false;
             var position = 0;
             var length = 0;
+            var confirmedPosition = 0;
+            var confirmedLength = 0;
             field.SelectionChanged += (sender, args) =>
             {
                 var fieldText = field.Text;
@@ -3088,16 +3401,32 @@ namespace Khoilegram.Views
                 var selected = NormalizeQuoteLineBreaks(field.SelectedText);
                 position = GetQuoteSourceOffset(source.Text, normalizedStart);
                 length = GetQuoteSourceOffset(source.Text, normalizedStart + selected.Length) - position;
-                popup.IsPrimaryButtonEnabled = length <= 1024 && !string.IsNullOrWhiteSpace(selected)
+                popup.IsPrimaryButtonEnabled = length <= quoteLimit && !string.IsNullOrWhiteSpace(selected)
                     && position <= source.Text.Length - length
                     && NormalizeQuoteLineBreaks(source.Text.Substring(position, length)) == selected;
             };
+            popup.PrimaryButtonClick += (sender, args) =>
+            {
+                if (!popup.IsPrimaryButtonEnabled)
+                {
+                    args.Cancel = true;
+                    return;
+                }
+
+                confirmedPosition = position;
+                confirmedLength = length;
+            };
             if (await popup.ShowQueuedAsync() != ContentDialogResult.Primary
-                || ViewModel != viewModel || viewModel.Chat?.Id != message.ChatId)
+                || confirmedLength == 0 || ViewModel != viewModel || viewModel.Chat?.Id != message.ChatId)
             {
                 return;
             }
 
+            ReplyWithQuote(viewModel, message, source, confirmedPosition, confirmedLength);
+        }
+
+        internal static void ReplyWithQuote(DialogViewModel viewModel, MessageViewModel message, FormattedText source, int position, int length)
+        {
             var end = position + length;
             var entities = new List<TextEntity>();
             foreach (var entity in source.Entities ?? Array.Empty<TextEntity>())
@@ -3118,9 +3447,9 @@ namespace Khoilegram.Views
             viewModel.ReplyWithQuote(message, new FormattedText(source.Text.Substring(position, length), entities), position);
         }
 
-        private static string NormalizeQuoteLineBreaks(string text) => (text ?? string.Empty).Replace("\r\n", "\n").Replace('\r', '\n');
+        internal static string NormalizeQuoteLineBreaks(string text) => (text ?? string.Empty).Replace("\r\n", "\n").Replace('\r', '\n');
 
-        private static int GetQuoteSourceOffset(string original, int normalizedOffset)
+        internal static int GetQuoteSourceOffset(string original, int normalizedOffset)
         {
             var index = 0;
             for (var count = 0; count < normalizedOffset && index < original.Length; count++)
@@ -3448,12 +3777,11 @@ namespace Khoilegram.Views
 
 #endregion
 
-        private async void Emojis_ItemClick(string emoji)
+        private void Emojis_ItemClick(string emoji)
         {
             TextField.InsertText(emoji);
-
-            await Task.Delay(100);
-            TextField.Focus(FocusState.Programmatic);
+            if (TextField.FocusState == FocusState.Unfocused)
+                TextField.Focus(FocusState.Programmatic);
         }
 
         private void Stickers_ItemClick(object sender, ItemClickEventArgs e)
@@ -3492,13 +3820,19 @@ namespace Khoilegram.Views
 
         private void InlinePanel_SizeChanged(object sender, SizeChangedEventArgs e)
         {
-            _textShadowVisual.IsVisible = e.NewSize.Height > 0;
+            if (_textShadowVisual != null) _textShadowVisual.IsVisible = e.NewSize.Height > 0;
         }
 
         private void TextArea_SizeChanged(object sender, SizeChangedEventArgs e)
         {
-            _textShadowVisual.Size = e.NewSize.ToVector2();
+            if (_textShadowVisual != null) _textShadowVisual.Size = e.NewSize.ToVector2();
             _rootVisual.Size = e.NewSize.ToVector2();
+#if MODERN_TDLIB
+            if (Math.Abs(e.NewSize.Width - e.PreviousSize.Width) > 0.5)
+            {
+                UpdateComposerDensity();
+            }
+#endif
         }
 
         private void ElapsedPanel_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -3643,6 +3977,16 @@ namespace Khoilegram.Views
         }
 
         private Popup _videoNotePreview;
+        private ArcSegment _noteArc;
+        private double _noteRadius;
+
+        private void UpdateNoteProgress(TimeSpan elapsed)
+        {
+            if (_noteArc == null) return;
+            var angle = Math.Min(0.99999, elapsed.TotalSeconds / 60) * 2 * Math.PI;
+            _noteArc.IsLargeArc = angle > Math.PI;
+            _noteArc.Point = new Point(_noteRadius * (1 + Math.Sin(angle)), _noteRadius * (1 - Math.Cos(angle)));
+        }
 
         private async void ShowVideoNotePreview(ChatRecordButton.Recorder.VideoPreview preview)
         {
@@ -3662,7 +4006,7 @@ namespace Khoilegram.Views
 
                 var width = bounds.Width;
                 var height = Math.Max(0, bottom);
-                var size = Math.Min(272, Math.Min(width, height) - 48);
+                var size = Math.Min(272, Math.Min(width * 0.66, height - 92));
                 if (size < 96)
                 {
                     return;
@@ -3688,7 +4032,7 @@ namespace Khoilegram.Views
                 // Corner-radius clipping needs a newer OS than Windows 10 Mobile, so mask everything outside the circle instead.
                 var mask = new Windows.UI.Xaml.Shapes.Path
                 {
-                    Fill = new SolidColorBrush(Windows.UI.Color.FromArgb(0xE6, 0x00, 0x00, 0x00)),
+                    Fill = new SolidColorBrush(Windows.UI.Color.FromArgb(0xDB, 0x0D, 0x18, 0x27)),
                     Data = new GeometryGroup
                     {
                         FillRule = FillRule.EvenOdd,
@@ -3704,25 +4048,71 @@ namespace Khoilegram.Views
                 {
                     Width = size + 4,
                     Height = size + 4,
-                    Stroke = new SolidColorBrush(Windows.UI.Colors.White),
-                    StrokeThickness = 2
+                    Stroke = new SolidColorBrush(Windows.UI.Color.FromArgb(65, 255, 255, 255)),
+                    StrokeThickness = 3
                 };
 
-                var root = new Grid
-                {
-                    Width = width,
-                    Height = height,
-                    IsHitTestVisible = false
-                };
-
+                var root = new Grid { Width = width, Height = height };
                 root.Children.Add(capture);
                 root.Children.Add(mask);
                 root.Children.Add(ring);
 
+                _noteRadius = (size + 1) / 2;
+                _noteArc = new ArcSegment { Size = new Size(_noteRadius, _noteRadius), SweepDirection = SweepDirection.Clockwise };
+                var figure = new PathFigure { StartPoint = new Point(_noteRadius, 0), IsClosed = false };
+                figure.Segments.Add(_noteArc);
+                UpdateNoteProgress(btnVoiceMessage.Elapsed);
+                root.Children.Add(new Windows.UI.Xaml.Shapes.Path
+                {
+                    Width = size + 1, Height = size + 1, Stretch = Stretch.None,
+                    Data = new PathGeometry { Figures = { figure } },
+                    Stroke = new SolidColorBrush(Windows.UI.Colors.White), StrokeThickness = 3,
+                    StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round
+                });
+                foreach (var child in root.Children) child.IsHitTestVisible = false;
+
+                var tools = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left,
+                    VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(8)
+                };
+                if (preview.CanSwitch)
+                {
+                    var flip = VideoTool(new BitmapIcon { UriSource = new Uri("ms-appx:///Assets/TelegramIos/CallFlip.png"), Width = 22, Height = 22 }, Strings.Resources.AccDescrSwitchCamera);
+                    flip.Click += (sender, args) =>
+                    {
+                        if (!btnVoiceMessage.CanSwitchCamera || preview != btnVoiceMessage.CurrentVideoPreview) return;
+                        flip.IsEnabled = false;
+                        btnVoiceMessage.SwitchVideoCamera(ShowVideoNotePreview);
+                    };
+                    tools.Children.Add(flip);
+                }
+                try
+                {
+                    var torch = preview.Capture.VideoDeviceController.TorchControl;
+                    if (torch.Supported)
+                    {
+                        var light = VideoTool(new FontIcon { Glyph = "\uE945", FontSize = 20 }, Strings.Resources.AccDescrCameraFlashOn);
+                        light.Opacity = 0.65;
+                        light.Click += (sender, args) =>
+                        {
+                            try
+                            {
+                                torch.Enabled = !torch.Enabled;
+                                light.Opacity = torch.Enabled ? 1 : 0.65;
+                                Windows.UI.Xaml.Automation.AutomationProperties.SetName(light, torch.Enabled ? Strings.Resources.AccDescrCameraFlashOff : Strings.Resources.AccDescrCameraFlashOn);
+                            }
+                            catch { light.IsEnabled = false; }
+                        };
+                        tools.Children.Add(light);
+                    }
+                }
+                catch { }
+                if (tools.Children.Count > 0) root.Children.Add(tools);
+
                 _videoNotePreview = new Popup
                 {
                     Child = root,
-                    IsHitTestVisible = false,
                     IsOpen = true
                 };
 
@@ -3741,8 +4131,23 @@ namespace Khoilegram.Views
             }
         }
 
+        private static Button VideoTool(IconElement icon, string name)
+        {
+            var button = new Button
+            {
+                Width = 44, Height = 44, Padding = new Thickness(0),
+                Style = Application.Current.Resources["KhoilegramPillButtonStyle"] as Style,
+                Content = icon,
+                Background = new SolidColorBrush(Windows.UI.Color.FromArgb(235, 32, 51, 70)),
+                Foreground = new SolidColorBrush(Windows.UI.Colors.White)
+            };
+            Windows.UI.Xaml.Automation.AutomationProperties.SetName(button, name);
+            return button;
+        }
+
         private void HideVideoNotePreview()
         {
+            _noteArc = null;
             var popup = _videoNotePreview;
             _videoNotePreview = null;
 
@@ -3800,7 +4205,7 @@ namespace Khoilegram.Views
                 //DetachTextAreaExpression();
 
                 ButtonCancelRecording.Visibility = Visibility.Collapsed;
-                ElapsedLabel.Text = "0:00,0";
+                ElapsedLabel.Text = "...";
 
                 var point = _slideVisual.Offset;
                 point.X = _slideVisual.Size.X + 36;
@@ -3930,7 +4335,6 @@ namespace Khoilegram.Views
         {
             AttachTextAreaExpression(ButtonAttach);
             AttachTextAreaExpression(ButtonBotMenu);
-            AttachTextAreaExpression(ButtonSendAs);
             AttachTextAreaExpression(ContextMenu);
             AttachTextAreaExpression(FormattingViewer);
             AttachTextAreaExpression(SecondaryButtonsPanel);
@@ -4051,7 +4455,8 @@ namespace Khoilegram.Views
 
         private Visibility ConvertShadowVisibility(Visibility inline, object stickers, object autocomplete)
         {
-            _textShadowVisual.IsVisible = inline == Visibility.Visible || stickers != null || autocomplete != null;
+            if (_textShadowVisual != null)
+                _textShadowVisual.IsVisible = inline == Visibility.Visible || stickers != null || autocomplete != null;
             return Visibility.Visible;
         }
 
@@ -4110,6 +4515,12 @@ namespace Khoilegram.Views
 
         private void StickersPanel_ExpandButtonClicked(object sender, bool expand)
         {
+            if (_stickersMode == StickersPanelMode.Mobile)
+            {
+                ResizeMobileStickerPanel(expand);
+                return;
+            }
+
             if (expand)
             {
                 StickersPanel.MaxHeight = ActualHeight - 24 - TextArea.ActualHeight;
@@ -4157,11 +4568,13 @@ namespace Khoilegram.Views
             }
             else
             {
+                if (_stickersMode == StickersPanelMode.Collapsed && StickersPanel.Visibility == Visibility.Collapsed)
+                {
+                    return;
+                }
+
                 _stickersMode = StickersPanelMode.Collapsed;
                 SettingsService.Current.IsSidebarOpen = false;
-
-                StickersPanel.MaxHeight = Math.Max(StickersPanel.MinHeight, LastKnownKeyboardHeight);
-                StickersPanel.Height = LastKnownKeyboardHeight;
 
                 StickersPanel.Deactivate();
                 StickersPanel.Visibility = Visibility.Collapsed;
@@ -4212,6 +4625,8 @@ namespace Khoilegram.Views
         private void OnSizeChanged(object sender, SizeChangedEventArgs e)
         {
             UpdateLandscapeChrome();
+            if (_stickersMode == StickersPanelMode.Mobile && StickersPanel.Visibility == Visibility.Visible)
+                ResizeMobileStickerPanel(StickersPanel.IsExpanded);
 
             if (e.NewSize.Width > e.PreviousSize.Width && e.NewSize.Width >= SIDEBAR_MIN_WIDTH && e.PreviousSize.Width < SIDEBAR_MIN_WIDTH)
             {
@@ -4238,9 +4653,17 @@ namespace Khoilegram.Views
             }
         }
 
+        private bool ConvertInlineBotResultsLoaded(Visibility visibility)
+        {
+            return visibility == Visibility.Visible;
+        }
+
         private void ContentPanel_SizeChanged(object sender, SizeChangedEventArgs e)
         {
-            ListInline.MaxHeight = Math.Min(320, Math.Max(e.NewSize.Height - 48, 0));
+            if (ListInline != null)
+            {
+                ListInline.MaxHeight = Math.Min(320, Math.Max(e.NewSize.Height - 48, 0));
+            }
             ListAutocomplete.MaxHeight = Math.Min(320, Math.Max(e.NewSize.Height - 48, 0));
         }
 
@@ -4262,6 +4685,10 @@ namespace Khoilegram.Views
         private void ItemsStackPanel_Loading(FrameworkElement sender, object args)
         {
             sender.MaxWidth = SettingsService.Current.IsAdaptiveWideEnabled ? 664 : double.PositiveInfinity;
+            if (sender is ItemsStackPanel panel)
+            {
+                panel.CacheLength = PerformanceManager.ListViewCacheLength;
+            }
             Messages.SetScrollMode();
         }
 
@@ -4423,90 +4850,124 @@ namespace Khoilegram.Views
             ButtonSilent.Visibility = chat.Type is ChatTypeSupergroup supergroup && supergroup.IsChannel ? Visibility.Visible : Visibility.Collapsed;
             ButtonSilent.IsChecked = chat.DefaultDisableNotification;
 
-            Call.Visibility = Visibility.Collapsed;
-            VideoCall.Visibility = Visibility.Collapsed;
+            // Reserve the call buttons on first paint for people only. Do not
+            // enable calls until TDLib confirms the current user's permissions.
+            var eligible = (chat.Type is ChatTypePrivate || chat.Type is ChatTypeSecret)
+                && ViewModel.CacheService.TryGetUser(chat, out User peer)
+                && peer?.Type is UserTypeRegular && !ViewModel.CacheService.IsSavedMessages(peer)
+                && !ViewModel.ProtoService.IsRepliesChat(chat) && !chat.IsChatBlocked();
+            var cached = eligible ? ViewModel.ProtoService.GetUserFull(
+                chat.Type is ChatTypePrivate direct ? direct.UserId : ((ChatTypeSecret)chat.Type).UserId) : null;
+            Call.Visibility = VideoCall.Visibility = eligible && cached?.CanBeCalled != false ? Visibility.Visible : Visibility.Collapsed;
+            Call.IsEnabled = VideoCall.IsEnabled = cached?.CanBeCalled == true;
 
-#if MODERN_TDLIB
-            UpdateChatMessageSender(chat, chat.MessageSenderId);
-#endif
+            UpdateComposerMenuVisibility(chat);
             UpdateChatPermissions(chat);
         }
 
-#if MODERN_TDLIB
-        public void UpdateChatMessageSender(Chat chat, MessageSender messageSenderId)
+        private void UpdateComposerMenuVisibility(Chat chat)
         {
-            if (messageSenderId == null || ViewModel.Type == DialogType.EventLog || ViewModel.Type == DialogType.Pinned)
+            var visible = ApiInfo.IsFullExperience
+                || UIViewSettings.GetForCurrentView().UserInteractionMode == UserInteractionMode.Touch;
+#if MODERN_TDLIB
+            visible |= CanChooseMessageSender(chat);
+#endif
+            ContextMenu.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+#if MODERN_TDLIB
+        private bool _loadingMessageSenders;
+
+        public void UpdateChatMessageSender(Chat chat)
+        {
+            if (StillValid(chat))
             {
-                ButtonSendAs.Source = null;
-                ButtonSendAs.Visibility = Visibility.Collapsed;
-            }
-            else
-            {
-                ButtonSendAs.Source = PlaceholderHelper.GetMessageSender(ViewModel.ProtoService, messageSenderId, 32);
-                ButtonSendAs.Visibility = Visibility.Visible;
+                UpdateComposerMenuVisibility(chat);
             }
         }
-#endif
 
-        private async void SendAs_Click(object sender, RoutedEventArgs e)
+        private bool CanChooseMessageSender(Chat chat)
         {
-#if MODERN_TDLIB
-            var chat = ViewModel.Chat;
-            if (chat == null)
+            return chat?.MessageSenderId != null && ViewModel.Type != DialogType.EventLog
+                && ViewModel.Type != DialogType.Pinned;
+        }
+
+        private async Task ShowMessageSendersAsync(Chat chat)
+        {
+            if (_viewModelDisposed || _loadingMessageSenders || !StillValid(chat) || !CanChooseMessageSender(chat))
             {
                 return;
             }
 
-            var response = await ViewModel.ProtoService.SendAsync(new GetChatAvailableMessageSenders(chat.Id));
-            if (response is ChatMessageSenders senders && senders.Senders.Count > 0 && StillValid(chat))
+            _loadingMessageSenders = true;
+            try
             {
+                var response = await ViewModel.ProtoService.SendAsync(new GetChatAvailableMessageSenders(chat.Id));
+                if (_viewModelDisposed || !StillValid(chat) || !CanChooseMessageSender(chat))
+                {
+                    return;
+                }
+
                 var current = chat.MessageSenderId;
                 var premium = ModernTdlibCompatibility.GetUserIsPremium(ViewModel.ProtoService.GetUser(ViewModel.ProtoService.Options.MyId));
                 var flyout = new MenuFlyout();
 
-                foreach (var item in senders.Senders)
+                if (response is ChatMessageSenders senders)
                 {
-                    string title;
-                    if (ViewModel.ProtoService.TryGetUser(item.Sender, out User senderUser))
+                    foreach (var item in senders.Senders)
                     {
-                        title = senderUser.GetFullName();
-                    }
-                    else if (ViewModel.ProtoService.TryGetChat(item.Sender, out Chat senderChat))
-                    {
-                        title = senderChat.Title;
-                    }
-                    else
-                    {
-                        continue;
-                    }
+                        string title;
+                        if (ViewModel.ProtoService.TryGetUser(item.Sender, out User senderUser))
+                        {
+                            title = senderUser.GetFullName();
+                        }
+                        else if (ViewModel.ProtoService.TryGetChat(item.Sender, out Chat senderChat))
+                        {
+                            title = senderChat.Title;
+                        }
+                        else
+                        {
+                            continue;
+                        }
 
-                    var option = new ToggleMenuFlyoutItem
-                    {
-                        Text = item.NeedsPremium && !premium ? title + " (Premium)" : title,
-                        IsChecked = current != null && current.IsEqual(item.Sender),
-                        IsEnabled = !item.NeedsPremium || premium,
-                        Command = ViewModel.SetMessageSenderCommand,
-                        CommandParameter = item.Sender
-                    };
-
-                    flyout.Items.Add(option);
+                        flyout.Items.Add(new ToggleMenuFlyoutItem
+                        {
+                            Text = item.NeedsPremium && !premium ? title + " (Premium)" : title,
+                            IsChecked = current.IsEqual(item.Sender),
+                            IsEnabled = !item.NeedsPremium || premium,
+                            Command = new RelayCommand(() =>
+                            {
+                                if (!_viewModelDisposed && StillValid(chat))
+                                {
+                                    ViewModel.SetMessageSenderCommand.Execute(item.Sender);
+                                }
+                            })
+                        });
+                    }
                 }
 
-                if (flyout.Items.Count > 0)
+                if (flyout.Items.Count == 0)
                 {
-                    flyout.Placement = FlyoutPlacementMode.Top;
-                    flyout.ShowAt(ButtonSendAs);
+                    flyout.Items.Add(new MenuFlyoutItem { Text = Strings.Resources.UnknownError, IsEnabled = false });
                 }
+
+                ShowComposerMenu(flyout, ContextMenu);
             }
-#else
-            await System.Threading.Tasks.Task.CompletedTask;
-#endif
+            catch (Exception error)
+            {
+                PushDiagnostics.WriteException("chat.send_as", error, "result=error");
+            }
+            finally
+            {
+                _loadingMessageSenders = false;
+            }
         }
+#endif
 
         public void UpdateChatPermissions(Chat chat)
         {
             StickersPanel.UpdateChatPermissions(ViewModel.CacheService, chat);
-            ListInline.UpdateChatPermissions(chat);
+            ListInline?.UpdateChatPermissions(chat);
         }
         
         public void UpdateChatTitle(Chat chat)
@@ -4838,7 +5299,7 @@ namespace Khoilegram.Views
                 AttachContact.Visibility = Visibility.Visible;
                 AttachCurrent.Visibility = Visibility.Collapsed;
 
-                ButtonAttach.Glyph = "ms-appx:///Assets/TelegramIos/AttachClip.png";
+                ButtonAttach.Glyph = "AttachClip";
                 ButtonAttach.IsEnabled = true;
 
                 SecondaryButtonsPanel.Visibility = Visibility.Visible;
@@ -4862,19 +5323,19 @@ namespace Khoilegram.Views
                         case MessageAnimation animation:
                         case MessageAudio audio:
                         case MessageDocument document:
-                            ButtonAttach.Glyph = "ms-appx:///Assets/TelegramIos/ChatEdit.png";
+                            ButtonAttach.Glyph = "ChatEdit";
                             ButtonAttach.IsEnabled = true;
                             break;
                         case MessagePhoto photo:
-                            ButtonAttach.Glyph = !photo.IsSecret ? "ms-appx:///Assets/TelegramIos/ChatEdit.png" : "ms-appx:///Assets/TelegramIos/AttachClip.png";
+                            ButtonAttach.Glyph = !photo.IsSecret ? "ChatEdit" : "AttachClip";
                             ButtonAttach.IsEnabled = !photo.IsSecret;
                             break;
                         case MessageVideo video:
-                            ButtonAttach.Glyph = !video.IsSecret ? "ms-appx:///Assets/TelegramIos/ChatEdit.png" : "ms-appx:///Assets/TelegramIos/AttachClip.png";
+                            ButtonAttach.Glyph = !video.IsSecret ? "ChatEdit" : "AttachClip";
                             ButtonAttach.IsEnabled = !video.IsSecret;
                             break;
                         default:
-                            ButtonAttach.Glyph = "ms-appx:///Assets/TelegramIos/AttachClip.png";
+                            ButtonAttach.Glyph = "AttachClip";
                             ButtonAttach.IsEnabled = false;
                             break;
                     }
@@ -4916,7 +5377,7 @@ namespace Khoilegram.Views
                     AttachContact.Visibility = Visibility.Visible;
                     AttachCurrent.Visibility = Visibility.Collapsed;
 
-                    ButtonAttach.Glyph = "ms-appx:///Assets/TelegramIos/AttachClip.png";
+                    ButtonAttach.Glyph = "AttachClip";
                     ButtonAttach.IsEnabled = true;
 
                     if (header.WebPagePreview != null)
@@ -5144,11 +5605,7 @@ namespace Khoilegram.Views
                     FormattingViewer.Visibility = Visibility.Collapsed;
                     TextFormatting.Visibility = Visibility.Collapsed;
                     TextBackground.Visibility = Visibility.Collapsed;
-
-                    Grid.SetRow(btnAttach, 1);
-                    Grid.SetRow(ButtonsPanel, 1);
-                    Grid.SetColumnSpan(TextFieldPanel, 2);
-                    TextField.Padding = new Thickness(ButtonBotMenu.Visibility == Visibility.Visible ? 96 : 48, 4, 4, 6);
+                    UpdateComposerLayout();
                 }
 
                 UpdateTextAreaRadius();
@@ -5227,7 +5684,7 @@ namespace Khoilegram.Views
 
             InlinePanel.CornerRadius = new CornerRadius(radius, radius, 0, 0);
             ListAutocomplete.Padding = new Thickness(0, 0, 0, radius);
-            ListInline.UpdateCornerRadius(radius);
+            ListInline?.UpdateCornerRadius(radius);
 
             if (radius > 0)
             {
@@ -5355,8 +5812,9 @@ namespace Khoilegram.Views
 
             ButtonCommands.Visibility = Visibility.Collapsed;
 
-            Call.Visibility = /*!secret &&*/ fullInfo.CanBeCalled ? Visibility.Visible : Visibility.Collapsed;
-            VideoCall.Visibility = /*!secret &&*/ fullInfo.CanBeCalled ? Visibility.Visible : Visibility.Collapsed;
+            if (ViewModel.Chat?.Id != chat.Id) return;
+            Call.IsEnabled = VideoCall.IsEnabled = fullInfo.CanBeCalled;
+            Call.Visibility = VideoCall.Visibility = fullInfo.CanBeCalled ? Visibility.Visible : Visibility.Collapsed;
         }
 
         public void UpdateUserStatus(Chat chat, User user)
@@ -5762,7 +6220,7 @@ namespace Khoilegram.Views
                 }
             }
 
-            ListInline.UpdateFile(file);
+            ListInline?.UpdateFile(file);
             StickersPanel.UpdateFile(file);
             UpdateFileFyloutPreview(file);
 
@@ -5906,6 +6364,20 @@ namespace Khoilegram.Views
 
 #if MODERN_TDLIB
             AddDraftTranslationAction(flyout);
+            var chat = ViewModel.Chat;
+            if (CanChooseMessageSender(chat))
+            {
+                var openSenders = false;
+                flyout.CreateFlyoutItem(_loadingMessageSenders ? null : new RelayCommand(() => openSenders = true),
+                    LocaleService.Current.GetString("Additional.ComposerSendAs"), new SymbolIcon(Symbol.Contact));
+                flyout.Closed += async (closed, args) =>
+                {
+                    if (openSenders)
+                    {
+                        await ShowMessageSendersAsync(chat);
+                    }
+                };
+            }
 #endif
             flyout.CreateFlyoutItem(
                 new RelayCommand(() => {
@@ -5926,13 +6398,19 @@ namespace Khoilegram.Views
                 flyout.CreateFlyoutItem(new RelayCommand(async () => await TextField.ScheduleAsync()), self ? Strings.Resources.SetReminder : Strings.Resources.ScheduleMessage, new FontIcon { Glyph = Icons.Schedule });
             }
 
+            ShowComposerMenu(flyout, (FrameworkElement)sender);
+        }
+
+        private static void ShowComposerMenu(MenuFlyout flyout, FrameworkElement anchor)
+        {
             if (ApiInfo.CanUseNewFlyoutPlacementMode)
             {
-                flyout.ShowAt((FrameworkElement) sender, new FlyoutShowOptions { Placement = FlyoutPlacementMode.TopEdgeAlignedRight });
+                flyout.ShowAt(anchor, new FlyoutShowOptions { Placement = FlyoutPlacementMode.TopEdgeAlignedRight });
             }
             else
             {
-                flyout.ShowAt(sender as FrameworkElement);
+                flyout.Placement = FlyoutPlacementMode.Top;
+                flyout.ShowAt(anchor);
             }
         }
     }

@@ -20,7 +20,7 @@ namespace Khoilegram.Views
 
             Content = new ChatView(deleg => (DataContext = TLContainer.Current.Resolve<DialogEventLogViewModel, IDialogDelegate>(deleg)) as DialogEventLogViewModel);
             Header = View.Header;
-            NavigationCacheMode = NavigationCacheMode.Required;
+            NavigationCacheMode = ApiInfo.IsFullExperience ? NavigationCacheMode.Required : NavigationCacheMode.Disabled;
         }
 
         public void OnBackRequested(HandledRoutedEventArgs args)

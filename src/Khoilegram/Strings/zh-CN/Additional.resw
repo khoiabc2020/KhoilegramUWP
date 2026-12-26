@@ -303,4 +303,16 @@
   </data>
   <data name="TransparentTabBars" xml:space="preserve"><value>半透明标签栏</value></data>
   <data name="ReduceEffects" xml:space="preserve"><value>减少效果</value></data>
+  <data name="LiveTile" xml:space="preserve"><value>Live Tile</value></data>
+  <data name="LiveTileEnabled" xml:space="preserve"><value>在动态磁贴上显示消息</value></data>
+  <data name="StorageShowMoreChats" xml:space="preserve"><value>显示更多聊天</value></data>
+  <data name="StorageCacheLimit" xml:space="preserve"><value>媒体缓存上限</value></data>
+  <data name="StorageCacheLimitDefault" xml:space="preserve"><value>默认</value></data>
+  <data name="StorageCachedMedia" xml:space="preserve"><value>已缓存的媒体</value></data>
+  <data name="StorageByChat" xml:space="preserve"><value>按聊天查看存储用量</value></data>
+  <data name="StorageNoRemovableCache" xml:space="preserve"><value>没有可清理的媒体缓存。</value></data>
+  <data name="StorageFreed" xml:space="preserve"><value>已释放 {0} 的媒体存储空间。</value></data>
+  <data name="ComposerSendAs" xml:space="preserve">
+    <value>选择发送身份</value>
+  </data>
 </root>

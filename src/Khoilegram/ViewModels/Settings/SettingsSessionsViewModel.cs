@@ -37,16 +37,19 @@ namespace Khoilegram.ViewModels.Settings
         //    });
         //}
 
-        public async Task<bool> LinkDeviceAsync(string code)
+        public async Task<(bool success, string error)> LinkDeviceAsync(string code)
         {
             var result = await ProtoService.SendAsync(new ConfirmQrCodeAuthentication(code));
             if (result is Session)
             {
+                Logs.PushDiagnostics.Write("device.qr", "stage=confirm;result=linked");
                 UpdateSessions();
-                return true;
+                return (true, null);
             }
 
-            return false;
+            var error = result as Error;
+            Logs.PushDiagnostics.Write("device.qr", $"stage=confirm;result=failed;code={error?.Code};msg={error?.Message}");
+            return (false, error?.Message);
         }
 
         private void UpdateSessions()

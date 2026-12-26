@@ -6,7 +6,6 @@ using Khoilegram.Navigation.Services;
 using Khoilegram.Services;
 using Khoilegram.Services.Updates;
 using Khoilegram.Views.Popups;
-using Windows.Foundation.Metadata;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Navigation;
 
@@ -15,9 +14,6 @@ namespace Khoilegram.ViewModels.Settings
     public class SettingsAppearanceViewModel : SettingsThemesViewModel
     {
         private readonly IEmojiSetService _emojiSetService;
-
-        private readonly Dictionary<int, int> _indexToSize = new Dictionary<int, int> { { 0, 12 }, { 1, 13 }, { 2, 14 }, { 3, 15 }, { 4, 16 }, { 5, 17 }, { 6, 18 } };
-        private readonly Dictionary<int, int> _sizeToIndex = new Dictionary<int, int> { { 12, 0 }, { 13, 1 }, { 14, 2 }, { 15, 3 }, { 16, 4 }, { 17, 5 }, { 18, 6 } };
 
         public SettingsAppearanceViewModel(IProtoService protoService, ICacheService cacheService, ISettingsService settingsService, IEventAggregator aggregator, IThemeService themeService, IEmojiSetService emojiSetService)
             : base(protoService, cacheService, settingsService, aggregator, themeService)
@@ -79,24 +75,10 @@ namespace Khoilegram.ViewModels.Settings
 
         public double FontSize
         {
-            get
-            {
-                var size = (int)Theme.Current.GetValueOrDefault("MessageFontSize", ApiInfo.IsUniversalApiContract7Present ? 14d : 15d);
-                if (_sizeToIndex.TryGetValue(size, out int index))
-                {
-                    return (double)index;
-                }
-
-                return 2d;
-            }
+            get => Theme.Current?.MessageFontSize ?? Theme.DefaultMessageFontSize;
             set
             {
-                var index = (int)Math.Round(value);
-                if (_indexToSize.TryGetValue(index, out int size))
-                {
-                    Theme.Current.AddOrUpdateValue("MessageFontSize", (double)size);
-                }
-
+                Theme.Current?.SetMessageFontSize(value);
                 RaisePropertyChanged();
             }
         }

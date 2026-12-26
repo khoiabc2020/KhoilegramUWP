@@ -1,6 +1,7 @@
 ﻿using Telegram.Td.Api;
 using Khoilegram.Common;
 using Khoilegram.Converters;
+using Khoilegram.Services;
 using Khoilegram.ViewModels.Settings;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
@@ -16,6 +17,12 @@ namespace Khoilegram.Views.Settings
         {
             InitializeComponent();
             DataContext = TLContainer.Current.Resolve<SettingsProxiesViewModel>();
+            FieldCalls.IsChecked = SettingsService.Current.UseProxyForCalls;
+        }
+
+        private void FieldCalls_Toggled(object sender, RoutedEventArgs e)
+        {
+            SettingsService.Current.UseProxyForCalls = FieldCalls.IsChecked == true;
         }
 
         private void List_ItemClick(object sender, ItemClickEventArgs e)

@@ -24,6 +24,7 @@ namespace Khoilegram.Controls.Chats
         private readonly ChatListView _parent;
 
         private const double ReplySwipeDistance = 44;
+        private const double MobileReplySwipeDistance = 50;
         private const double MinimumFlickDistance = 28;
         private const double FlickSpeed = 0.55;
         private const double MaximumSwipeDistance = 72;
@@ -32,6 +33,7 @@ namespace Khoilegram.Controls.Chats
         private MessageViewModel _boundMessage;
         private MessageViewModel _swipeMessage;
         private ListViewItemPresenter _presenter;
+        private UIElement _replyVisual;
         private TranslateTransform _replyOffset;
         private Storyboard _returnAnimation;
         private SpriteVisual _replyIndicator;
@@ -40,6 +42,10 @@ namespace Khoilegram.Controls.Chats
             : base(parent)
         {
             _parent = parent;
+            AddHandler(ManipulationStartingEvent, new ManipulationStartingEventHandler(Reply_ManipulationStarting), true);
+            AddHandler(ManipulationStartedEvent, new ManipulationStartedEventHandler(Reply_ManipulationStarted), true);
+            AddHandler(ManipulationDeltaEvent, new ManipulationDeltaEventHandler(Reply_ManipulationDelta), true);
+            AddHandler(ManipulationCompletedEvent, new ManipulationCompletedEventHandler(Reply_ManipulationCompleted), true);
         }
 
         protected override AutomationPeer OnCreateAutomationPeer()
@@ -52,6 +58,7 @@ namespace Khoilegram.Controls.Chats
             ResetReplySwipe();
             base.OnApplyTemplate();
             _presenter = GetTemplateChild("Presenter") as ListViewItemPresenter;
+            _replyVisual = null;
             _replyOffset = null;
         }
 
@@ -78,6 +85,17 @@ namespace Khoilegram.Controls.Chats
             base.OnPointerPressed(e);
         }
 
+        protected override void OnTapped(TappedRoutedEventArgs e)
+        {
+            if (e.PointerDeviceType == PointerDeviceType.Touch && _parent.SuppressTouchActivation)
+            {
+                e.Handled = true;
+                return;
+            }
+
+            base.OnTapped(e);
+        }
+
         public override bool CantSelect()
         {
             return ContentTemplateRoot is FrameworkElement element && element.Tag is MessageViewModel message && message.IsService();
@@ -91,15 +109,15 @@ namespace Khoilegram.Controls.Chats
                 _boundMessage = message;
             }
 
+            // Route horizontal movement to the row and reserve system panning for the list.
             var canReply = _parent.ViewModel?.CanReplyToMessage(message) == true;
             ManipulationMode = canReply
                 ? ManipulationModes.System | ManipulationModes.TranslateX
                 : ManipulationModes.System;
         }
 
-        protected override void OnManipulationStarting(ManipulationStartingRoutedEventArgs e)
+        private void Reply_ManipulationStarting(object sender, ManipulationStartingRoutedEventArgs e)
         {
-            base.OnManipulationStarting(e);
             if ((ManipulationMode & ManipulationModes.TranslateX) != 0 && OwnsManipulation(e.OriginalSource))
             {
                 // The container stays fixed while the message presenter moves.
@@ -107,10 +125,9 @@ namespace Khoilegram.Controls.Chats
             }
         }
 
-        protected override void OnManipulationStarted(ManipulationStartedRoutedEventArgs e)
+        private void Reply_ManipulationStarted(object sender, ManipulationStartedRoutedEventArgs e)
         {
-            base.OnManipulationStarted(e);
-            if (!OwnsManipulation(e.OriginalSource) || _presenter == null ||
+            if (!OwnsManipulation(e.OriginalSource) ||
                 (e.PointerDeviceType != PointerDeviceType.Touch && e.PointerDeviceType != PointerDeviceType.Pen) ||
                 _parent.SelectionMode != ListViewSelectionMode.None ||
                 _parent.ViewModel?.CanReplyToMessage(_boundMessage) != true)
@@ -119,12 +136,22 @@ namespace Khoilegram.Controls.Chats
             }
 
             ResetReplySwipe();
+            var visual = ApiInfo.IsFullExperience ? _presenter : ContentTemplateRoot as UIElement;
+            if (visual == null)
+            {
+                return;
+            }
+
+            if (!ReferenceEquals(_replyVisual, visual))
+            {
+                _replyVisual = visual;
+                _replyOffset = null;
+            }
             _swipeMessage = _boundMessage;
         }
 
-        protected override void OnManipulationDelta(ManipulationDeltaRoutedEventArgs e)
+        private void Reply_ManipulationDelta(object sender, ManipulationDeltaRoutedEventArgs e)
         {
-            base.OnManipulationDelta(e);
             if (_swipeMessage == null || !OwnsManipulation(e.OriginalSource))
             {
                 return;
@@ -133,37 +160,57 @@ namespace Khoilegram.Controls.Chats
             var distance = TouchMotion.SwipeDistance(-e.Cumulative.Translation.X, MaximumSwipeDistance);
             if (distance > 0 || _replyOffset?.X < 0)
             {
+                if (!(_replyOffset?.X < 0))
+                {
+                    Logs.PushDiagnostics.Write("gesture.reply", "stage=tracking;input=manipulation");
+                }
+                _parent.SuppressTouchActivation = true;
                 SetReplyPreview(distance);
                 e.Handled = true;
             }
         }
 
-        protected override void OnManipulationCompleted(ManipulationCompletedRoutedEventArgs e)
+        private void Reply_ManipulationCompleted(object sender, ManipulationCompletedRoutedEventArgs e)
         {
-            base.OnManipulationCompleted(e);
             var message = _swipeMessage;
             if (message == null || !OwnsManipulation(e.OriginalSource))
             {
                 return;
             }
 
-            _swipeMessage = null;
-            var moved = _replyOffset?.X < 0;
             var distance = -e.Cumulative.Translation.X;
-            var velocity = -e.Velocities.Linear.X;
-            ReturnReplyPreview();
-
-            var viewModel = _parent.ViewModel;
-            if (moved && ReferenceEquals(_boundMessage, message) &&
-                _parent.SelectionMode == ListViewSelectionMode.None &&
-                viewModel?.Chat?.Id == message.ChatId && viewModel.CanReplyToMessage(message) &&
-                TouchMotion.ConfirmSwipe(distance, velocity, ReplySwipeDistance, MinimumFlickDistance, FlickSpeed))
+            var velocity = ApiInfo.IsFullExperience ? -e.Velocities.Linear.X : 0;
+            if (CompleteReplySwipe(distance, velocity))
             {
                 e.Handled = true;
-                Logs.PushDiagnostics.Write("gesture.reply", "stage=commit");
-                viewModel.MessageReplyCommand.Execute(message);
             }
         }
+
+        private bool CompleteReplySwipe(double distance, double velocity)
+        {
+            var message = _swipeMessage;
+            _swipeMessage = null;
+            var moved = _replyOffset?.X < 0;
+            ReturnReplyPreview();
+            return CommitReplySwipe(message, moved ? distance : 0, velocity);
+        }
+
+        private bool CommitReplySwipe(MessageViewModel message, double distance, double velocity)
+        {
+            var viewModel = _parent.ViewModel;
+            if (message != null && ReferenceEquals(_boundMessage, message) &&
+                _parent.SelectionMode == ListViewSelectionMode.None &&
+                viewModel?.Chat?.Id == message.ChatId && viewModel.CanReplyToMessage(message) &&
+                TouchMotion.ConfirmSwipe(distance, velocity, ReplyThreshold, MinimumFlickDistance, FlickSpeed))
+            {
+                Logs.PushDiagnostics.Write("gesture.reply", "stage=commit");
+                viewModel.MessageReplyCommand.Execute(message);
+                return true;
+            }
+            return false;
+        }
+
+        private static double ReplyThreshold => ApiInfo.IsFullExperience ? ReplySwipeDistance : MobileReplySwipeDistance;
 
         private bool OwnsManipulation(object originalSource)
         {
@@ -178,10 +225,15 @@ namespace Khoilegram.Controls.Chats
             if (_replyOffset == null)
             {
                 _replyOffset = new TranslateTransform();
-                _presenter.RenderTransform = _replyOffset;
+                _replyVisual.RenderTransform = _replyOffset;
             }
 
             _replyOffset.X = -distance;
+            UpdateReplyIndicator(distance);
+        }
+
+        private void UpdateReplyIndicator(double distance)
+        {
             if (distance <= 4 && _replyIndicator == null)
             {
                 return;
@@ -201,7 +253,7 @@ namespace Khoilegram.Controls.Chats
                 ElementCompositionPreview.SetElementChildVisual(this, _replyIndicator);
             }
 
-            var progress = (float)TouchMotion.SwipeDistance(distance / ReplySwipeDistance, 1);
+            var progress = (float)TouchMotion.SwipeDistance(distance / ReplyThreshold, 1);
             _replyIndicator.Offset = new Vector3(
                 Math.Max(0, (float)ActualWidth - IndicatorSize - 6 - 18 * progress),
                 Math.Max(0, ((float)ActualHeight - IndicatorSize) / 2), 0);

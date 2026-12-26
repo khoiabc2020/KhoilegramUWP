@@ -15,7 +15,7 @@
     MaxWidth="{ThemeResource TelegramMediaMaxWidth}"
     MaxHeight="{ThemeResource TelegramMediaMaxHeight}">
 
-    <Grid Name="OldSDK" Background="{ThemeResource MessageBackgroundBrush}">
+    <Grid Name="OldSDK" Background="{ThemeResource MessageBackgroundBrush}" Tapped="Video_Tapped">
         <Ellipse x:Name="Holder" MaxWidth="200">
             <Ellipse.Fill>
                 <ImageBrush x:Name="Texture" Stretch="UniformToFill"/>
@@ -27,8 +27,8 @@
         <!-- Used to host the MediaPlayer -->
         <!-- TODO: future, remove this and use CompositionGeometricClip
          when most more desktop users will be on RS5 -->
-        <Grid x:Name="Presenter" CornerRadius="100" MaxWidth="200" />
-        <contract7NotPresent:Canvas MaxWidth="200">
+        <Grid x:Name="Presenter" CornerRadius="100" MaxWidth="200" IsHitTestVisible="False" />
+        <contract7NotPresent:Canvas MaxWidth="200" IsHitTestVisible="False">
             <Path Fill="{ThemeResource MessageBackgroundBrush}">
                 <Path.Data>
                     <GeometryGroup FillRule="EvenOdd">
@@ -38,10 +38,10 @@
                 </Path.Data>
             </Path>
         </contract7NotPresent:Canvas>
-        <controls:RadialProgressBar x:Name="Progress" Minimum="0" Thickness="3" Outline="Transparent" Foreground="WhiteSmoke" Tapped="Progress_Tapped" MaxWidth="200"/>
+        <controls:RadialProgressBar x:Name="Progress" Minimum="0" Thickness="3" Outline="Transparent" Foreground="WhiteSmoke" MaxWidth="200" IsHitTestVisible="False"/>
     </Grid>
     
-    <StackPanel x:Name="MutedIcon" Background="{ThemeResource MessageOverlayBackgroundBrush}" CornerRadius="100" Width="30" VerticalAlignment="Top" Margin="3">
+    <StackPanel x:Name="MutedIcon" IsHitTestVisible="False" Background="{ThemeResource MessageOverlayBackgroundBrush}" CornerRadius="100" Width="30" VerticalAlignment="Top" Margin="3">
         <SymbolIcon Symbol="Mute" Foreground="White" Width="30" Height="30" />
     </StackPanel>
 
